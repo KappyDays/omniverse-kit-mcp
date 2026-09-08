@@ -41,6 +41,7 @@ from omniverse_kit_mcp.types.profile import get_profile  # noqa: E402
 DEFAULT_OUTPUT_DIR = PROJECT_ROOT / "docs" / "references" / "official-assets"
 BASE_PATH = "/validation/v1"
 CLEANUP_TIMEOUT_S = 10.0
+MAX_S3_LISTING_BYTES = 5 * 1024 * 1024
 
 PROVIDERS = (
     "omni.kit.browser.asset",
@@ -264,9 +265,7 @@ def profile_user_cache_roots(profile_name: str) -> list[Path]:
     if not title:
         return []
     version = str(package.get("version") or "").strip()
-    version_candidates = stable_unique(
-        value for value in (_major_minor(version), version) if value
-    )
+    version_candidates = stable_unique(value for value in (_major_minor(version), version) if value)
     kit_cache_root = Path(local_app_data) / "ov" / "data" / "Kit" / title
     roots: list[Path] = []
     for version_name in version_candidates:
@@ -364,8 +363,7 @@ def discover_material_overrides(app_kit: Path) -> list[str]:
         stripped = raw_line.strip()
         if stripped.startswith("[") and stripped.endswith("]"):
             in_material_section = (
-                stripped.startswith("[settings.exts.")
-                and MATERIAL_OVERRIDE_EXT in stripped
+                stripped.startswith("[settings.exts.") and MATERIAL_OVERRIDE_EXT in stripped
             )
             saw_material_section = saw_material_section or in_material_section
             continue
@@ -487,7 +485,9 @@ def load_progress(path: Path, run_id: str) -> dict[str, Any]:
 
 def write_json(path: Path, data: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2, ensure_ascii=False, sort_keys=True), encoding="utf-8")
+    path.write_text(
+        json.dumps(data, indent=2, ensure_ascii=False, sort_keys=True), encoding="utf-8"
+    )
 
 
 def append_jsonl(path: Path, record: dict[str, Any]) -> None:
@@ -498,7 +498,7 @@ def append_jsonl(path: Path, record: dict[str, Any]) -> None:
 
 def s3_list_url(url: str, continuation_token: str | None = None) -> str | None:
     parsed = parse.urlparse(url)
-    if not parsed.scheme.startswith("http") or ".s3" not in parsed.netloc:
+    if parsed.scheme not in {"http", "https"} or ".s3" not in parsed.netloc:
         return None
     prefix = parsed.path.lstrip("/")
     if prefix and not prefix.endswith("/"):
@@ -510,9 +510,7 @@ def s3_list_url(url: str, continuation_token: str | None = None) -> str | None:
     }
     if continuation_token:
         query["continuation-token"] = continuation_token
-    return parse.urlunparse(
-        (parsed.scheme, parsed.netloc, "/", "", parse.urlencode(query), "")
-    )
+    return parse.urlunparse((parsed.scheme, parsed.netloc, "/", "", parse.urlencode(query), ""))
 
 
 def list_s3_objects(root_url: str, max_entries: int) -> tuple[list[str], list[str]]:
@@ -529,11 +527,17 @@ def list_s3_objects(root_url: str, max_entries: int) -> tuple[list[str], list[st
             break
         try:
             with request.urlopen(current, timeout=30) as response:
-                payload = response.read()
+                payload = response.read(MAX_S3_LISTING_BYTES + 1)
+                if len(payload) > MAX_S3_LISTING_BYTES:
+                    raise ValueError(f"S3 listing exceeded {MAX_S3_LISTING_BYTES} bytes")
         except Exception as exc:  # noqa: BLE001
             errors.append(str(exc))
             break
-        xml = ET.fromstring(payload)
+        upper_payload = payload.upper()
+        if b"<!DOCTYPE" in upper_payload or b"<!ENTITY" in upper_payload:
+            errors.append("S3 listing contained a prohibited DTD/entity declaration")
+            break
+        xml = ET.fromstring(payload)  # noqa: S314 - DTD/entities rejected above
         ns = ""
         if xml.tag.startswith("{"):
             ns = xml.tag.split("}", 1)[0] + "}"
@@ -552,6 +556,8 @@ def list_s3_objects(root_url: str, max_entries: int) -> tuple[list[str], list[st
 
 
 def validate_url(url: str) -> tuple[str, str | None]:
+    if parse.urlparse(url).scheme not in {"http", "https"}:
+        return "failed", "URL validation only permits http/https"
     req = request.Request(url, method="HEAD")
     try:
         with request.urlopen(req, timeout=15) as response:
@@ -566,6 +572,8 @@ def validate_url(url: str) -> tuple[str, str | None]:
 
 
 def validate_url_get(url: str) -> tuple[str, str | None]:
+    if parse.urlparse(url).scheme not in {"http", "https"}:
+        return "failed", "URL validation only permits http/https"
     req = request.Request(url, headers={"Range": "bytes=0-0"})
     try:
         with request.urlopen(req, timeout=15) as response:
@@ -582,10 +590,18 @@ def item_from_url(
     root_url: str,
     verify_mode: str,
 ) -> dict[str, Any] | None:
-    suffix_ok = MATERIAL_SUFFIX_RE.search(url) if provider["provider"] == "omni.kit.browser.material" else ASSET_SUFFIX_RE.search(url)
+    suffix_ok = (
+        MATERIAL_SUFFIX_RE.search(url)
+        if provider["provider"] == "omni.kit.browser.material"
+        else ASSET_SUFFIX_RE.search(url)
+    )
     if not suffix_ok:
         return None
-    kind = "material" if provider["provider"] == "omni.kit.browser.material" or url.lower().endswith(".mdl") else "asset"
+    kind = (
+        "material"
+        if provider["provider"] == "omni.kit.browser.material" or url.lower().endswith(".mdl")
+        else "asset"
+    )
     status = "discovered"
     error_text = None
     if verify_mode in {"url", "full"}:
@@ -653,7 +669,7 @@ def items_from_urls(
 
 
 def category_from_url(url: str, root_url: str) -> str | None:
-    rel = url[len(root_url):].strip("/") if url.startswith(root_url) else url
+    rel = url[len(root_url) :].strip("/") if url.startswith(root_url) else url
     parts = [p for p in rel.split("/") if p]
     if len(parts) > 1:
         return parts[0]
@@ -678,13 +694,21 @@ def merge_items(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
             continue
         target = merged[key]
         target["aliases"] = stable_unique(target.get("aliases", []) + item.get("aliases", []))
-        target["provided_in"] = dedupe_dicts(target.get("provided_in", []) + item.get("provided_in", []))
-        target["loadable_in"] = dedupe_dicts(target.get("loadable_in", []) + item.get("loadable_in", []))
-        if status_rank(item.get("verification_status")) > status_rank(target.get("verification_status")):
+        target["provided_in"] = dedupe_dicts(
+            target.get("provided_in", []) + item.get("provided_in", [])
+        )
+        target["loadable_in"] = dedupe_dicts(
+            target.get("loadable_in", []) + item.get("loadable_in", [])
+        )
+        if status_rank(item.get("verification_status")) > status_rank(
+            target.get("verification_status")
+        ):
             target["verification_status"] = item.get("verification_status")
             target["checked_at"] = item.get("checked_at")
             target["error"] = item.get("error")
-    return sorted(merged.values(), key=lambda item: (item.get("kind", ""), item.get("canonical_url", "")))
+    return sorted(
+        merged.values(), key=lambda item: (item.get("kind", ""), item.get("canonical_url", ""))
+    )
 
 
 def dedupe_dicts(values: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -809,7 +833,9 @@ async def verify_one(
 
 
 async def ensure_stopped(client: httpx.AsyncClient, request_timeout_s: float) -> None:
-    status = await rest_get(client, f"{BASE_PATH}/simulation/status", request_timeout_s=request_timeout_s)
+    status = await rest_get(
+        client, f"{BASE_PATH}/simulation/status", request_timeout_s=request_timeout_s
+    )
     if status.get("is_playing"):
         await rest_post(client, f"{BASE_PATH}/simulation/stop", request_timeout_s=request_timeout_s)
 
@@ -847,7 +873,12 @@ async def verify_asset(
         load = await rest_post(
             client,
             f"{BASE_PATH}/stage/load_usd",
-            {"usd_url": item["canonical_url"], "prim_path": prim_path, "position": None, "rotation": None},
+            {
+                "usd_url": item["canonical_url"],
+                "prim_path": prim_path,
+                "position": None,
+                "rotation": None,
+            },
             request_timeout_s=request_timeout_s,
         )
         bbox = await rest_post(
@@ -863,9 +894,7 @@ async def verify_asset(
             request_timeout_s=request_timeout_s,
         )
         quality = official_asset_load_quality_evidence(load, bbox, inspect)
-        load_verified = (
-            quality["load_quality"] in OFFICIAL_ASSET_LOAD_VERIFIED_QUALITIES
-        )
+        load_verified = quality["load_quality"] in OFFICIAL_ASSET_LOAD_VERIFIED_QUALITIES
         record.update(
             {
                 "verification_status": "load_verified" if load_verified else "failed",
@@ -916,7 +945,11 @@ async def verify_material(
         assign = await rest_post(
             client,
             f"{BASE_PATH}/material/assign_mdl",
-            {"prim_path": prim_path, "mdl_url": item["canonical_url"], "material_name": material_name},
+            {
+                "prim_path": prim_path,
+                "mdl_url": item["canonical_url"],
+                "material_name": material_name,
+            },
             request_timeout_s=request_timeout_s,
         )
         bound = await rest_get(
@@ -1030,11 +1063,14 @@ async def verify_profile_items(
         candidates = candidates[:verify_limit]
 
     candidate_ids = {str(item.get("id")) for item in candidates}
-    async with httpx.AsyncClient(base_url=base_url, timeout=None) as client:
+    client_timeout_s = max(asset_timeout_s, material_timeout_s) + 2.0
+    async with httpx.AsyncClient(base_url=base_url, timeout=client_timeout_s) as client:
         for item in items:
             if str(item.get("id")) not in candidate_ids:
                 continue
-            record = await verify_one(client, item, profile_name, asset_timeout_s, material_timeout_s, retry)
+            record = await verify_one(
+                client, item, profile_name, asset_timeout_s, material_timeout_s, retry
+            )
             append_jsonl(verify_log, record)
             update_item_with_verify_record(item, record)
             print(
@@ -1157,13 +1193,21 @@ def verification_summary(
                 group["failed_unusable"] += 1
             elif status == "skipped":
                 group["skipped"] += 1
-                reason = str((record or item).get("skip_reason") or (record or item).get("error") or "unspecified")
+                reason = str(
+                    (record or item).get("skip_reason")
+                    or (record or item).get("error")
+                    or "unspecified"
+                )
                 group["skipped_reasons"][reason] = group["skipped_reasons"].get(reason, 0) + 1
             else:
                 group["unclassified"] += 1
             error_code = str((record or {}).get("error_code") or "")
             error_text = str((record or item).get("error") or "")
-            if "Timeout" in error_code or "timeout" in error_text.lower() or "hang" in error_text.lower():
+            if (
+                "Timeout" in error_code
+                or "timeout" in error_text.lower()
+                or "hang" in error_text.lower()
+            ):
                 group["timeout_or_hang"] += 1
 
     return {
@@ -1206,10 +1250,15 @@ def discover_profile(
             root_state["count"] = len(urls)
             root_state["errors"] = list_errors
             for err in list_errors:
-                errors.append({"app_profile": profile_name, "provider": provider["provider"], "root": root_url, "error": err})
-            items.extend(
-                items_from_urls(urls, profile_name, provider, root_url, verify_mode)
-            )
+                errors.append(
+                    {
+                        "app_profile": profile_name,
+                        "provider": provider["provider"],
+                        "root": root_url,
+                        "error": err,
+                    }
+                )
+            items.extend(items_from_urls(urls, profile_name, provider, root_url, verify_mode))
             progress["updated_at"] = utc_now()
     items = merge_items(items)
     return {
@@ -1262,25 +1311,77 @@ def write_latest_catalogs(
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--profiles", nargs="+", choices=sorted(PROFILE_SOURCE_DIRS), default=["isaac-sim", "usd-composer"])
-    parser.add_argument("--providers", nargs="+", choices=PROVIDERS, default=list(PROVIDERS), help="Reserved for future narrowing; V1 discovers all providers.")
+    parser.add_argument(
+        "--profiles",
+        nargs="+",
+        choices=sorted(PROFILE_SOURCE_DIRS),
+        default=["isaac-sim", "usd-composer"],
+    )
+    parser.add_argument(
+        "--providers",
+        nargs="+",
+        choices=PROVIDERS,
+        default=list(PROVIDERS),
+        help="Reserved for future narrowing; V1 discovers all providers.",
+    )
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
     parser.add_argument("--run-id", default=dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%SZ"))
     parser.add_argument("--resume", action="store_true")
-    parser.add_argument("--source-run-id", help="Use an existing snapshot run as discovery input instead of crawling providers again.")
+    parser.add_argument(
+        "--source-run-id",
+        help="Use an existing snapshot run as discovery input instead of crawling providers again.",
+    )
     parser.add_argument("--verify", choices=["none", "url", "full"], default="url")
     parser.add_argument("--max-entries-per-root", type=int, default=20000)
-    parser.add_argument("--verify-kind", action="append", choices=["asset", "material"], default=[], help="When --verify full, verify only these item kinds. Repeatable.")
-    parser.add_argument("--verify-provider", action="append", default=[], help="When --verify full, verify only these providers. Repeatable.")
-    parser.add_argument("--verify-id", action="append", default=[], help="When --verify full, verify only these item ids or canonical URLs. Repeatable.")
-    parser.add_argument("--verify-offset", type=int, default=0, help="Skip this many not-yet-classified verification candidates after filtering.")
-    parser.add_argument("--verify-limit", type=int, help="Verify at most this many not-yet-classified candidates after filtering.")
-    parser.add_argument("--rerun-classified", action="store_true", help="Rerun items already classified in this run's verification JSONL or source snapshot.")
+    parser.add_argument(
+        "--verify-kind",
+        action="append",
+        choices=["asset", "material"],
+        default=[],
+        help="When --verify full, verify only these item kinds. Repeatable.",
+    )
+    parser.add_argument(
+        "--verify-provider",
+        action="append",
+        default=[],
+        help="When --verify full, verify only these providers. Repeatable.",
+    )
+    parser.add_argument(
+        "--verify-id",
+        action="append",
+        default=[],
+        help="When --verify full, verify only these item ids or canonical URLs. Repeatable.",
+    )
+    parser.add_argument(
+        "--verify-offset",
+        type=int,
+        default=0,
+        help="Skip this many not-yet-classified verification candidates after filtering.",
+    )
+    parser.add_argument(
+        "--verify-limit",
+        type=int,
+        help="Verify at most this many not-yet-classified candidates after filtering.",
+    )
+    parser.add_argument(
+        "--rerun-classified",
+        action="store_true",
+        help="Rerun items already classified in this run's verification JSONL or source snapshot.",
+    )
     parser.add_argument("--asset-timeout-s", type=float, default=120.0)
     parser.add_argument("--material-timeout-s", type=float, default=45.0)
     parser.add_argument("--retry", type=int, default=1)
-    parser.add_argument("--base-url", action="append", default=[], help="Override profile REST base as profile=url, e.g. isaac-sim=http://127.0.0.1:8111")
-    parser.add_argument("--allow-missing-roots", action="store_true", help="Write partial JSON even when a provider root cannot be explained; default exits non-zero.")
+    parser.add_argument(
+        "--base-url",
+        action="append",
+        default=[],
+        help="Override profile REST base as profile=url, e.g. isaac-sim=http://127.0.0.1:8111",
+    )
+    parser.add_argument(
+        "--allow-missing-roots",
+        action="store_true",
+        help="Write partial JSON even when a provider root cannot be explained; default exits non-zero.",
+    )
     return parser.parse_args()
 
 
@@ -1297,7 +1398,11 @@ async def amain() -> int:
     args = parse_args()
     outdir: Path = args.output_dir
     progress_path = outdir / "progress" / f"{args.run_id}.json"
-    progress = load_progress(progress_path, args.run_id) if args.resume else load_progress(Path("__missing__"), args.run_id)
+    progress = (
+        load_progress(progress_path, args.run_id)
+        if args.resume
+        else load_progress(Path("__missing__"), args.run_id)
+    )
     snapshots = []
     urls = base_url_map(args.base_url)
     enabled_providers = set(args.providers) if args.providers else None
@@ -1341,7 +1446,9 @@ async def amain() -> int:
     snapshot_path = outdir / "snapshots" / f"{args.run_id}.json"
     write_json(snapshot_path, catalog)
     latest_paths = write_latest_catalogs(outdir, args.run_id, catalog, snapshots)
-    summary_path = write_verification_summary(outdir, args.run_id, catalog) if args.verify == "full" else None
+    summary_path = (
+        write_verification_summary(outdir, args.run_id, catalog) if args.verify == "full" else None
+    )
     write_json(progress_path, progress)
     missing_root_errors = [
         err
@@ -1350,20 +1457,26 @@ async def amain() -> int:
         if "provider roots not found" in str(err.get("error", ""))
     ]
     ok = not missing_root_errors or args.allow_missing_roots
-    print(json.dumps({
-        "ok": ok,
-        "run_id": args.run_id,
-        "latest": str(latest_paths["default"]),
-        "profile_latest": {
-            key: str(value) for key, value in latest_paths.items() if key != "default"
-        },
-        "snapshot": str(snapshot_path),
-        "summary": str(summary_path) if summary_path else None,
-        "counts": counts_for(catalog["items"]),
-        "profile_counts": {s["app_profile"]: s["counts"] for s in snapshots},
-        "errors": sum(len(s.get("errors") or []) for s in snapshots),
-        "missing_root_errors": missing_root_errors,
-    }, indent=2, ensure_ascii=False))
+    print(
+        json.dumps(
+            {
+                "ok": ok,
+                "run_id": args.run_id,
+                "latest": str(latest_paths["default"]),
+                "profile_latest": {
+                    key: str(value) for key, value in latest_paths.items() if key != "default"
+                },
+                "snapshot": str(snapshot_path),
+                "summary": str(summary_path) if summary_path else None,
+                "counts": counts_for(catalog["items"]),
+                "profile_counts": {s["app_profile"]: s["counts"] for s in snapshots},
+                "errors": sum(len(s.get("errors") or []) for s in snapshots),
+                "missing_root_errors": missing_root_errors,
+            },
+            indent=2,
+            ensure_ascii=False,
+        )
+    )
     return 0 if ok else 2
 
 

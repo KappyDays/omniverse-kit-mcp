@@ -12,7 +12,7 @@ Drill down to: `asset_list(category="environments", subpath="{FolderName}")`
 | **Simple_Warehouse** | `warehouse.usd` ✓ | 1.59 MB | basic warehouse |
 | | `full_warehouse.usd` | 6.8 MB | Detailed warehouse (heavy) |
 | | `warehouse_multiple_shelves.usd` | 2.3 MB | multi-row shelf |
-| | `warehouse_with_forklifts.usd` | ~14 KB | stub (almost empty file) |
+| | `warehouse_with_forklifts.usd` | ~14 KB | non-loadable marker (almost empty file; not indexed by `asset_search`) |
 | **Office** | `office.usd` ✓ | 256 KB | modern office |
 | **Simple_Room** | `simple_room.usd` ✓ | 1.63 MB | Living room/simple interior |
 | **Hospital** | `hospital.usd` ✓ | 137 KB | hospital hallway |

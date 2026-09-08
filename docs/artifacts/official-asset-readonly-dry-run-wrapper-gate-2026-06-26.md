@@ -10,7 +10,7 @@ the durable wrapper sequence omitted the explicit
 - Red check before the docs fix:
   `.\.venv\Scripts\python.exe -m pytest tests\unit\test_doc_references.py::test_f3b_official_asset_scenario_proof_wrapper_order -q`
 - Workspace-local read-only dry-run probe:
-  `.\.venv\Scripts\python.exe scripts\probe_mcp_surface.py --workspace workspaces/isaac/instance-1 --runtime-info --expect-tool-profile full --expect-app-profile isaac-sim --expect-tool-count 152 --require-runtime-fresh --require-robot-probe-error-contract --scenario-plan smoke/official_asset_catalog_diagnostics.yaml --scenario-validate-dry-run --require-plan-field diagnostic_steps --require-plan-field stage_mutation_steps --require-live-validation-tools mcp_runtime_info,kit_app_start,simulation_get_status,scenario_plan,extension_clear_logs,scenario_validate,scenario_last_report,extension_capture_logs --expect-scratch-stage-required false --expect-log-capture-recommended true`
+  `.\.venv\Scripts\python.exe scripts\probe_mcp_surface.py --workspace workspaces/isaac/instance-1 --runtime-info --expect-tool-profile full --expect-app-profile isaac-sim --expect-tool-count 151 --require-runtime-fresh --require-robot-probe-error-contract --scenario-plan smoke/official_asset_catalog_diagnostics.yaml --scenario-validate-dry-run --require-plan-field diagnostic_steps --require-plan-field stage_mutation_steps --require-live-validation-tools mcp_runtime_info,kit_app_start,simulation_get_status,scenario_plan,extension_clear_logs,scenario_validate,scenario_last_report,extension_capture_logs --expect-scratch-stage-required false --expect-log-capture-recommended true`
 - Green check after the docs fix:
   `.\.venv\Scripts\python.exe -m pytest tests\unit\test_doc_references.py::test_f3b_official_asset_scenario_proof_wrapper_order -q`
 
@@ -56,7 +56,7 @@ the durable wrapper sequence omitted the explicit
     passed.
 - The workspace-local dry-run probe exited 0.
 - Runtime gate fields were fresh: `tool_profile=full`,
-  `app_profile=isaac-sim`, `tool_count=152`,
+  `app_profile=isaac-sim`, `tool_count=151`,
   `source_newer_than_import=false`, and
   `restart_required_for_latest_mcp_code=false`.
 - The plan and dry-run both reported `scenario_id=official_asset_catalog_diagnostics`,

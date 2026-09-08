@@ -1,7 +1,7 @@
 <!-- Parent: ../../../CLAUDE.md -->
 <!-- Scope: Scenario engine — YAML → Arrange/Act/Assert/Cleanup execution engine -->
 
-#scenario — Scenario Engine
+# scenario — Scenario Engine
 
 Read the YAML scenario and execute it in the following order: Arrange → Act → Assert → Cleanup. The MCP tool layer (`tools/scenario_tools.py`) wraps this engine and exposes it to tools such as `scenario_validate`.
 
@@ -14,7 +14,7 @@ Arrange ─► Act ─► Assert ─► Cleanup (always, finally)
 ```
 
 - **Arrange**: Pre-state preparation (stage_load_usd, stage_create_prim, lakehouse_query, etc.). Lakehouse injection is not possible (query only)
-- **Act**: Action to be verified (extension_trigger, simulation_play, etc.)
+- **Act**: Action to be verified (simulation_play, stage_set_property, etc.)
 - **Assert**: State verification (stage_assert_prim_exists, stage_assert_property, viewport_compare_ssim, etc.)
 - **Cleanup**: Clean up resources — **Always run as a final block** (Guaranteed even if the assertion fails, Key Decision)
 

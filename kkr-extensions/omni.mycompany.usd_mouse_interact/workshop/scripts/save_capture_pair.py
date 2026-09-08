@@ -51,15 +51,15 @@ def main() -> int:
         # Fallback: just copy app PNG into viewport slot too — better than no
         # capture at all.
         shutil.copyfile(source, viewport_path)
-        print(f"PIL missing — viewport.png is a duplicate of app.png", file=sys.stderr)
+        print("PIL missing — viewport.png is a duplicate of app.png", file=sys.stderr)
     else:
         img = Image.open(source)
         w, h = img.size
-        l = int(w * VIEWPORT_CROP_FRACTION[0])
-        t = int(h * VIEWPORT_CROP_FRACTION[1])
-        r = int(w * VIEWPORT_CROP_FRACTION[2])
-        b = int(h * VIEWPORT_CROP_FRACTION[3])
-        img.crop((l, t, r, b)).save(viewport_path)
+        left = int(w * VIEWPORT_CROP_FRACTION[0])
+        top = int(h * VIEWPORT_CROP_FRACTION[1])
+        right = int(w * VIEWPORT_CROP_FRACTION[2])
+        bottom = int(h * VIEWPORT_CROP_FRACTION[3])
+        img.crop((left, top, right, bottom)).save(viewport_path)
 
     print(f"saved: {app_path}")
     print(f"saved: {viewport_path}")

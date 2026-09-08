@@ -6,8 +6,9 @@ Kit Extension verified against the locally-built **KKR USD Composer 0.1.1**
 whitelist-picker while the timeline is playing:
 
 - **Mouse-look** — moving the mouse rotates the active camera (yaw + pitch).
-  Direct call of Win32 `user32.GetCursorPos` / `SetCursorPos` to ctypes → Isaac Sim
-  Works with both USD Composer and USD Composer (regardless of whether the cursor API is exposed in Kit appwindow or not).
+  Calls Win32 `user32.GetCursorPos` / `SetCursorPos` through ctypes, so the same
+  code works in USD Composer and Isaac Sim regardless of whether the cursor API
+  is exposed through Kit appwindow.
   Linux/macOS builds are in the following order: carb.windowing → appwindow API → 0-delta guard
   fallback.
 - **WASD + Q/E** — translates the camera (forward / straight / vertical).
@@ -102,7 +103,9 @@ Movement speed and mouse sensitivity can be adjusted in real time in the **Tunin
 ## Edit Whitelist (Add / Remove / Clear / Save)
 
 Whitelist determines *which prim is the target of highlight + InfoOverlay when hovered*
-A set of prim paths to determine. Manage with the 4 buttons at the top of the dev panel:| button | Action | Impact |
+A set of prim paths to determine. Manage with the 4 buttons at the top of the dev panel:
+
+| button | Action | Impact |
 |------|------|------|
 | **Add** | Merge *currently selected* prims in Stage to whitelist | in-memory immediately + Stage immediately reflected (call controller `reload_metadata`) |
 | **Remove** | Exclude selected prims from the whitelist + also delete the prim's description | Same |
@@ -229,6 +232,8 @@ Core rules:
 reload doesn't take effect (Python sys.modules cache), call
 `extension_activate(ext_id="omni.mycompany.usd_mouse_interact", reload=True)`.
 
-### Why `omni.mycompany.*`?USD Composer (Kit-app-template build) only mounts already-registered top-level
+### Why `omni.mycompany.*`?
+
+USD Composer (Kit-app-template build) only mounts already-registered top-level
 namespaces; `omni.kappy.*` and bare `kappy_*` were silently ignored even when
 the manifest was found. This is documented in the verification report.

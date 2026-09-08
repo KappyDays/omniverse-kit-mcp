@@ -1,4 +1,4 @@
-"""Typed request/response for kit_command_execute + kit_python_exec tools."""
+"""Typed request/response for kit_command_execute + kit_python_run tools."""
 
 from __future__ import annotations
 

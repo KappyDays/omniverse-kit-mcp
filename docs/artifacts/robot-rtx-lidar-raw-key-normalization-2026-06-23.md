@@ -1,5 +1,11 @@
 # Robot RTX Lidar Raw-Key Normalization - 2026-06-23
 
+> Historical baseline: this artifact preserves the tool surface observed when
+> it was written. Do not copy its `152` tool-count evidence as current
+> instructions; use `docs/tool-catalog.md`,
+> `tests/unit/test_tools_registration.py`, and `scripts/verify_mcp_sync.py` for
+> the live surface.
+
 Purpose: live evidence that successful RTX lidar readback no longer exposes the
 early empty-frame `num_elements:0` sentinel when the same read returns a positive
 GenericModelOutput element count.

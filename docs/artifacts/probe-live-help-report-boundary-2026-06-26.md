@@ -3,7 +3,7 @@
 Date: 2026-06-26
 
 Scope: static/unit guard that `probe_mcp_surface.py --help` describes the same
-report boundary used by live wrapper execution.
+report boundary used by live validation execution.
 
 ## Contract
 

@@ -2,8 +2,8 @@ apiVersion: isaacsim.validation/v1
 kind: Scenario
 metadata:
   id: extension_list_deactivate
-  name: "Phase H: list extensions, get_info on core ext, deactivate + reactivate ui_demo"
-  tags: [smoke, extension, phase-h, management]
+  name: "Extension management smoke: list, inspect, deactivate, and reactivate ui_demo"
+  tags: [smoke, extension, management]
 
 spec:
   defaults:

@@ -51,7 +51,7 @@ Probe summary refresh:
 
 - `scripts/probe_mcp_surface.py --workspace workspaces/isaac/instance-1
   --runtime-info --expect-tool-profile full --expect-app-profile isaac-sim
-  --expect-tool-count 152 --require-runtime-fresh
+  --expect-tool-count 151 --require-runtime-fresh
   --require-robot-probe-error-contract --live-preflight` now surfaces the typed
   log-capture close metadata in its compact module-result summary.
 - Live preflight output after the refresh included:

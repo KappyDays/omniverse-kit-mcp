@@ -1,7 +1,7 @@
 """Viewport service — screenshot capture and SSIM comparison.
 
 All omni.*/pxr.* imports are lazy (inside functions) per API rule #7.
-Uses omni.replicator.core for deterministic render-product capture.
+Captures existing viewports directly; headless fallback owns its render product.
 """
 
 from __future__ import annotations
@@ -43,7 +43,6 @@ class ViewportService:
             _ensure_renderable_camera_path(camera_path, context="viewport_create")
 
         existed = False
-        created_window = None
 
         # Detect pre-existing window via omni.ui workspace first (lazy)
         try:
@@ -51,20 +50,19 @@ class ViewportService:
             existing = ui.Workspace.get_window(viewport_name)
             if existing is not None:
                 existed = True
-                created_window = existing
         except Exception:
             pass
 
         if not existed:
             try:
                 from omni.kit.viewport.window import ViewportWindow
-                created_window = ViewportWindow(viewport_name, width=width, height=height)
+                ViewportWindow(viewport_name, width=width, height=height)
             except Exception:
                 # Fallback path — older Kit deployments expose the helper under
                 # ``omni.kit.viewport.utility`` instead of the dedicated module
                 try:
                     from omni.kit.viewport.utility import create_viewport_window
-                    created_window = create_viewport_window(
+                    create_viewport_window(
                         viewport_name, width=width, height=height,
                     )
                 except Exception as exc:
@@ -162,10 +160,15 @@ class ViewportService:
         }
 
     async def capture(self, request: dict[str, Any]) -> dict[str, Any]:
-        """Capture a screenshot from the active viewport."""
+        """Capture the active camera; width/height select output image dimensions.
+
+        Different dimensions resample captured pixels on the CPU. Native viewport
+        camera, resolution and scale are never changed by the capture request.
+        """
         import omni.kit.app  # lazy
 
-        camera_path = request.get("camera_prim_path") or "/OmniverseKit_Persp"
+        # Reject camera switching before warmup, task allocation or native writes.
+        camera_path = _capture_camera_path(request.get("camera_prim_path"))
         width = request.get("width", 1280)
         height = request.get("height", 720)
         settle_frames = request.get("settle_frames", 5)
@@ -182,16 +185,13 @@ class ViewportService:
         for _ in range(warmup_frames):
             await app.next_update_async()
 
-        # Try replicator API (handles Isaac Sim 5.x HydraTexture return type),
-        # falls back to omni.kit.viewport.utility on apps without replicator
-        # (USD Composer). Each path collects a diag string so the failure mode
-        # is readable instead of generic "empty data".
+        # Capture the existing viewport with an awaited native completion.
+        # Only a missing viewport/API selects the owned headless fallback.
         #
         # Cold-RTX auto-recover: the RTX path can hand back an all-black frame
         # (mean+variance ~0) for the first lit frame(s) after sim activity even
         # when warmup_frames was set. Detect it and tick extra warmup + re-capture
         # (a few times) instead of returning a useless black PNG.
-        import numpy as np
         extra_warmup_used = 0
         data, diag = await _capture_via_replicator(camera_path, width, height)
         for _retry in range(4):
@@ -209,12 +209,24 @@ class ViewportService:
             raise RuntimeError(
                 "Viewport capture returned empty data. "
                 "Diagnostic: " + (diag or "no specific error captured") + ". "
-                "On apps without omni.replicator.core (e.g. USD Composer), use "
+                "If no viewport/API is available, use "
                 "window_capture(hwnd=...) instead — call window_list to find the "
                 "GLFW30 window's hwnd."
             )
 
-        # Save to file
+        native_resolution = [int(data.shape[1]), int(data.shape[0])]
+        output_resolution = [width, height]
+        resampled = native_resolution != output_resolution
+        if resampled:
+            from PIL import Image
+            import numpy as np
+
+            # This is output image processing, not a higher/lower-resolution render.
+            with Image.fromarray(data) as native_image:
+                with native_image.resize((width, height), Image.Resampling.LANCZOS) as resized:
+                    data = np.array(resized, copy=True)
+
+        # Save the final output pixels; statistics and hash describe this artifact.
         os.makedirs(_OUTPUT_DIR, exist_ok=True)
         artifact_id = uuid.uuid4().hex[:12]
         filename = f"capture_{artifact_id}.{output_format}"
@@ -233,6 +245,13 @@ class ViewportService:
             "sha256": sha,
             "created_at_epoch_ms": int(time.time() * 1000),
             "warmup_frames_used": warmup_frames + extra_warmup_used,
+            "diagnostics": {
+                "camera_prim_path": camera_path,
+                "native_render_resolution": native_resolution,
+                "output_resolution": output_resolution,
+                "resampled": resampled,
+                "resample_filter": "cpu_lanczos" if resampled else None,
+            },
         }
         if return_stats:
             rgb = data[:, :, :3].astype("float64")
@@ -390,129 +409,249 @@ def _compute_ssim(a: Any, b: Any) -> float:
     return min(1.0, max(0.0, psnr / 60.0))
 
 
+# A cancelled/expired caller must not free a still-running native capture.
+# The retained task owns native completion and request-created resources.
+_CAPTURE_TASK = None
+_CAPTURE_UNCERTAIN = None
+_CAPTURE_RETAINED = []
+
+
+def _capture_camera_path(requested_camera: str | None) -> str:
+    """Resolve the current camera without changing the viewport or scheduling work."""
+    try:
+        from omni.kit.viewport.utility import get_active_viewport
+    except ImportError:
+        return requested_camera or "/OmniverseKit_Persp"
+    viewport = get_active_viewport()
+    if viewport is None:
+        return requested_camera or "/OmniverseKit_Persp"
+    active_camera = str(viewport.camera_path)
+    if requested_camera and requested_camera != active_camera:
+        raise ValueError(
+            f"viewport_capture camera {requested_camera!r} differs from active camera "
+            f"{active_camera!r}; capture does not switch cameras. Call "
+            "viewport_set_active_camera(camera_path=...) explicitly first, wait for "
+            "the viewport to settle, then capture the active camera. Camera switching "
+            "can author exposure settings and replace native viewport identities."
+        )
+    return active_camera
+
+
+def _capture_job_done(task):
+    # Retrieve late failures after a caller disconnects; never call this success.
+    if not task.cancelled():
+        error = task.exception()
+        if error is not None:
+            logger.error("Viewport capture operation failed: %s", error)
+
+
 async def _capture_via_replicator(camera_path: str, width: int, height: int) -> tuple[Any, str | None]:
-    """Capture RGB data via replicator → fallback to viewport.utility.
+    """Capture the existing viewport; use an owned Replicator product only headless.
 
-    Returns (data_or_None, diag_message_or_None). The diag string concatenates
-    each capture-path failure so the caller can surface a readable error
-    instead of a generic "empty data" message — critical for USD Composer
-    where `omni.replicator.core` is absent and the failure mode silently
-    falls through.
-
-    Replicator compatibility:
-    - `render_product` returns a HydraTexture object; `rgb_annot.detach([rp])`
-      crashes in `omni.syntheticdata._get_node_path` because it calls
-      `.split()` on the HydraTexture. `get_data()` succeeds *before* detach,
-      so we isolate detach in its own try block and drop the exception.
+    Retains the old private entry-point name for local callers. The ordinary
+    viewport path does not import Replicator or create a render product.
     """
-    diags: list[str] = []
+    import asyncio
+
+    global _CAPTURE_TASK
+    if _CAPTURE_UNCERTAIN is not None:
+        raise RuntimeError(f"Prior native capture completion is unproven: {_CAPTURE_UNCERTAIN}")
+    if _CAPTURE_TASK is not None and not _CAPTURE_TASK.done():
+        raise RuntimeError("Another viewport capture is still pending; retain its resources")
+    camera_path = _capture_camera_path(camera_path)
+
+    async def operation():
+        data, diag = await _capture_via_viewport_utility(camera_path, width, height)
+        if data is not None:
+            return data, diag
+        # Utility returns None only before scheduling when no viewport/API exists.
+        return await _capture_headless_replicator(camera_path, width, height, diag)
+
+    task = asyncio.create_task(operation())
+    _CAPTURE_TASK = task
+    task.add_done_callback(_capture_job_done)
     try:
-        import omni.replicator.core as rep
-
-        rp = rep.create.render_product(camera_path, (width, height))
-
-        rgb_annot = rep.AnnotatorRegistry.get_annotator("rgb")
-        rgb_annot.attach([rp])
-
-        await rep.orchestrator.step_async(rt_subframes=4, pause_timeline=False)
-
-        data = rgb_annot.get_data()
-
-        # Non-fatal: detach can raise AttributeError on some Kit builds due to
-        # HydraTexture ↔ syntheticdata incompatibility. Annotator and render
-        # product get GC'd when the function returns, so the leak is bounded.
-        try:
-            rgb_annot.detach([rp])
-        except Exception as exc:
-            logger.debug("rgb_annot.detach() raised (non-fatal): %s", exc)
-
-        if data is not None and hasattr(data, "shape") and data.size > 0:
-            return data, None
-        diags.append(f"replicator returned empty/None data shape={getattr(data, 'shape', None)}")
-    except ImportError as exc:
-        diags.append(f"omni.replicator.core not available: {exc}")
-    except Exception as exc:
-        import traceback
-        traceback.print_exc()
-        diags.append(f"replicator path raised {type(exc).__name__}: {exc}")
-
-    # Fallback: omni.kit.viewport.utility capture_viewport_to_file.
-    try:
-        data, util_diag = await _capture_via_viewport_utility(camera_path, width, height)
-        if data is not None and hasattr(data, "shape") and getattr(data, "size", 0) > 0:
-            return data, None
-        diags.append(f"viewport.utility: {util_diag or 'no data returned'}")
-    except ImportError as exc:
-        diags.append(f"omni.kit.viewport.utility not available: {exc}")
-    except Exception as exc:
-        import traceback
-        traceback.print_exc()
-        diags.append(f"viewport.utility raised {type(exc).__name__}: {exc}")
-
-    return None, " | ".join(diags) if diags else None
+        return await asyncio.wait_for(asyncio.shield(task), timeout=30.0)
+    except TimeoutError as exc:
+        raise RuntimeError(
+            "Viewport capture remains pending after 30 s; its operation and resources are retained"
+        ) from exc
 
 
 async def _capture_via_viewport_utility(camera_path: str, width: int, height: int) -> tuple[Any, str | None]:
-    """Fallback capture using omni.kit.viewport.utility — writes to a temp PNG
-    then reads it back. Works on Isaac Sim + USD Composer without touching
-    syntheticdata.
+    """Await the existing viewport's native LdrColor without reconfiguring it.
 
-    Returns (np.array or None, diag_str or None). diag explains why None when
-    that happens.
+    Kit viewport utility2.0.1/widget109.2.0 returns wait_for_result(), not wait().
+    No Replicator orchestrator, extra render product, or timeline stepping is used.
+    The public capture method resamples output dimensions after native completion.
     """
+    import asyncio
     import numpy as np
     import omni.kit.app
 
-    from omni.kit.viewport.utility import get_active_viewport, capture_viewport_to_file
-
+    global _CAPTURE_UNCERTAIN
+    try:
+        from omni.kit.viewport.utility import capture_viewport_to_file, get_active_viewport
+    except ImportError as exc:
+        return None, f"viewport utility unavailable: {exc}"
     viewport = get_active_viewport()
     if viewport is None:
-        return None, "get_active_viewport() returned None (no viewport registered)"
+        return None, "No active viewport"
 
-    # Setting camera_path is best-effort — USD Composer uses different camera
-    # default conventions than Isaac Sim's /OmniverseKit_Persp. Failure here
-    # means we capture whatever camera the active viewport already has.
-    if camera_path:
-        try:
-            viewport.camera_path = camera_path
-        except Exception as exc:
-            logger.debug("viewport.camera_path set raised (non-fatal): %s", exc)
+    stage_id = viewport.usd_context.get_stage_id()
+    product = str(viewport.render_product_path)
+    original_camera = str(viewport.camera_path)
+    original_resolution = tuple(viewport.resolution)
+    original_full_resolution = tuple(viewport.full_resolution)
+    original_resolution_scale = float(viewport.resolution_scale)
+    if camera_path != original_camera:
+        raise ValueError("Active camera changed before capture; select it explicitly and retry")
+    scheduled = completed = False
+    tmp_path = None
 
-    # Let renderer settle so the first frame isn't black
-    app = omni.kit.app.get_app()
-    for _ in range(3):
-        await app.next_update_async()
+    def same_viewport():
+        return (viewport.usd_context.get_stage_id() == stage_id
+                and str(viewport.render_product_path) == product)
 
-    os.makedirs(_OUTPUT_DIR, exist_ok=True)
-    tmp_path = os.path.join(_OUTPUT_DIR, f"fallback_{uuid.uuid4().hex[:8]}.png").replace("\\", "/")
-
-    capture = capture_viewport_to_file(viewport, tmp_path)
-    # capture_viewport_to_file returns a CaptureHelper whose .wait() awaits completion.
-    if capture is not None and hasattr(capture, "wait"):
-        try:
-            await capture.wait()
-        except Exception as exc:
-            logger.debug("CaptureHelper.wait() raised: %s", exc)
-
-    # Poll up to ~2s for the file to appear and have non-zero bytes
-    poll_count = 0
-    for poll_count in range(40):
-        if os.path.exists(tmp_path) and os.path.getsize(tmp_path) > 0:
-            break
-        await app.next_update_async()
-
-    if not os.path.exists(tmp_path):
-        return None, f"capture_viewport_to_file did not produce {tmp_path} after {poll_count + 1} polls"
-    file_size = os.path.getsize(tmp_path)
-    if file_size == 0:
-        return None, f"capture file is 0-byte after {poll_count + 1} polls (viewport renderer not producing frames?)"
+    def same_configuration():
+        return (str(viewport.camera_path) == original_camera
+                and tuple(viewport.resolution) == original_resolution
+                and tuple(viewport.full_resolution) == original_full_resolution
+                and float(viewport.resolution_scale) == original_resolution_scale)
 
     try:
+        app = omni.kit.app.get_app()
+        for _ in range(3):
+            await app.next_update_async()
+        if not same_viewport():
+            raise RuntimeError("Stage or render product changed before capture")
+        if not same_configuration():
+            raise RuntimeError("Viewport camera/resolution/scale changed before capture")
+        os.makedirs(_OUTPUT_DIR, exist_ok=True)
+        tmp_path = os.path.join(_OUTPUT_DIR, f"viewport_{uuid.uuid4().hex}.png").replace("\\", "/")
+        handle = capture_viewport_to_file(viewport, tmp_path)
+        if handle is None:
+            raise RuntimeError("Viewport capture was not scheduled")
+        scheduled = True
+        waiter = getattr(handle, "wait_for_result", None)
+        if not callable(waiter):
+            _CAPTURE_RETAINED.append(handle)
+            raise RuntimeError("Scheduled capture has no supported wait_for_result API")
+        try:
+            result = await waiter()
+        except BaseException:
+            _CAPTURE_RETAINED.append(handle)
+            raise
+        completed = True
+        if not result or "LdrColor" not in result:
+            raise RuntimeError(f"LdrColor capture did not complete: {result}")
+        if not same_viewport():
+            raise RuntimeError("Stage or render product changed during capture")
+        if not same_configuration():
+            raise RuntimeError("Viewport camera/resolution/scale changed during capture")
         from PIL import Image
-        img = Image.open(tmp_path).convert("RGB")
-        return np.array(img), None
-    except Exception as exc:
-        return None, f"PIL.Image.open({tmp_path}) raised {type(exc).__name__}: {exc}"
+
+        # The delegate has released its native capture references, but file IO
+        # can complete later. Decode the full PNG before returning.
+        deadline = time.monotonic() + 10.0
+        while True:
+            try:
+                with Image.open(tmp_path) as image:
+                    data = np.array(image.convert("RGB"), copy=True)
+                break
+            except (OSError, ValueError) as exc:
+                if time.monotonic() >= deadline:
+                    raise RuntimeError("Completed capture did not produce a readable PNG") from exc
+                await asyncio.sleep(0.05)
+        if not same_viewport() or not same_configuration():
+            raise RuntimeError("Viewport changed before completed PNG readback")
+        if data.shape[:2] != (original_resolution[1], original_resolution[0]):
+            raise RuntimeError(f"Captured dimensions differ from native viewport: {data.shape[:2]}")
+        return data, None
+    finally:
+        if scheduled and not completed:
+            _CAPTURE_UNCERTAIN = "Viewport native completion failed; capture resources retained"
+        else:
+            # No viewport/USD rollback: native picking/viewport identities are not replayable.
+            if tmp_path is not None and os.path.isfile(tmp_path):
+                os.remove(tmp_path)
+
+
+async def _capture_headless_replicator(camera_path, width, height, utility_diag):
+    """Keep a bounded headless fallback with explicit render-product ownership.
+
+    Replicator may retain SDK initialization prims/settings beyond its product.
+    This path does not promise byte-exact Stage restoration. It refuses an active
+    timeline/orchestrator/annotator workflow instead of disrupting another owner.
+    """
+    import numpy as np
+
+    global _CAPTURE_UNCERTAIN
+    try:
+        import omni.replicator.core as rep
+        import omni.timeline
+        import omni.usd
+    except ImportError as exc:
+        return None, f"{utility_diag}; Replicator unavailable: {exc}"
+    timeline = omni.timeline.get_timeline_interface()
+    if (not timeline.is_stopped()
+            or rep.orchestrator.get_status() != rep.orchestrator.Status.STOPPED
+            or rep.AnnotatorRegistry.has_attached_annotators()):
+        raise RuntimeError("Headless capture requires an idle unowned Replicator and stopped timeline")
+    stage = omni.usd.get_context().get_stage()
+    if stage is None:
+        return None, f"{utility_diag}; No Stage for headless capture"
+    existing = {str(prim.GetPath()) for prim in stage.Traverse()}
+    name = "ValidationCapture_" + uuid.uuid4().hex
+    rp = annotator = None
+    owned = attached = stepping = step_complete = False
+    creation_started = False
+    try:
+        creation_started = True
+        rp = rep.create.render_product(camera_path, (width, height), force_new=True, name=name)
+        path = getattr(rp, "path", None)
+        if (not isinstance(path, str) or path in existing or path.rsplit("/", 1)[-1] != name
+                or not callable(getattr(rp, "destroy", None))):
+            _CAPTURE_UNCERTAIN = "Replicator returned a product without proven request ownership"
+            _CAPTURE_RETAINED.append(rp)
+            raise RuntimeError(_CAPTURE_UNCERTAIN)
+        owned = True
+        annotator = rep.AnnotatorRegistry.get_annotator("rgb")
+        # Mark before attach: a partially failed attachment still needs detach.
+        attached = True
+        annotator.attach([rp])
+        stepping = True
+        await rep.orchestrator.step_async(rt_subframes=4, pause_timeline=False)
+        step_complete = True
+        data = np.array(annotator.get_data(), copy=True)
+        if data.ndim != 3 or data.shape[:2] != (height, width) or not data.size:
+            raise RuntimeError(f"Headless capture returned invalid data shape={data.shape}")
+        return data, None
+    finally:
+        if creation_started and rp is None:
+            _CAPTURE_UNCERTAIN = "Replicator creation failed before returning an owned handle"
+        elif stepping and not step_complete:
+            _CAPTURE_UNCERTAIN = "Replicator native step completion failed; cleanup withheld"
+            _CAPTURE_RETAINED.append((rp, annotator))
+        elif owned:
+            if omni.usd.get_context().get_stage() != stage:
+                _CAPTURE_UNCERTAIN = "Stage changed; owned Replicator cleanup withheld"
+                _CAPTURE_RETAINED.append((rp, annotator))
+                raise RuntimeError(_CAPTURE_UNCERTAIN)
+            try:
+                try:
+                    if attached:
+                        annotator.detach([rp.path])
+                finally:
+                    # This UUID path was absent before force_new creation.
+                    # Never destroy a borrowed product or stop global orchestration.
+                    rp.destroy()
+                if stage.GetPrimAtPath(rp.path):
+                    raise RuntimeError("Owned Replicator product remains after destroy")
+            except BaseException:
+                _CAPTURE_UNCERTAIN = "Owned Replicator cleanup failed; retain its diagnostic handles"
+                _CAPTURE_RETAINED.append((rp, annotator))
+                raise
 
 
 def _save_diff_heatmap(a: Any, b: Any) -> str | None:

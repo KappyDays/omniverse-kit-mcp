@@ -40,7 +40,7 @@ class JointConfig:
     joint velocities. ``source`` reports which backend filled the arrays.
     Runtime sources such as ``dof_properties`` and ``usd_drive_api`` follow
     SingleArticulation DOF order. Static USD discovery sources are diagnostic
-    only and must not be treated as write-order proof.
+    only and must not be treated as write-order evidence.
     """
 
     prim_path: str

@@ -24,7 +24,9 @@ from omniverse_kit_mcp.types.content import (
 
 def _meta() -> OperationMeta:
     return OperationMeta(
-        request_id="t", module=ModuleName.CONTENT, started_at_epoch_ms=0,
+        request_id="t",
+        module=ModuleName.CONTENT,
+        started_at_epoch_ms=0,
     )
 
 
@@ -76,6 +78,23 @@ async def test_inspect_open_failure_wraps_error():
 
 
 @pytest.mark.asyncio
+async def test_inspect_rejects_malformed_bbox_vectors():
+    from tests.conftest import MockIsaacRestClient
+
+    class MalformedClient(MockIsaacRestClient):
+        async def content_inspect(self, request):  # type: ignore[override]
+            return {"ok": True, "bbox_min": [0.0, 1.0], "bbox_max": [1.0, 2.0, 3.0]}
+
+    result = await ContentModule(MalformedClient()).inspect(
+        _meta(), ContentInspectRequest(url="file:///malformed.usd")
+    )
+
+    assert result.ok is False
+    assert result.error_code == "CONTENT_INSPECT_ERROR"
+    assert "bbox_min" in (result.message or "")
+
+
+@pytest.mark.asyncio
 async def test_browse_returns_entries():
     from tests.conftest import MockIsaacRestClient
 
@@ -123,19 +142,24 @@ async def test_resolve_normalizes_url():
 
 def test_action_registry_phase_h_content_builders():
     req = build_request(
-        ModuleName.CONTENT, "browse",
+        ModuleName.CONTENT,
+        "browse",
         {"url": "omniverse://localhost/", "recursive": True},
     )
     assert isinstance(req, ContentBrowseRequest)
     assert req.recursive is True
 
     req2 = build_request(
-        ModuleName.CONTENT, "preview", {"url": "file:///C:/a.usd"},
+        ModuleName.CONTENT,
+        "preview",
+        {"url": "file:///C:/a.usd"},
     )
     assert isinstance(req2, ContentPreviewRequest)
 
     req3 = build_request(
-        ModuleName.CONTENT, "resolve", {"url": "omniverse://a/b"},
+        ModuleName.CONTENT,
+        "resolve",
+        {"url": "omniverse://a/b"},
     )
     assert isinstance(req3, ContentResolveRequest)
 

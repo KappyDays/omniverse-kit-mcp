@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any, Callable
@@ -12,12 +13,14 @@ PROFILE_FULL = "full"
 PROFILE_CORE = "core"
 PROFILE_APP = "app"
 PROFILE_CUSTOM = "custom"
-VALID_TOOL_PROFILES = frozenset({
-    PROFILE_FULL,
-    PROFILE_CORE,
-    PROFILE_APP,
-    PROFILE_CUSTOM,
-})
+VALID_TOOL_PROFILES = frozenset(
+    {
+        PROFILE_FULL,
+        PROFILE_CORE,
+        PROFILE_APP,
+        PROFILE_CUSTOM,
+    }
+)
 
 APP_ISAAC_SIM = "isaac-sim"
 APP_USD_COMPOSER = "usd-composer"
@@ -106,12 +109,14 @@ TOOL_GROUPS: tuple[ToolGroup, ...] = (
             "kit_app_restart",
             "process_list_kit_instances",
         ),
-        core_tools=frozenset({
-            "mcp_runtime_info",
-            "kit_app_start",
-            "kit_app_stop",
-            "process_list_kit_instances",
-        }),
+        core_tools=frozenset(
+            {
+                "mcp_runtime_info",
+                "kit_app_start",
+                "kit_app_stop",
+                "process_list_kit_instances",
+            }
+        ),
         workflow_tags=frozenset({"startup", "diagnostics", "lifecycle"}),
     ),
     ToolGroup(
@@ -126,15 +131,17 @@ TOOL_GROUPS: tuple[ToolGroup, ...] = (
             "stage_assert_prim_exists",
             "stage_assert_property",
         ),
-        core_tools=frozenset({
-            "stage_capture_snapshot",
-            "stage_diff_snapshots",
-            "stage_compute_world_bbox",
-            "stage_visual_alignment_report",
-            "stage_placement_validation_report",
-            "stage_assert_prim_exists",
-            "stage_assert_property",
-        }),
+        core_tools=frozenset(
+            {
+                "stage_capture_snapshot",
+                "stage_diff_snapshots",
+                "stage_compute_world_bbox",
+                "stage_visual_alignment_report",
+                "stage_placement_validation_report",
+                "stage_assert_prim_exists",
+                "stage_assert_property",
+            }
+        ),
         workflow_tags=frozenset({"stage", "readback", "assert"}),
     ),
     ToolGroup(
@@ -152,17 +159,19 @@ TOOL_GROUPS: tuple[ToolGroup, ...] = (
             "stage_get_selection",
             "stage_set_selection",
         ),
-        core_tools=frozenset({
-            "stage_load_usd",
-            "stage_set_property",
-            "stage_set_semantic_label",
-            "stage_create_prim",
-            "stage_delete_prim",
-            "stage_open",
-            "stage_new",
-            "stage_get_selection",
-            "stage_set_selection",
-        }),
+        core_tools=frozenset(
+            {
+                "stage_load_usd",
+                "stage_set_property",
+                "stage_set_semantic_label",
+                "stage_create_prim",
+                "stage_delete_prim",
+                "stage_open",
+                "stage_new",
+                "stage_get_selection",
+                "stage_set_selection",
+            }
+        ),
         workflow_tags=frozenset({"stage", "authoring", "usd"}),
     ),
     ToolGroup(
@@ -178,13 +187,15 @@ TOOL_GROUPS: tuple[ToolGroup, ...] = (
             "simulation_wait_until",
             "simulation_set_time",
         ),
-        core_tools=frozenset({
-            "simulation_play",
-            "simulation_pause",
-            "simulation_stop",
-            "simulation_get_status",
-            "simulation_step",
-        }),
+        core_tools=frozenset(
+            {
+                "simulation_play",
+                "simulation_pause",
+                "simulation_stop",
+                "simulation_get_status",
+                "simulation_step",
+            }
+        ),
         workflow_tags=frozenset({"simulation", "timeline"}),
     ),
     ToolGroup(
@@ -206,18 +217,20 @@ TOOL_GROUPS: tuple[ToolGroup, ...] = (
             "viewport_frame_prims",
             "viewport_capture_assert",
         ),
-        core_tools=frozenset({
-            "viewport_capture",
-            "viewport_compare_ssim",
-            "viewport_set_active_camera",
-            "viewport_set_camera_lookat",
-            "viewport_focus_prim",
-            "viewport_set_render_mode",
-            "viewport_set_render_quality",
-            "viewport_project_points",
-            "viewport_frame_prims",
-            "viewport_capture_assert",
-        }),
+        core_tools=frozenset(
+            {
+                "viewport_capture",
+                "viewport_compare_ssim",
+                "viewport_set_active_camera",
+                "viewport_set_camera_lookat",
+                "viewport_focus_prim",
+                "viewport_set_render_mode",
+                "viewport_set_render_quality",
+                "viewport_project_points",
+                "viewport_frame_prims",
+                "viewport_capture_assert",
+            }
+        ),
         workflow_tags=frozenset({"viewport", "visual-validation", "camera"}),
     ),
     ToolGroup(
@@ -232,19 +245,20 @@ TOOL_GROUPS: tuple[ToolGroup, ...] = (
             "window_menu_list",
             "window_menu_trigger",
         ),
-        core_tools=frozenset({
-            "window_capture",
-            "window_list",
-            "window_menu_list",
-            "window_menu_trigger",
-        }),
+        core_tools=frozenset(
+            {
+                "window_capture",
+                "window_list",
+                "window_menu_list",
+                "window_menu_trigger",
+            }
+        ),
         workflow_tags=frozenset({"gui", "window", "menus"}),
     ),
     ToolGroup(
         title="Extension - lifecycle / UI automation / logs / catalog",
         domain="extension",
         tools=(
-            "extension_trigger",
             "extension_get_state",
             "extension_activate",
             "extension_reload",
@@ -258,14 +272,16 @@ TOOL_GROUPS: tuple[ToolGroup, ...] = (
             "extension_get_info",
             "extension_search",
         ),
-        core_tools=frozenset({
-            "extension_get_state",
-            "extension_activate",
-            "extension_reload",
-            "extension_capture_logs",
-            "extension_clear_logs",
-            "extension_search",
-        }),
+        core_tools=frozenset(
+            {
+                "extension_get_state",
+                "extension_activate",
+                "extension_reload",
+                "extension_capture_logs",
+                "extension_clear_logs",
+                "extension_search",
+            }
+        ),
         workflow_tags=frozenset({"extension", "logs", "diagnostics"}),
     ),
     ToolGroup(
@@ -290,15 +306,17 @@ TOOL_GROUPS: tuple[ToolGroup, ...] = (
             "external_asset_download",
             "external_asset_convert",
         ),
-        core_tools=frozenset({
-            "asset_list",
-            "asset_search",
-            "official_asset_search",
-            "official_asset_resolve",
-            "official_asset_get",
-            "official_asset_sync_status",
-            "official_asset_verify",
-        }),
+        core_tools=frozenset(
+            {
+                "asset_list",
+                "asset_search",
+                "official_asset_search",
+                "official_asset_resolve",
+                "official_asset_get",
+                "official_asset_sync_status",
+                "official_asset_verify",
+            }
+        ),
         workflow_tags=frozenset({"assets", "official-assets", "discovery"}),
     ),
     ToolGroup(
@@ -310,12 +328,14 @@ TOOL_GROUPS: tuple[ToolGroup, ...] = (
             "content_inspect",
             "content_resolve",
         ),
-        core_tools=frozenset({
-            "content_browse",
-            "content_preview",
-            "content_inspect",
-            "content_resolve",
-        }),
+        core_tools=frozenset(
+            {
+                "content_browse",
+                "content_preview",
+                "content_inspect",
+                "content_resolve",
+            }
+        ),
         workflow_tags=frozenset({"content", "asset-browser"}),
     ),
     ToolGroup(
@@ -328,11 +348,13 @@ TOOL_GROUPS: tuple[ToolGroup, ...] = (
             "navigation_set_visualization",
             "navigation_sample_walkable_points",
         ),
-        core_tools=frozenset({
-            "navigation_bake",
-            "navigation_query_path",
-            "navigation_add_exclude_volume",
-        }),
+        core_tools=frozenset(
+            {
+                "navigation_bake",
+                "navigation_query_path",
+                "navigation_add_exclude_volume",
+            }
+        ),
         app_profiles=APP_ISAAC_ONLY,
         workflow_tags=frozenset({"navmesh", "pathing"}),
     ),
@@ -416,13 +438,15 @@ TOOL_GROUPS: tuple[ToolGroup, ...] = (
             "physics_set_scene",
             "physics_visualize",
         ),
-        core_tools=frozenset({
-            "physics_apply_rigid_body",
-            "physics_get_rigid_body_state",
-            "physics_apply_collider",
-            "physics_apply_material",
-            "physics_set_scene",
-        }),
+        core_tools=frozenset(
+            {
+                "physics_apply_rigid_body",
+                "physics_get_rigid_body_state",
+                "physics_apply_collider",
+                "physics_apply_material",
+                "physics_set_scene",
+            }
+        ),
         workflow_tags=frozenset({"physics", "authoring"}),
     ),
     ToolGroup(
@@ -436,14 +460,16 @@ TOOL_GROUPS: tuple[ToolGroup, ...] = (
             "lighting_create_sphere",
             "lighting_set_exposure",
         ),
-        core_tools=frozenset({
-            "lighting_create_dome",
-            "lighting_create_distant",
-            "lighting_create_disk",
-            "lighting_create_rect",
-            "lighting_create_sphere",
-            "lighting_set_exposure",
-        }),
+        core_tools=frozenset(
+            {
+                "lighting_create_dome",
+                "lighting_create_distant",
+                "lighting_create_disk",
+                "lighting_create_rect",
+                "lighting_create_sphere",
+                "lighting_set_exposure",
+            }
+        ),
         workflow_tags=frozenset({"lighting", "authoring"}),
     ),
     ToolGroup(
@@ -454,11 +480,13 @@ TOOL_GROUPS: tuple[ToolGroup, ...] = (
             "material_assign_mdl",
             "material_get_bound",
         ),
-        core_tools=frozenset({
-            "material_list_mdl",
-            "material_assign_mdl",
-            "material_get_bound",
-        }),
+        core_tools=frozenset(
+            {
+                "material_list_mdl",
+                "material_assign_mdl",
+                "material_get_bound",
+            }
+        ),
         workflow_tags=frozenset({"materials", "authoring"}),
     ),
     ToolGroup(
@@ -494,11 +522,13 @@ TOOL_GROUPS: tuple[ToolGroup, ...] = (
             "scenario_plan",
             "scenario_last_report",
         ),
-        core_tools=frozenset({
-            "scenario_validate",
-            "scenario_plan",
-            "scenario_last_report",
-        }),
+        core_tools=frozenset(
+            {
+                "scenario_validate",
+                "scenario_plan",
+                "scenario_last_report",
+            }
+        ),
         workflow_tags=frozenset({"scenario", "validation"}),
     ),
     ToolGroup(
@@ -514,23 +544,30 @@ TOOL_GROUPS: tuple[ToolGroup, ...] = (
     ),
 )
 
-_APP_EXCLUDED_TOOLS = frozenset({
-    "external_asset_search",
-    "external_asset_download",
-    "external_asset_convert",
-    "kit_python_run",
-})
+_APP_EXCLUDED_TOOLS = frozenset(
+    {
+        "external_asset_search",
+        "external_asset_download",
+        "external_asset_convert",
+        "extension_deactivate",
+        "extension_list_all",
+        "robot_install_franka_pick_place_playback_demo",
+        "kit_python_run",
+    }
+)
 
 _APP_PROFILE_OVERRIDES: dict[str, frozenset[str]] = {
     "omnigraph_create_ros2_publisher": APP_ISAAC_ONLY,
 }
 
-_CORE_EXCLUDED_TOOLS = frozenset({
-    "external_asset_search",
-    "external_asset_download",
-    "external_asset_convert",
-    "kit_python_run",
-})
+_CORE_EXCLUDED_TOOLS = frozenset(
+    {
+        "external_asset_search",
+        "external_asset_download",
+        "external_asset_convert",
+        "kit_python_run",
+    }
+)
 
 
 def _build_tool_metadata() -> dict[str, ToolMeta]:
@@ -564,6 +601,7 @@ def parse_tool_csv(value: str | Iterable[str] | None) -> frozenset[str]:
     """Parse comma-separated tool/group tokens from env-friendly values."""
     if value is None:
         return frozenset()
+    raw: Iterable[str]
     if isinstance(value, str):
         raw = value.split(",")
     else:
@@ -595,24 +633,18 @@ def build_tool_selection(
         selected = set(TOOL_METADATA)
     elif normalized_profile == PROFILE_CORE:
         selected = {
-            name
-            for name, meta in TOOL_METADATA.items()
-            if PROFILE_CORE in meta.default_profiles
+            name for name, meta in TOOL_METADATA.items() if PROFILE_CORE in meta.default_profiles
         }
     elif normalized_profile == PROFILE_APP:
         # Keep the public MCP tool-name surface invariant across Kit app
         # profiles. App-specific unsupported capabilities are reported by the
         # runtime guards, while app_profiles remains metadata for reporting.
         selected = {
-            name
-            for name, meta in TOOL_METADATA.items()
-            if PROFILE_APP in meta.default_profiles
+            name for name, meta in TOOL_METADATA.items() if PROFILE_APP in meta.default_profiles
         }
     else:
         selected = {
-            name
-            for name, meta in TOOL_METADATA.items()
-            if PROFILE_CORE in meta.default_profiles
+            name for name, meta in TOOL_METADATA.items() if PROFILE_CORE in meta.default_profiles
         }
         selected.update(_resolve_tokens(include_tokens))
         selected.difference_update(_resolve_tokens(exclude_tokens))
@@ -638,12 +670,21 @@ def selected_tool_decorator(
     def tool(*args: Any, **kwargs: Any) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
         def decorate(fn: Callable[..., Any]) -> Callable[..., Any]:
             if selection.includes(fn.__name__):
-                return mcp.tool(*args, **kwargs)(fn)
+                tool_kwargs = dict(kwargs)
+                if "description" not in tool_kwargs and len(args) < 3:
+                    tool_kwargs["description"] = _clean_tool_description(inspect.getdoc(fn))
+                return mcp.tool(*args, **tool_kwargs)(fn)
             return fn
 
         return decorate
 
     return tool
+
+
+def _clean_tool_description(description: str | None) -> str | None:
+    if description is None:
+        return None
+    return " ".join(description.split())
 
 
 def tool_catalog_group(name: str) -> str:
@@ -657,10 +698,7 @@ def validate_tool_metadata(expected_tool_names: Iterable[str]) -> None:
     missing = expected - actual
     extra = actual - expected
     if missing or extra:
-        raise ValueError(
-            "Tool metadata drift: "
-            f"missing={sorted(missing)}, extra={sorted(extra)}"
-        )
+        raise ValueError(f"Tool metadata drift: missing={sorted(missing)}, extra={sorted(extra)}")
 
 
 def _group_counts(tool_names: Iterable[str]) -> dict[str, int]:

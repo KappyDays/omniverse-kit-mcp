@@ -2,8 +2,8 @@ apiVersion: isaacsim.validation/v1
 kind: Scenario
 metadata:
   id: sensor_contact
-  name: "Phase G: NovaCarter chassis → attach ContactSensor → assert prim exists"
-  tags: [smoke, sensor, phase-g, contact]
+  name: "Contact sensor smoke: NovaCarter chassis → attach ContactSensor → assert prim exists"
+  tags: [smoke, sensor, contact]
 
 spec:
   defaults:

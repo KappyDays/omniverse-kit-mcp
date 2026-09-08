@@ -10,6 +10,7 @@ returns concrete USD URLs — usable at planning time without Isaac running.
 
 from __future__ import annotations
 
+import builtins
 import asyncio
 from datetime import datetime, timezone
 import json
@@ -32,9 +33,7 @@ logger = logging.getLogger(__name__)
 # Project-root-relative default catalog dir (…/docs/assets/isaac).
 _PROJECT_ROOT = Path(__file__).resolve().parents[3]
 _DEFAULT_CATALOG_DIR = _PROJECT_ROOT / "docs" / "assets" / "isaac"
-_DEFAULT_OFFICIAL_CATALOG_DIR = (
-    _PROJECT_ROOT / "docs" / "references" / "official-assets"
-)
+_DEFAULT_OFFICIAL_CATALOG_DIR = _PROJECT_ROOT / "docs" / "references" / "official-assets"
 
 # Curated per-category catalog files (stems double as the `category` value).
 _CATEGORY_FILES = ("robots", "environments", "people", "props", "simready", "other")
@@ -52,6 +51,7 @@ _HEADING_RE = re.compile(r"^#{1,6}\s")
 _BOLD_RE = re.compile(r"\*+")
 # Plausible SimReady prose asset name (lowercase props, ranges/variants allowed).
 _SIMREADY_NAME_RE = re.compile(r"^[a-z][a-z0-9_]*[a-z0-9_~/,. ]*$")
+_NON_SEARCHABLE_CATALOG_ROW_MARKERS = ("non-loadable marker (almost empty file",)
 _OFFICIAL_STATUS_RANK = {
     "failed": -1,
     "stale": -1,
@@ -61,12 +61,8 @@ _OFFICIAL_STATUS_RANK = {
     "load_verified": 3,
     "assign_verified": 3,
 }
-OFFICIAL_ASSET_LOAD_VERIFIED_QUALITIES = frozenset(
-    {"valid", "content_verified_no_bbox"}
-)
-_OFFICIAL_MAX_AGE_DAYS = int(
-    os.environ.get("OFFICIAL_ASSET_CATALOG_MAX_AGE_DAYS", "30")
-)
+OFFICIAL_ASSET_LOAD_VERIFIED_QUALITIES = frozenset({"valid", "content_verified_no_bbox"})
+_OFFICIAL_MAX_AGE_DAYS = int(os.environ.get("OFFICIAL_ASSET_CATALOG_MAX_AGE_DAYS", "30"))
 
 
 class AssetModule:
@@ -81,12 +77,8 @@ class AssetModule:
         self._catalog_dir = catalog_dir or _DEFAULT_CATALOG_DIR
         self._external_assets = external_assets
         self._index: list[dict[str, Any]] | None = None
-        self._official_catalog_dir = (
-            official_catalog_dir or _DEFAULT_OFFICIAL_CATALOG_DIR
-        )
-        self._official_catalog_cache: dict[
-            str, tuple[tuple[str, int, int], dict[str, Any]]
-        ] = {}
+        self._official_catalog_dir = official_catalog_dir or _DEFAULT_OFFICIAL_CATALOG_DIR
+        self._official_catalog_cache: dict[str, tuple[tuple[str, int, int], dict[str, Any]]] = {}
 
     async def list(
         self,
@@ -108,15 +100,13 @@ class AssetModule:
             )
             return ok_result(_parse_list(raw), started_ms=started)
         except Exception as exc:
-            return error_result(
-                str(exc), started_ms=started, error_code="ASSET_LIST_ERROR"
-            )
+            return error_result(str(exc), started_ms=started, error_code="ASSET_LIST_ERROR")
 
     # ------------------------------------------------------------------
     # Offline catalog search (no REST / no Isaac Sim)
     # ------------------------------------------------------------------
 
-    def _load_index(self) -> list[dict[str, Any]]:
+    def _load_index(self) -> builtins.list[dict[str, Any]]:
         if self._index is None:
             self._index = _build_index(self._catalog_dir)
         return self._index
@@ -127,7 +117,7 @@ class AssetModule:
         query: str,
         category: str | None = None,
         limit: int = 20,
-    ) -> ModuleResult[list[dict[str, Any]]]:
+    ) -> ModuleResult[builtins.list[dict[str, Any]]]:
         started = int(time.time() * 1000)
         try:
             index = self._load_index()
@@ -135,7 +125,7 @@ class AssetModule:
             tokens = [t for t in (query or "").lower().split() if t]
             full = " ".join(tokens)
 
-            scored: list[tuple[int, dict[str, Any]]] = []
+            scored: builtins.list[tuple[int, dict[str, Any]]] = []
             for e in index:
                 if cat and e["category"] != cat:
                     continue
@@ -146,7 +136,7 @@ class AssetModule:
 
             scored.sort(key=lambda s: (-s[0], s[1]["name"].lower()))
 
-            results: list[dict[str, Any]] = []
+            results: builtins.list[dict[str, Any]] = []
             seen: set[str] = set()
             for _score_val, e in scored:
                 if e["url"] in seen:
@@ -175,7 +165,7 @@ class AssetModule:
         self,
         meta: OperationMeta,
         query: str,
-        providers: list[str] | None = None,
+        providers: builtins.list[str] | None = None,
         limit: int = 10,
     ) -> ModuleResult[dict[str, Any]]:
         """Search external free asset providers after catalog search misses."""
@@ -200,7 +190,7 @@ class AssetModule:
         meta: OperationMeta,
         provider: str,
         asset_id: str,
-        format_preference: list[str] | None = None,
+        format_preference: builtins.list[str] | None = None,
     ) -> ModuleResult[dict[str, Any]]:
         """Download one selected external asset into the ignored local cache."""
         started = int(time.time() * 1000)
@@ -363,9 +353,7 @@ class AssetModule:
                 str(exc),
                 started_ms=started,
                 error_code="OFFICIAL_ASSET_CATALOG_UNAVAILABLE",
-                data=_official_catalog_unavailable_data(
-                    self._official_catalog_dir, app_profile
-                ),
+                data=_official_catalog_unavailable_data(self._official_catalog_dir, app_profile),
             )
         except Exception as exc:
             error_code = "OFFICIAL_ASSET_SEARCH_ERROR"
@@ -432,9 +420,7 @@ class AssetModule:
                 str(exc),
                 started_ms=started,
                 error_code="OFFICIAL_ASSET_CATALOG_UNAVAILABLE",
-                data=_official_catalog_unavailable_data(
-                    self._official_catalog_dir, app_profile
-                ),
+                data=_official_catalog_unavailable_data(self._official_catalog_dir, app_profile),
             )
         except Exception as exc:
             error_code = "OFFICIAL_ASSET_RESOLVE_ERROR"
@@ -482,9 +468,7 @@ class AssetModule:
                     ),
                 )
             data = dict(entry)
-            data["stale_warning"] = _official_stale_warning(
-                catalog, entry, app_profile
-            )
+            data["stale_warning"] = _official_stale_warning(catalog, entry, app_profile)
             data["verify_required_before_use"] = _official_verify_required(
                 catalog, entry, app_profile
             )
@@ -494,9 +478,7 @@ class AssetModule:
                 str(exc),
                 started_ms=started,
                 error_code="OFFICIAL_ASSET_CATALOG_UNAVAILABLE",
-                data=_official_catalog_unavailable_data(
-                    self._official_catalog_dir, app_profile
-                ),
+                data=_official_catalog_unavailable_data(self._official_catalog_dir, app_profile),
             )
         except Exception as exc:
             error_code = "OFFICIAL_ASSET_GET_ERROR"
@@ -526,42 +508,33 @@ class AssetModule:
             catalog = self._load_official_catalog(app_profile)
             entries = _official_entries(catalog)
             snapshots = [
-                s for s in catalog.get("snapshots", [])
+                s
+                for s in catalog.get("snapshots", [])
                 if not app_profile or s.get("app_profile") == app_profile
             ]
             profiles = []
             for snapshot in snapshots:
                 profile = str(snapshot.get("app_profile", ""))
-                profile_entries = [
-                    e for e in entries if _official_entry_has_app(e, profile)
-                ]
+                profile_entries = [e for e in entries if _official_entry_has_app(e, profile)]
                 failure_count = sum(
-                    1
-                    for e in profile_entries
-                    if _official_entry_status(e, profile) == "failed"
+                    1 for e in profile_entries if _official_entry_status(e, profile) == "failed"
                 )
                 profiles.append(
                     {
                         "app_profile": profile,
                         "app_version": snapshot.get("app_version"),
                         "kit_version": snapshot.get("kit_version"),
-                        "generated_at": snapshot.get("generated_at")
-                        or catalog.get("generated_at"),
-                        "providers": _official_public_providers(
-                            snapshot.get("providers") or []
-                        ),
+                        "generated_at": snapshot.get("generated_at") or catalog.get("generated_at"),
+                        "providers": _official_public_providers(snapshot.get("providers") or []),
                         "counts": snapshot.get("counts")
                         or _official_counts(profile_entries, profile),
                         "stale": _official_snapshot_is_stale(catalog, snapshot),
-                        "stale_warning": _official_snapshot_stale_warning(
-                            catalog, snapshot
-                        ),
+                        "stale_warning": _official_snapshot_stale_warning(catalog, snapshot),
                         "failure_count": failure_count,
                     }
                 )
             filtered_entries = [
-                e for e in entries
-                if not app_profile or _official_entry_has_app(e, app_profile)
+                e for e in entries if not app_profile or _official_entry_has_app(e, app_profile)
             ]
             catalog_path = catalog.get("_catalog_path") or _official_catalog_path(
                 self._official_catalog_dir, app_profile
@@ -594,9 +567,7 @@ class AssetModule:
                 str(exc),
                 started_ms=started,
                 error_code="OFFICIAL_ASSET_CATALOG_UNAVAILABLE",
-                data=_official_catalog_unavailable_data(
-                    self._official_catalog_dir, app_profile
-                ),
+                data=_official_catalog_unavailable_data(self._official_catalog_dir, app_profile),
             )
         except Exception as exc:
             error_code = "OFFICIAL_ASSET_SYNC_STATUS_ERROR"
@@ -657,9 +628,7 @@ class AssetModule:
                     )
                     record["attempt"] = attempt
                     record["timeout_s"] = timeout
-                    record["elapsed_ms"] = int(
-                        (time.perf_counter() - attempt_started) * 1000
-                    )
+                    record["elapsed_ms"] = int((time.perf_counter() - attempt_started) * 1000)
                     last_record = record
                     if record.get("verification_status") != "failed":
                         break
@@ -674,9 +643,7 @@ class AssetModule:
                     last_record["error_type"] = type(exc).__name__
                     last_record["attempt"] = attempt
                     last_record["timeout_s"] = timeout
-                    last_record["elapsed_ms"] = int(
-                        (time.perf_counter() - attempt_started) * 1000
-                    )
+                    last_record["elapsed_ms"] = int((time.perf_counter() - attempt_started) * 1000)
             record = last_record or _official_verify_record(
                 entry, app_profile, status="failed", error="verification did not run"
             )
@@ -695,9 +662,7 @@ class AssetModule:
                 str(exc),
                 started_ms=started,
                 error_code="OFFICIAL_ASSET_CATALOG_UNAVAILABLE",
-                data=_official_catalog_unavailable_data(
-                    self._official_catalog_dir, app_profile
-                ),
+                data=_official_catalog_unavailable_data(self._official_catalog_dir, app_profile),
             )
         except Exception as exc:
             error_code = "OFFICIAL_ASSET_VERIFY_ERROR"
@@ -750,14 +715,10 @@ class AssetModule:
             )
             inspect = await self._client.content_inspect({"url": url})
             quality = official_asset_load_quality_evidence(load, bbox, inspect)
-            load_verified = (
-                quality["load_quality"] in OFFICIAL_ASSET_LOAD_VERIFIED_QUALITIES
-            )
+            load_verified = quality["load_quality"] in OFFICIAL_ASSET_LOAD_VERIFIED_QUALITIES
             record.update(
                 {
-                    "verification_status": (
-                        "load_verified" if load_verified else "failed"
-                    ),
+                    "verification_status": ("load_verified" if load_verified else "failed"),
                     "prim_path": prim_path,
                     "stage_load": load,
                     "bbox": {
@@ -824,7 +785,9 @@ class AssetModule:
                     "create_prim": create,
                     "assign": assign,
                     "bound": bound,
-                    "error": None if create_ok and assign_ok and bound_ok else "material assign or binding readback failed",
+                    "error": None
+                    if create_ok and assign_ok and bound_ok
+                    else "material assign or binding readback failed",
                 }
             )
             return record
@@ -885,17 +848,13 @@ def resolve_catalog_asset_url(
     raise KeyError(f"Asset catalog entry not found: {category}/{relative_path}")
 
 
-def _parse_catalog_file(
-    text: str, category: str, source_file: str
-) -> list[dict[str, Any]]:
-    prefix_map = {
-        var: url for var, url in _PREFIX_RE.findall(text)
-    }
+def _parse_catalog_file(text: str, category: str, source_file: str) -> list[dict[str, Any]]:
+    prefix_map = {var: url for var, url in _PREFIX_RE.findall(text)}
 
     def resolve_prefix(s: str) -> str:
         for var, url in prefix_map.items():
             if s.startswith(var):
-                return url + s[len(var):]
+                return url + s[len(var) :]
         return s
 
     entries: list[dict[str, Any]] = []
@@ -936,6 +895,8 @@ def _parse_catalog_file(
             if not usd_tokens:
                 continue
             row_text = " ".join(cells)
+            if _is_non_searchable_catalog_row(row_text):
+                continue
             for tok in usd_tokens:
                 url = _build_url(
                     tok,
@@ -989,9 +950,12 @@ def _parse_catalog_file(
     return entries
 
 
-def _make_entry(
-    name: str, url: str, category: str, source_file: str, text: str
-) -> dict[str, Any]:
+def _is_non_searchable_catalog_row(row_text: str) -> bool:
+    lowered = row_text.lower()
+    return any(marker in lowered for marker in _NON_SEARCHABLE_CATALOG_ROW_MARKERS)
+
+
+def _make_entry(name: str, url: str, category: str, source_file: str, text: str) -> dict[str, Any]:
     hay = f"{name} {text} {category}".lower()
     return {
         "name": name,
@@ -1061,16 +1025,16 @@ def _build_url(
         isaac = prefix_map.get("$ISAAC")
         if not isaac:
             return None
-        base = f"{isaac}/Robots/"
+        robot_base = f"{isaac}/Robots/"
         vendor = group
         if not vendor:
             return None
         if "/" in token:
-            return f"{base}{vendor}/{token}"
+            return f"{robot_base}{vendor}/{token}"
         model = _BOLD_RE.sub("", cells[1]).strip() if len(cells) > 1 else ""
         if model:
-            return f"{base}{vendor}/{model}/{token}"
-        return f"{base}{vendor}/{token}"
+            return f"{robot_base}{vendor}/{model}/{token}"
+        return f"{robot_base}{vendor}/{token}"
 
     # Path with subfolders → relative to the file-level category root.
     if "/" in token:
@@ -1108,8 +1072,7 @@ def _score(entry: dict[str, Any], tokens: list[str], full: str) -> int:
 
 def _parse_list(raw: dict) -> AssetListResult:
     categories = tuple(
-        AssetCategory(name=c["name"], url=c["url"])
-        for c in raw.get("categories", [])
+        AssetCategory(name=c["name"], url=c["url"]) for c in raw.get("categories", [])
     )
     items = tuple(
         AssetItem(
@@ -1154,7 +1117,9 @@ def _official_catalog_path(
         candidate = catalog_dir / name
         if candidate.is_file():
             return candidate
-    return catalog_dir / (_official_profile_latest_name(app_profile) if app_profile else "latest.json")
+    return catalog_dir / (
+        _official_profile_latest_name(app_profile) if app_profile else "latest.json"
+    )
 
 
 def _official_catalog_file_id(path: Path) -> tuple[str, int, int]:
@@ -1389,9 +1354,7 @@ def _official_sync_status_diagnostics(
         "matching_item_count": len(filtered_entries),
         "available_kinds": _official_available_kinds(all_entries),
         "catalog_status_counts": _official_status_counts(all_entries, None),
-        "matching_status_counts": _official_status_counts(
-            filtered_entries, app_profile
-        ),
+        "matching_status_counts": _official_status_counts(filtered_entries, app_profile),
         "sample_names": _official_sample_names(
             filtered_entries or all_entries,
             limit=5,
@@ -1436,21 +1399,9 @@ def _official_search_diagnostics(
     limit: int,
 ) -> dict[str, Any]:
     entries = _official_entries(catalog)
-    by_kind = [
-        e
-        for e in entries
-        if not kind or str(e.get("kind", "")).lower() == kind.lower()
-    ]
-    by_app = [
-        e
-        for e in by_kind
-        if not app_profile or _official_entry_has_app(e, app_profile)
-    ]
-    by_provider = [
-        e
-        for e in by_app
-        if not provider or _official_entry_has_provider(e, provider)
-    ]
+    by_kind = [e for e in entries if not kind or str(e.get("kind", "")).lower() == kind.lower()]
+    by_app = [e for e in by_kind if not app_profile or _official_entry_has_app(e, app_profile)]
+    by_provider = [e for e in by_app if not provider or _official_entry_has_provider(e, provider)]
     min_rank = _official_status_rank(min_status)
     by_status = [
         e
@@ -1459,25 +1410,15 @@ def _official_search_diagnostics(
     ]
     query_text = query.strip()
     query_matches_before_stale = [
-        e
-        for e in by_status
-        if not query_text or _official_score(e, query) > 0
+        e for e in by_status if not query_text or _official_score(e, query) > 0
     ]
     stale_query_matches = [
-        e
-        for e in query_matches_before_stale
-        if _official_stale_warning(catalog, e, app_profile)
+        e for e in query_matches_before_stale if _official_stale_warning(catalog, e, app_profile)
     ]
     by_stale = [
-        e
-        for e in by_status
-        if allow_stale or not _official_stale_warning(catalog, e, app_profile)
+        e for e in by_status if allow_stale or not _official_stale_warning(catalog, e, app_profile)
     ]
-    query_matches = [
-        e
-        for e in by_stale
-        if not query_text or _official_score(e, query) > 0
-    ]
+    query_matches = [e for e in by_stale if not query_text or _official_score(e, query) > 0]
     counts = {
         "total_entries": len(entries),
         "after_kind": len(by_kind),
@@ -1812,8 +1753,7 @@ def _url_name(url: str) -> str:
 
 def _status_from_loadable(entry: dict[str, Any]) -> str | None:
     statuses = [
-        str(item.get("verification_status") or "")
-        for item in entry.get("loadable_in") or []
+        str(item.get("verification_status") or "") for item in entry.get("loadable_in") or []
     ]
     statuses = [s for s in statuses if s]
     if not statuses:
@@ -1837,10 +1777,7 @@ def _official_entry_has_app(entry: dict[str, Any], app_profile: str) -> bool:
 def _official_entry_has_provider(entry: dict[str, Any], provider: str) -> bool:
     if entry.get("provider") == provider:
         return True
-    return any(
-        item.get("provider") == provider
-        for item in entry.get("provided_in") or []
-    )
+    return any(item.get("provider") == provider for item in entry.get("provided_in") or [])
 
 
 def _official_entry_status(
@@ -1914,9 +1851,7 @@ def _official_candidate(
         "provider_evidence": provider_evidence,
         "app_version_evidence": app_evidence,
         "stale_warning": stale_warning,
-        "verify_required_before_use": _official_verify_required(
-            catalog, entry, app_profile
-        ),
+        "verify_required_before_use": _official_verify_required(catalog, entry, app_profile),
         "target": _official_target(entry),
     }
 
@@ -2000,36 +1935,32 @@ def _find_official_entry(
     if not needle:
         return None
     entries = [
-        e for e in _official_entries(catalog)
+        e
+        for e in _official_entries(catalog)
         if not kind or str(e.get("kind", "")).lower() == kind.lower()
     ]
     if app_profile:
         entries = [e for e in entries if _official_entry_has_app(e, app_profile)]
-    exact = [
-        e for e in entries
-        if needle in {str(e.get("id")), str(e.get("canonical_url"))}
-    ]
+    exact = [e for e in entries if needle in {str(e.get("id")), str(e.get("canonical_url"))}]
     if not exact:
         lower = needle.lower()
         exact = [
-            e for e in entries
+            e
+            for e in entries
             if lower == str(e.get("name", "")).lower()
             or lower in {str(a).lower() for a in e.get("aliases") or []}
         ]
     if not exact:
         scored = [
-            (_official_score(e, needle), e) for e in entries
-            if _official_score(e, needle) > 0
+            (_official_score(e, needle), e) for e in entries if _official_score(e, needle) > 0
         ]
         scored.sort(key=lambda item: (-item[0], str(item[1].get("name", "")).lower()))
         exact = [item[1] for item in scored[:5]]
     if prefer_loadable and app_profile:
         loadable = [
-            e for e in exact
-            if any(
-                item.get("app_profile") == app_profile
-                for item in e.get("loadable_in") or []
-            )
+            e
+            for e in exact
+            if any(item.get("app_profile") == app_profile for item in e.get("loadable_in") or [])
         ]
         if loadable:
             return loadable[0]
@@ -2044,14 +1975,11 @@ def _official_verify_required(
     if _official_stale_warning(catalog, entry, app_profile):
         return True
     status = _official_entry_status(entry, app_profile)
-    required_status = (
-        "assign_verified" if entry.get("kind") == "material" else "load_verified"
-    )
+    required_status = "assign_verified" if entry.get("kind") == "material" else "load_verified"
     if _official_status_rank(status) < _official_status_rank(required_status):
         return True
     if app_profile and not any(
-        item.get("app_profile") == app_profile
-        for item in entry.get("loadable_in") or []
+        item.get("app_profile") == app_profile for item in entry.get("loadable_in") or []
     ):
         return True
     return False
@@ -2064,9 +1992,7 @@ def _official_verify_diagnostics(
     record: dict[str, Any],
 ) -> dict[str, Any]:
     reason = _official_verify_failure_reason(entry, record)
-    target_status = (
-        "assign_verified" if entry.get("kind") == "material" else "load_verified"
-    )
+    target_status = "assign_verified" if entry.get("kind") == "material" else "load_verified"
     diagnostics: dict[str, Any] = {
         "reason": reason,
         "target_status": target_status,
@@ -2078,9 +2004,7 @@ def _official_verify_diagnostics(
     }
     if entry.get("kind") == "material":
         diagnostics["material_checks"] = {
-            "create_prim_ok": _official_operation_ok_or_unknown(
-                record, "create_prim"
-            ),
+            "create_prim_ok": _official_operation_ok_or_unknown(record, "create_prim"),
             "assign_ok": _official_operation_ok_or_unknown(record, "assign"),
             "bound_ok": _official_material_bound_ok_or_unknown(record),
         }
@@ -2159,9 +2083,7 @@ def _official_stale_warning(
     if entry.get("stale"):
         return "Official asset entry is marked stale; run official_asset_verify before use."
     relevant_profiles = [app_profile] if app_profile else _entry_profiles(entry)
-    snapshots = {
-        str(s.get("app_profile")): s for s in catalog.get("snapshots") or []
-    }
+    snapshots = {str(s.get("app_profile")): s for s in catalog.get("snapshots") or []}
     stale_profiles = []
     for profile in relevant_profiles:
         snapshot = snapshots.get(str(profile))
@@ -2205,10 +2127,7 @@ def _official_snapshot_stale_warning(
         return "snapshot generated_at is missing or invalid"
     age_days = (datetime.now(timezone.utc) - parsed).days
     if age_days > _OFFICIAL_MAX_AGE_DAYS:
-        return (
-            f"snapshot is {age_days} days old "
-            f"(max {_OFFICIAL_MAX_AGE_DAYS}); verify before use"
-        )
+        return f"snapshot is {age_days} days old (max {_OFFICIAL_MAX_AGE_DAYS}); verify before use"
     return None
 
 
@@ -2275,13 +2194,9 @@ def official_asset_load_quality_evidence(
     bbox_valid = not bbox_reasons
     prim_count = _official_int(inspect.get("prim_count"))
     prim_count_valid = prim_count is not None and prim_count > 0
-    has_authored_children = bool(
-        load.get("has_authored_children") or load.get("has_children")
-    )
+    has_authored_children = bool(load.get("has_authored_children") or load.get("has_children"))
     has_default_prim = bool(str(inspect.get("default_prim") or "").strip())
-    has_content_evidence = (
-        has_authored_children or has_default_prim or prim_count_valid
-    )
+    has_content_evidence = has_authored_children or has_default_prim or prim_count_valid
 
     if not (load_ok and bbox_ok and inspect_ok):
         quality = "failed"
@@ -2321,10 +2236,7 @@ def _official_bbox_invalid_reasons(bbox: dict[str, Any]) -> list[str]:
         return reasons
     if any(lo > hi for lo, hi in zip(bbox_min, bbox_max, strict=True)):
         reasons.append("min_greater_than_max")
-    if any(
-        abs(value) > _BBOX_SENTINEL_ABS_LIMIT
-        for value in [*bbox_min, *bbox_max]
-    ):
+    if any(abs(value) > _BBOX_SENTINEL_ABS_LIMIT for value in [*bbox_min, *bbox_max]):
         reasons.append("sentinel_magnitude")
     extent = [hi - lo for lo, hi in zip(bbox_min, bbox_max, strict=True)]
     if all(abs(value) <= _BBOX_EPSILON for value in extent):

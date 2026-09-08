@@ -24,10 +24,15 @@ BASE_PATH = "/validation/v1"
 
 
 class IsaacRestClient:
-    """Async HTTP client for the Isaac Sim validation extension REST API."""
+    """Async HTTP client for the selected Kit app validation extension REST API."""
 
     def __init__(self, config: IsaacSimConfig) -> None:
         self._config = config
+        if not config.base_url:
+            raise ValueError(
+                "IsaacSimConfig.base_url is required; construct the client from "
+                "AppConfig.isaac_sim or set ISAAC_SIM_BASE_URL explicitly"
+            )
         self._client = httpx.AsyncClient(
             base_url=config.base_url,
             timeout=httpx.Timeout(
@@ -65,10 +70,10 @@ class IsaacRestClient:
         code: str,
         return_keys: list[str] | None = None,
     ) -> dict[str, Any]:
-        # REST path is /commands/python_run; the user-facing MCP tool name
-        # stays as kit_python_exec. The two names diverge because the
-        # project's pre-tool security hook flags the literal substring
-        # ``exec`` followed by an open paren as a possible shell injection.
+        # REST path is /commands/python_run; the public MCP tool is
+        # kit_python_run. The route avoids the literal substring ``exec``
+        # followed by an open paren because the project's pre-tool security
+        # hook flags that pattern as possible shell injection.
         return await self._post(
             f"{BASE_PATH}/commands/python_run",
             json={"code": code, "return_keys": list(return_keys or [])},
@@ -134,11 +139,16 @@ class IsaacRestClient:
         for wt in widget_types or ():
             params.append(("widget_types", wt))
         return await self._request(
-            "GET", f"{BASE_PATH}/extension/ui_tree", params=params,
+            "GET",
+            f"{BASE_PATH}/extension/ui_tree",
+            params=params,
         )
 
     async def extension_ui_invoke(
-        self, widget_path: str, action: str, value: Any = None,
+        self,
+        widget_path: str,
+        action: str,
+        value: Any = None,
     ) -> dict[str, Any]:
         return await self._post(
             f"{BASE_PATH}/extension/ui_invoke",
@@ -163,7 +173,9 @@ class IsaacRestClient:
         if since_ms is not None:
             params["since_ms"] = str(since_ms)
         return await self._request(
-            "GET", f"{BASE_PATH}/extension/logs", params=params,
+            "GET",
+            f"{BASE_PATH}/extension/logs",
+            params=params,
         )
 
     async def extension_clear_logs(self) -> dict[str, Any]:
@@ -182,11 +194,17 @@ class IsaacRestClient:
         if name_filter is not None:
             params["name_filter"] = name_filter
         return await self._request(
-            "GET", f"{BASE_PATH}/window/ui_list", params=params,
+            "GET",
+            f"{BASE_PATH}/window/ui_list",
+            params=params,
         )
 
     async def window_ui_show(
-        self, name: str, visible: bool = True, focus: bool = True, settle_frames: int = 5,
+        self,
+        name: str,
+        visible: bool = True,
+        focus: bool = True,
+        settle_frames: int = 5,
     ) -> dict[str, Any]:
         return await self._post(
             f"{BASE_PATH}/window/ui_show",
@@ -203,22 +221,28 @@ class IsaacRestClient:
         if menu_path is not None:
             params["menu_path"] = menu_path
         return await self._request(
-            "GET", f"{BASE_PATH}/window/menu_list", params=params,
+            "GET",
+            f"{BASE_PATH}/window/menu_list",
+            params=params,
         )
 
     async def window_menu_trigger(self, menu_path: str) -> dict[str, Any]:
         return await self._request(
-            "POST", f"{BASE_PATH}/window/menu_trigger",
+            "POST",
+            f"{BASE_PATH}/window/menu_trigger",
             params={"menu_path": menu_path},
         )
 
     # --- Navigation / NavMesh (Phase E) ---
 
     async def navigation_bake(
-        self, volume_scale: float = 40.0, timeout_s: float = 300.0,
+        self,
+        volume_scale: float = 40.0,
+        timeout_s: float = 300.0,
     ) -> dict[str, Any]:
         return await self._request(
-            "POST", f"{BASE_PATH}/navigation/bake",
+            "POST",
+            f"{BASE_PATH}/navigation/bake",
             params={
                 "volume_scale": str(volume_scale),
                 "timeout_s": str(timeout_s),
@@ -229,13 +253,17 @@ class IsaacRestClient:
         return await self._post(f"{BASE_PATH}/navigation/query_path", json=request)
 
     async def navigation_add_exclude_volume(
-        self, prim_path: str | None = None, padding: float = 0.1,
+        self,
+        prim_path: str | None = None,
+        padding: float = 0.1,
     ) -> dict[str, Any]:
         params: dict[str, Any] = {"padding": str(padding)}
         if prim_path is not None:
             params["prim_path"] = prim_path
         return await self._request(
-            "POST", f"{BASE_PATH}/navigation/add_exclude_volume", params=params,
+            "POST",
+            f"{BASE_PATH}/navigation/add_exclude_volume",
+            params=params,
         )
 
     async def navigation_set_visualization(self, request: dict[str, Any]) -> dict[str, Any]:
@@ -264,31 +292,39 @@ class IsaacRestClient:
     # --- Sensor (Phase G) ---
 
     async def sensor_attach_contact(
-        self, request: dict[str, Any],
+        self,
+        request: dict[str, Any],
     ) -> dict[str, Any]:
         return await self._post(
-            f"{BASE_PATH}/sensor/attach_contact", json=request,
+            f"{BASE_PATH}/sensor/attach_contact",
+            json=request,
         )
 
     async def sensor_attach_imu(
-        self, request: dict[str, Any],
+        self,
+        request: dict[str, Any],
     ) -> dict[str, Any]:
         return await self._post(
-            f"{BASE_PATH}/sensor/attach_imu", json=request,
+            f"{BASE_PATH}/sensor/attach_imu",
+            json=request,
         )
 
     async def sensor_set_annotator(
-        self, request: dict[str, Any],
+        self,
+        request: dict[str, Any],
     ) -> dict[str, Any]:
         return await self._post(
-            f"{BASE_PATH}/sensor/set_annotator", json=request,
+            f"{BASE_PATH}/sensor/set_annotator",
+            json=request,
         )
 
     async def sensor_lidar_get_point_cloud(
-        self, request: dict[str, Any],
+        self,
+        request: dict[str, Any],
     ) -> dict[str, Any]:
         return await self._post(
-            f"{BASE_PATH}/sensor/lidar_get_point_cloud", json=request,
+            f"{BASE_PATH}/sensor/lidar_get_point_cloud",
+            json=request,
         )
 
     # --- Viewport multi (Phase E) ---
@@ -302,24 +338,30 @@ class IsaacRestClient:
     # --- Viewport render (Phase F) ---
 
     async def viewport_set_render_mode(
-        self, request: dict[str, Any],
+        self,
+        request: dict[str, Any],
     ) -> dict[str, Any]:
         return await self._post(
-            f"{BASE_PATH}/viewport/set_render_mode", json=request,
+            f"{BASE_PATH}/viewport/set_render_mode",
+            json=request,
         )
 
     async def viewport_set_render_quality(
-        self, request: dict[str, Any],
+        self,
+        request: dict[str, Any],
     ) -> dict[str, Any]:
         return await self._post(
-            f"{BASE_PATH}/viewport/set_render_quality", json=request,
+            f"{BASE_PATH}/viewport/set_render_quality",
+            json=request,
         )
 
     async def viewport_toggle_overlay(
-        self, request: dict[str, Any],
+        self,
+        request: dict[str, Any],
     ) -> dict[str, Any]:
         return await self._post(
-            f"{BASE_PATH}/viewport/toggle_overlay", json=request,
+            f"{BASE_PATH}/viewport/toggle_overlay",
+            json=request,
         )
 
     async def viewport_set_fov(self, request: dict[str, Any]) -> dict[str, Any]:
@@ -327,7 +369,8 @@ class IsaacRestClient:
 
     async def viewport_set_camera_lookat(self, request: dict[str, Any]) -> dict[str, Any]:
         return await self._post(
-            f"{BASE_PATH}/viewport/set_camera_lookat", json=request,
+            f"{BASE_PATH}/viewport/set_camera_lookat",
+            json=request,
         )
 
     async def viewport_focus_prim(self, request: dict[str, Any]) -> dict[str, Any]:
@@ -335,106 +378,132 @@ class IsaacRestClient:
 
     async def viewport_project_points(self, request: dict[str, Any]) -> dict[str, Any]:
         return await self._post(
-            f"{BASE_PATH}/viewport/project_points", json=request,
+            f"{BASE_PATH}/viewport/project_points",
+            json=request,
         )
 
     async def viewport_frame_prims(self, request: dict[str, Any]) -> dict[str, Any]:
         return await self._post(
-            f"{BASE_PATH}/viewport/frame_prims", json=request,
+            f"{BASE_PATH}/viewport/frame_prims",
+            json=request,
         )
 
     # --- Physics (Phase F) ---
 
     async def physics_apply_rigid_body(
-        self, request: dict[str, Any],
+        self,
+        request: dict[str, Any],
     ) -> dict[str, Any]:
         return await self._post(
-            f"{BASE_PATH}/physics/apply_rigid_body", json=request,
+            f"{BASE_PATH}/physics/apply_rigid_body",
+            json=request,
         )
 
     async def physics_get_rigid_body_state(self, prim_path: str) -> dict[str, Any]:
         return await self._request(
-            "GET", f"{BASE_PATH}/physics/rigid_body_state",
+            "GET",
+            f"{BASE_PATH}/physics/rigid_body_state",
             params={"prim_path": prim_path},
         )
 
     async def physics_apply_collider(
-        self, request: dict[str, Any],
+        self,
+        request: dict[str, Any],
     ) -> dict[str, Any]:
         return await self._post(
-            f"{BASE_PATH}/physics/apply_collider", json=request,
+            f"{BASE_PATH}/physics/apply_collider",
+            json=request,
         )
 
     async def physics_apply_material(
-        self, request: dict[str, Any],
+        self,
+        request: dict[str, Any],
     ) -> dict[str, Any]:
         return await self._post(
-            f"{BASE_PATH}/physics/apply_material", json=request,
+            f"{BASE_PATH}/physics/apply_material",
+            json=request,
         )
 
     async def physics_create_joint(
-        self, request: dict[str, Any],
+        self,
+        request: dict[str, Any],
     ) -> dict[str, Any]:
         return await self._post(
-            f"{BASE_PATH}/physics/create_joint", json=request,
+            f"{BASE_PATH}/physics/create_joint",
+            json=request,
         )
 
     async def physics_set_joint_drive(
-        self, request: dict[str, Any],
+        self,
+        request: dict[str, Any],
     ) -> dict[str, Any]:
         return await self._post(
-            f"{BASE_PATH}/physics/set_joint_drive", json=request,
+            f"{BASE_PATH}/physics/set_joint_drive",
+            json=request,
         )
 
     async def physics_set_scene(
-        self, request: dict[str, Any],
+        self,
+        request: dict[str, Any],
     ) -> dict[str, Any]:
         return await self._post(
-            f"{BASE_PATH}/physics/set_scene", json=request,
+            f"{BASE_PATH}/physics/set_scene",
+            json=request,
         )
 
     async def physics_visualize(
-        self, request: dict[str, Any],
+        self,
+        request: dict[str, Any],
     ) -> dict[str, Any]:
         return await self._post(
-            f"{BASE_PATH}/physics/visualize", json=request,
+            f"{BASE_PATH}/physics/visualize",
+            json=request,
         )
 
     # --- Lighting (Phase F) ---
 
     async def lighting_create(
-        self, kind: str, request: dict[str, Any],
+        self,
+        kind: str,
+        request: dict[str, Any],
     ) -> dict[str, Any]:
         """Create a UsdLux prim — *kind* is one of dome/distant/disk/rect/sphere."""
         return await self._post(
-            f"{BASE_PATH}/lighting/create_{kind}", json=request,
+            f"{BASE_PATH}/lighting/create_{kind}",
+            json=request,
         )
 
     async def lighting_set_exposure(
-        self, request: dict[str, Any],
+        self,
+        request: dict[str, Any],
     ) -> dict[str, Any]:
         return await self._post(
-            f"{BASE_PATH}/lighting/set_exposure", json=request,
+            f"{BASE_PATH}/lighting/set_exposure",
+            json=request,
         )
 
     # --- Material (Phase F) ---
 
     async def material_list_mdl(self, library: str = "default") -> dict[str, Any]:
         return await self._request(
-            "GET", f"{BASE_PATH}/material/list_mdl",
+            "GET",
+            f"{BASE_PATH}/material/list_mdl",
             params={"library": library},
         )
 
     async def material_assign_mdl(
-        self, request: dict[str, Any],
+        self,
+        request: dict[str, Any],
     ) -> dict[str, Any]:
         return await self._post(
-            f"{BASE_PATH}/material/assign_mdl", json=request,
+            f"{BASE_PATH}/material/assign_mdl",
+            json=request,
         )
 
     async def material_get_bound(self, prim_path: str) -> dict[str, Any]:
         return await self._request(
-            "GET", f"{BASE_PATH}/material/get_bound",
+            "GET",
+            f"{BASE_PATH}/material/get_bound",
             params={"prim_path": prim_path},
         )
 
@@ -447,7 +516,8 @@ class IsaacRestClient:
         return await self._post(f"{BASE_PATH}/stage/set_property", json=request)
 
     async def stage_set_semantic_label(
-        self, request: dict[str, Any],
+        self,
+        request: dict[str, Any],
     ) -> dict[str, Any]:
         return await self._post(f"{BASE_PATH}/stage/set_semantic_label", json=request)
 
@@ -462,12 +532,16 @@ class IsaacRestClient:
     async def stage_save(self, path: str | None = None) -> dict[str, Any]:
         params = {"path": path} if path else None
         return await self._request(
-            "POST", f"{BASE_PATH}/stage/save", params=params or {},
+            "POST",
+            f"{BASE_PATH}/stage/save",
+            params=params or {},
         )
 
     async def stage_open(self, url: str) -> dict[str, Any]:
         return await self._request(
-            "POST", f"{BASE_PATH}/stage/open", params={"url": url},
+            "POST",
+            f"{BASE_PATH}/stage/open",
+            params={"url": url},
         )
 
     async def stage_new(self) -> dict[str, Any]:
@@ -477,7 +551,9 @@ class IsaacRestClient:
         return await self._get(f"{BASE_PATH}/stage/selection")
 
     async def stage_set_selection(
-        self, prim_paths: list[str], expand_in_stage: bool = True,
+        self,
+        prim_paths: list[str],
+        expand_in_stage: bool = True,
     ) -> dict[str, Any]:
         return await self._post(
             f"{BASE_PATH}/stage/selection",
@@ -485,7 +561,9 @@ class IsaacRestClient:
         )
 
     async def viewport_set_active_camera(
-        self, camera_path: str, viewport_name: str = "Viewport",
+        self,
+        camera_path: str,
+        viewport_name: str = "Viewport",
     ) -> dict[str, Any]:
         return await self._post(
             f"{BASE_PATH}/viewport/active_camera",
@@ -538,7 +616,9 @@ class IsaacRestClient:
         if end_effector_frame is not None:
             params["end_effector_frame"] = end_effector_frame
         return await self._request(
-            "GET", f"{BASE_PATH}/robot/ee_pose", params=params,
+            "GET",
+            f"{BASE_PATH}/robot/ee_pose",
+            params=params,
         )
 
     async def robot_run_franka_pick_place(self, request: dict[str, Any]) -> dict[str, Any]:
@@ -592,17 +672,21 @@ class IsaacRestClient:
     # --- Character (Phase G) ---
 
     async def character_play_animation_variant(
-        self, request: dict[str, Any],
+        self,
+        request: dict[str, Any],
     ) -> dict[str, Any]:
         return await self._post(
-            f"{BASE_PATH}/character/play_animation_variant", json=request,
+            f"{BASE_PATH}/character/play_animation_variant",
+            json=request,
         )
 
     async def character_load_crowd(
-        self, request: dict[str, Any],
+        self,
+        request: dict[str, Any],
     ) -> dict[str, Any]:
         return await self._post(
-            f"{BASE_PATH}/character/load_crowd", json=request,
+            f"{BASE_PATH}/character/load_crowd",
+            json=request,
         )
 
     # --- Assets (Phase B+) ---
@@ -623,14 +707,10 @@ class IsaacRestClient:
         }
         if category is not None:
             params["category"] = category
-        return await self._request(
-            "GET", f"{BASE_PATH}/assets/list", params=params
-        )
+        return await self._request("GET", f"{BASE_PATH}/assets/list", params=params)
 
     async def external_asset_convert(self, request: dict[str, Any]) -> dict[str, Any]:
-        return await self._post(
-            f"{BASE_PATH}/assets/external/convert", json=request
-        )
+        return await self._post(f"{BASE_PATH}/assets/external/convert", json=request)
 
     # --- Simulation ---
 
@@ -653,125 +733,156 @@ class IsaacRestClient:
 
     async def simulation_step_observe(self, request: dict[str, Any]) -> dict[str, Any]:
         return await self._post(
-            f"{BASE_PATH}/simulation/step_observe", json=request,
+            f"{BASE_PATH}/simulation/step_observe",
+            json=request,
         )
 
     async def simulation_wait_until(self, request: dict[str, Any]) -> dict[str, Any]:
         return await self._post(f"{BASE_PATH}/simulation/wait_until", json=request)
 
     async def simulation_set_time(
-        self, request: dict[str, Any],
+        self,
+        request: dict[str, Any],
     ) -> dict[str, Any]:
         return await self._post(
-            f"{BASE_PATH}/simulation/set_time", json=request,
+            f"{BASE_PATH}/simulation/set_time",
+            json=request,
         )
 
     # --- Replicator (Phase H) ---
 
     async def replicator_create_writer(
-        self, request: dict[str, Any],
+        self,
+        request: dict[str, Any],
     ) -> dict[str, Any]:
         return await self._post(
-            f"{BASE_PATH}/replicator/create_writer", json=request,
+            f"{BASE_PATH}/replicator/create_writer",
+            json=request,
         )
 
     async def replicator_register_randomizer(
-        self, request: dict[str, Any],
+        self,
+        request: dict[str, Any],
     ) -> dict[str, Any]:
         return await self._post(
-            f"{BASE_PATH}/replicator/register_randomizer", json=request,
+            f"{BASE_PATH}/replicator/register_randomizer",
+            json=request,
         )
 
     async def replicator_trigger_once(
-        self, request: dict[str, Any],
+        self,
+        request: dict[str, Any],
     ) -> dict[str, Any]:
         return await self._post(
-            f"{BASE_PATH}/replicator/trigger_once", json=request,
+            f"{BASE_PATH}/replicator/trigger_once",
+            json=request,
         )
 
     async def replicator_trigger_on_time(
-        self, request: dict[str, Any],
+        self,
+        request: dict[str, Any],
     ) -> dict[str, Any]:
         return await self._post(
-            f"{BASE_PATH}/replicator/trigger_on_time", json=request,
+            f"{BASE_PATH}/replicator/trigger_on_time",
+            json=request,
         )
 
     # --- OmniGraph (Phase H) ---
 
     async def omnigraph_create_node(
-        self, request: dict[str, Any],
+        self,
+        request: dict[str, Any],
     ) -> dict[str, Any]:
         return await self._post(
-            f"{BASE_PATH}/omnigraph/create_node", json=request,
+            f"{BASE_PATH}/omnigraph/create_node",
+            json=request,
         )
 
     async def omnigraph_connect(
-        self, request: dict[str, Any],
+        self,
+        request: dict[str, Any],
     ) -> dict[str, Any]:
         return await self._post(
-            f"{BASE_PATH}/omnigraph/connect", json=request,
+            f"{BASE_PATH}/omnigraph/connect",
+            json=request,
         )
 
     async def omnigraph_execute(
-        self, request: dict[str, Any],
+        self,
+        request: dict[str, Any],
     ) -> dict[str, Any]:
         return await self._post(
-            f"{BASE_PATH}/omnigraph/execute", json=request,
+            f"{BASE_PATH}/omnigraph/execute",
+            json=request,
         )
 
     async def omnigraph_create_ros2_publisher(
-        self, request: dict[str, Any],
+        self,
+        request: dict[str, Any],
     ) -> dict[str, Any]:
         return await self._post(
-            f"{BASE_PATH}/omnigraph/create_ros2_publisher", json=request,
+            f"{BASE_PATH}/omnigraph/create_ros2_publisher",
+            json=request,
         )
 
     async def omnigraph_create_script_controller(
-        self, request: dict[str, Any],
+        self,
+        request: dict[str, Any],
     ) -> dict[str, Any]:
         return await self._post(
-            f"{BASE_PATH}/omnigraph/create_script_controller", json=request,
+            f"{BASE_PATH}/omnigraph/create_script_controller",
+            json=request,
         )
 
     # --- Content (Phase H) ---
 
     async def content_browse(
-        self, request: dict[str, Any],
+        self,
+        request: dict[str, Any],
     ) -> dict[str, Any]:
         return await self._post(
-            f"{BASE_PATH}/content/browse", json=request,
+            f"{BASE_PATH}/content/browse",
+            json=request,
         )
 
     async def content_preview(
-        self, request: dict[str, Any],
+        self,
+        request: dict[str, Any],
     ) -> dict[str, Any]:
         return await self._post(
-            f"{BASE_PATH}/content/preview", json=request,
+            f"{BASE_PATH}/content/preview",
+            json=request,
         )
 
     async def content_inspect(
-        self, request: dict[str, Any],
+        self,
+        request: dict[str, Any],
     ) -> dict[str, Any]:
         return await self._post(
-            f"{BASE_PATH}/content/inspect", json=request,
+            f"{BASE_PATH}/content/inspect",
+            json=request,
         )
 
     async def content_resolve(
-        self, request: dict[str, Any],
+        self,
+        request: dict[str, Any],
     ) -> dict[str, Any]:
         return await self._post(
-            f"{BASE_PATH}/content/resolve", json=request,
+            f"{BASE_PATH}/content/resolve",
+            json=request,
         )
 
     # --- Extension management (Phase H) ---
 
     async def extension_deactivate(self, ext_id: str) -> dict[str, Any]:
         return await self._post(
-            f"{BASE_PATH}/extension/deactivate", json={"ext_id": ext_id},
+            f"{BASE_PATH}/extension/deactivate",
+            json={"ext_id": ext_id},
         )
 
     async def extension_list_all(
-        self, enabled_only: bool = False,
+        self,
+        enabled_only: bool = False,
     ) -> dict[str, Any]:
         return await self._post(
             f"{BASE_PATH}/extension/list_all",
@@ -780,12 +891,14 @@ class IsaacRestClient:
 
     async def extension_get_info(self, ext_id: str) -> dict[str, Any]:
         return await self._post(
-            f"{BASE_PATH}/extension/get_info", json={"ext_id": ext_id},
+            f"{BASE_PATH}/extension/get_info",
+            json={"ext_id": ext_id},
         )
 
     async def extension_reload_clean(self, ext_id: str) -> dict[str, Any]:
         return await self._post(
-            f"{BASE_PATH}/extension/reload_clean", json={"ext_id": ext_id},
+            f"{BASE_PATH}/extension/reload_clean",
+            json={"ext_id": ext_id},
         )
 
     # --- Internal helpers ---
@@ -818,12 +931,14 @@ class IsaacRestClient:
                         detail = body.get("detail", {}) if isinstance(body, dict) else {}
                     except Exception:  # noqa: BLE001
                         detail = {}
-                    if (
-                        isinstance(detail, dict)
-                        and str(detail.get("error", "")).endswith("_stack_unavailable")
+                    if isinstance(detail, dict) and str(detail.get("error", "")).endswith(
+                        "_stack_unavailable"
                     ):
                         raise CapabilityNotSupportedError(detail)
-                if resp.status_code in (408, 429, 500, 502, 503, 504) and attempt < self._config.max_retries:
+                if (
+                    resp.status_code in (408, 429, 500, 502, 503, 504)
+                    and attempt < self._config.max_retries
+                ):
                     last_exc = RemoteServiceError(
                         f"HTTP {resp.status_code}", error_code=f"HTTP_{resp.status_code}"
                     )

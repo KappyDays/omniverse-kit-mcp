@@ -2,8 +2,8 @@ apiVersion: isaacsim.validation/v1
 kind: Scenario
 metadata:
   id: navmesh_visualization
-  name: "Phase E smoke: NavMesh bake + walkable overlay toggle"
-  tags: [smoke, navigation, phase-e, navmesh-viz]
+  name: "NavMesh visualization smoke: bake + walkable overlay toggle"
+  tags: [smoke, navigation, navmesh-viz]
 
 spec:
   defaults:

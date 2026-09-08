@@ -115,19 +115,21 @@ class ViewportModule:
     ) -> ModuleResult[ImageArtifact]:
         started = int(time.time() * 1000)
         try:
-            raw = await self._client.viewport_capture({
-                "viewport_name": request.viewport_name,
-                "camera_prim_path": request.camera_prim_path,
-                "renderer": request.renderer,
-                "width": request.width,
-                "height": request.height,
-                "samples_per_pixel": request.samples_per_pixel,
-                "settle_frames": request.settle_frames,
-                "output_format": request.output_format,
-                "transparent_background": request.transparent_background,
-                "warmup_frames": request.warmup_frames,
-                "return_stats": request.return_stats,
-            })
+            raw = await self._client.viewport_capture(
+                {
+                    "viewport_name": request.viewport_name,
+                    "camera_prim_path": request.camera_prim_path,
+                    "renderer": request.renderer,
+                    "width": request.width,
+                    "height": request.height,
+                    "samples_per_pixel": request.samples_per_pixel,
+                    "settle_frames": request.settle_frames,
+                    "output_format": request.output_format,
+                    "transparent_background": request.transparent_background,
+                    "warmup_frames": request.warmup_frames,
+                    "return_stats": request.return_stats,
+                }
+            )
             artifact = ImageArtifact(
                 artifact_id=raw["artifact_id"],
                 path=raw["path"],
@@ -136,12 +138,12 @@ class ViewportModule:
                 sha256=raw.get("sha256", ""),
                 created_at_epoch_ms=raw.get("created_at_epoch_ms", int(time.time() * 1000)),
                 pixel_mean=tuple(raw["pixel_mean"]) if raw.get("pixel_mean") is not None else None,
-                pixel_variance=tuple(raw["pixel_variance"]) if raw.get("pixel_variance") is not None else None,
+                pixel_variance=tuple(raw["pixel_variance"])
+                if raw.get("pixel_variance") is not None
+                else None,
                 warmup_frames_used=int(raw.get("warmup_frames_used", 0)),
                 diagnostics=(
-                    dict(raw["diagnostics"])
-                    if isinstance(raw.get("diagnostics"), dict)
-                    else {}
+                    dict(raw["diagnostics"]) if isinstance(raw.get("diagnostics"), dict) else {}
                 ),
             )
             return ok_result(artifact, started_ms=started, artifacts={"image": artifact.path})
@@ -216,9 +218,7 @@ class ViewportModule:
         """Switch the active camera of a viewport (GUI toolbar equivalent)."""
         started = int(time.time() * 1000)
         try:
-            raw = await self._client.viewport_set_active_camera(
-                camera_path, viewport_name
-            )
+            raw = await self._client.viewport_set_active_camera(camera_path, viewport_name)
             return ok_result(
                 ViewportActiveCameraResult(
                     viewport_name=raw.get("viewport_name", viewport_name),
@@ -232,18 +232,22 @@ class ViewportModule:
             )
 
     async def create(
-        self, meta: OperationMeta, request: ViewportCreateRequest,
+        self,
+        meta: OperationMeta,
+        request: ViewportCreateRequest,
     ) -> ModuleResult[ViewportCreateResult]:
         """Create a secondary viewport window bound to an optional camera (Phase E)."""
         started = int(time.time() * 1000)
         try:
-            raw = await self._client.viewport_create({
-                "viewport_name": request.viewport_name,
-                "camera_path": request.camera_path,
-                "width": request.width,
-                "height": request.height,
-                "docked": request.docked,
-            })
+            raw = await self._client.viewport_create(
+                {
+                    "viewport_name": request.viewport_name,
+                    "camera_path": request.camera_path,
+                    "width": request.width,
+                    "height": request.height,
+                    "docked": request.docked,
+                }
+            )
             return ok_result(
                 ViewportCreateResult(
                     ok=bool(raw.get("ok", True)),
@@ -287,14 +291,18 @@ class ViewportModule:
             )
 
     async def destroy(
-        self, meta: OperationMeta, request: ViewportDestroyRequest,
+        self,
+        meta: OperationMeta,
+        request: ViewportDestroyRequest,
     ) -> ModuleResult[ViewportDestroyResult]:
         """Destroy a secondary viewport window (Phase E)."""
         started = int(time.time() * 1000)
         try:
-            raw = await self._client.viewport_destroy({
-                "viewport_name": request.viewport_name,
-            })
+            raw = await self._client.viewport_destroy(
+                {
+                    "viewport_name": request.viewport_name,
+                }
+            )
             return ok_result(
                 ViewportDestroyResult(
                     ok=bool(raw.get("ok", True)),
@@ -326,14 +334,18 @@ class ViewportModule:
     # --- Phase F: Render extension --------------------------------------
 
     async def set_render_mode(
-        self, meta: OperationMeta, request: ViewportSetRenderModeRequest,
+        self,
+        meta: OperationMeta,
+        request: ViewportSetRenderModeRequest,
     ) -> ModuleResult[ViewportSetRenderModeResult]:
         started = int(time.time() * 1000)
         try:
-            raw = await self._client.viewport_set_render_mode({
-                "viewport_name": request.viewport_name,
-                "mode": request.mode,
-            })
+            raw = await self._client.viewport_set_render_mode(
+                {
+                    "viewport_name": request.viewport_name,
+                    "mode": request.mode,
+                }
+            )
             return ok_result(
                 ViewportSetRenderModeResult(
                     ok=bool(raw.get("ok", True)),
@@ -368,14 +380,18 @@ class ViewportModule:
             )
 
     async def set_render_quality(
-        self, meta: OperationMeta, request: ViewportSetRenderQualityRequest,
+        self,
+        meta: OperationMeta,
+        request: ViewportSetRenderQualityRequest,
     ) -> ModuleResult[ViewportSetRenderQualityResult]:
         started = int(time.time() * 1000)
         try:
-            raw = await self._client.viewport_set_render_quality({
-                "samples": request.samples,
-                "denoiser": request.denoiser,
-            })
+            raw = await self._client.viewport_set_render_quality(
+                {
+                    "samples": request.samples,
+                    "denoiser": request.denoiser,
+                }
+            )
             return ok_result(
                 ViewportSetRenderQualityResult(
                     ok=bool(raw.get("ok", True)),
@@ -410,15 +426,19 @@ class ViewportModule:
             )
 
     async def toggle_overlay(
-        self, meta: OperationMeta, request: ViewportToggleOverlayRequest,
+        self,
+        meta: OperationMeta,
+        request: ViewportToggleOverlayRequest,
     ) -> ModuleResult[ViewportToggleOverlayResult]:
         started = int(time.time() * 1000)
         try:
-            raw = await self._client.viewport_toggle_overlay({
-                "viewport_name": request.viewport_name,
-                "overlay": request.overlay,
-                "visible": request.visible,
-            })
+            raw = await self._client.viewport_toggle_overlay(
+                {
+                    "viewport_name": request.viewport_name,
+                    "overlay": request.overlay,
+                    "visible": request.visible,
+                }
+            )
             return ok_result(
                 ViewportToggleOverlayResult(
                     ok=bool(raw.get("ok", True)),
@@ -456,14 +476,18 @@ class ViewportModule:
             )
 
     async def set_fov(
-        self, meta: OperationMeta, request: ViewportSetFovRequest,
+        self,
+        meta: OperationMeta,
+        request: ViewportSetFovRequest,
     ) -> ModuleResult[ViewportSetFovResult]:
         started = int(time.time() * 1000)
         try:
-            raw = await self._client.viewport_set_fov({
-                "viewport_name": request.viewport_name,
-                "fov_deg": request.fov_deg,
-            })
+            raw = await self._client.viewport_set_fov(
+                {
+                    "viewport_name": request.viewport_name,
+                    "fov_deg": request.fov_deg,
+                }
+            )
             return ok_result(
                 ViewportSetFovResult(
                     ok=bool(raw.get("ok", True)),
@@ -502,17 +526,21 @@ class ViewportModule:
             )
 
     async def set_camera_lookat(
-        self, meta: OperationMeta, request: ViewportSetCameraLookatRequest,
+        self,
+        meta: OperationMeta,
+        request: ViewportSetCameraLookatRequest,
     ) -> ModuleResult[ViewportSetCameraLookatResult]:
         started = int(time.time() * 1000)
         try:
-            raw = await self._client.viewport_set_camera_lookat({
-                "eye": list(request.eye),
-                "target": list(request.target),
-                "up": list(request.up),
-                "viewport_name": request.viewport_name,
-                "camera_path": request.camera_path,
-            })
+            raw = await self._client.viewport_set_camera_lookat(
+                {
+                    "eye": list(request.eye),
+                    "target": list(request.target),
+                    "up": list(request.up),
+                    "viewport_name": request.viewport_name,
+                    "camera_path": request.camera_path,
+                }
+            )
             return ok_result(
                 ViewportSetCameraLookatResult(
                     ok=bool(raw.get("ok", True)),
@@ -546,17 +574,21 @@ class ViewportModule:
             )
 
     async def focus_prim(
-        self, meta: OperationMeta, request: ViewportFocusPrimRequest,
+        self,
+        meta: OperationMeta,
+        request: ViewportFocusPrimRequest,
     ) -> ModuleResult[ViewportFocusPrimResult]:
         started = int(time.time() * 1000)
         try:
-            raw = await self._client.viewport_focus_prim({
-                "prim_path": request.prim_path,
-                "viewport_name": request.viewport_name,
-                "camera_path": request.camera_path,
-                "padding": request.padding,
-                "select": request.select,
-            })
+            raw = await self._client.viewport_focus_prim(
+                {
+                    "prim_path": request.prim_path,
+                    "viewport_name": request.viewport_name,
+                    "camera_path": request.camera_path,
+                    "padding": request.padding,
+                    "select": request.select,
+                }
+            )
             return ok_result(
                 ViewportFocusPrimResult(
                     ok=bool(raw.get("ok", True)),
@@ -596,17 +628,21 @@ class ViewportModule:
             )
 
     async def project_points(
-        self, meta: OperationMeta, request: ViewportProjectPointsRequest,
+        self,
+        meta: OperationMeta,
+        request: ViewportProjectPointsRequest,
     ) -> ModuleResult[ViewportProjectPointsResult]:
         started = int(time.time() * 1000)
         try:
-            raw = await self._client.viewport_project_points({
-                "points": [list(point) for point in request.points],
-                "viewport_name": request.viewport_name,
-                "camera_path": request.camera_path,
-                "width": request.width,
-                "height": request.height,
-            })
+            raw = await self._client.viewport_project_points(
+                {
+                    "points": [list(point) for point in request.points],
+                    "viewport_name": request.viewport_name,
+                    "camera_path": request.camera_path,
+                    "width": request.width,
+                    "height": request.height,
+                }
+            )
             points = tuple(
                 ViewportProjectedPoint(
                     world=tuple(item.get("world", (0.0, 0.0, 0.0))),
@@ -651,21 +687,25 @@ class ViewportModule:
             )
 
     async def frame_prims(
-        self, meta: OperationMeta, request: ViewportFramePrimsRequest,
+        self,
+        meta: OperationMeta,
+        request: ViewportFramePrimsRequest,
     ) -> ModuleResult[ViewportFramePrimsResult]:
         started = int(time.time() * 1000)
         try:
-            raw = await self._client.viewport_frame_prims({
-                "prim_paths": list(request.prim_paths),
-                "viewport_name": request.viewport_name,
-                "camera_path": request.camera_path,
-                "include_purposes": list(request.include_purposes),
-                "margin": request.margin,
-                "fov_deg": request.fov_deg,
-                "view_direction": list(request.view_direction),
-                "up": list(request.up),
-                "set_camera": request.set_camera,
-            })
+            raw = await self._client.viewport_frame_prims(
+                {
+                    "prim_paths": list(request.prim_paths),
+                    "viewport_name": request.viewport_name,
+                    "camera_path": request.camera_path,
+                    "include_purposes": list(request.include_purposes),
+                    "margin": request.margin,
+                    "fov_deg": request.fov_deg,
+                    "view_direction": list(request.view_direction),
+                    "up": list(request.up),
+                    "set_camera": request.set_camera,
+                }
+            )
             return ok_result(
                 ViewportFramePrimsResult(
                     ok=bool(raw.get("ok", True)),
@@ -680,9 +720,7 @@ class ViewportModule:
                     combined_bbox=dict(raw.get("combined_bbox", {})),
                     prim_bboxes=tuple(raw.get("prim_bboxes", ())),
                     diagnostics=(
-                        dict(raw["diagnostics"])
-                        if isinstance(raw.get("diagnostics"), dict)
-                        else {}
+                        dict(raw["diagnostics"]) if isinstance(raw.get("diagnostics"), dict) else {}
                     ),
                 ),  # type: ignore[arg-type]
                 started_ms=started,
@@ -707,13 +745,16 @@ class ViewportModule:
                 ),
             )
             return error_result(
-                str(exc), started_ms=started,
+                str(exc),
+                started_ms=started,
                 error_code="VIEWPORT_FRAME_PRIMS_ERROR",
                 data=data,
             )
 
     async def capture_assert(
-        self, meta: OperationMeta, request: ViewportCaptureAssertRequest,
+        self,
+        meta: OperationMeta,
+        request: ViewportCaptureAssertRequest,
     ) -> ModuleResult[ViewportCaptureAssertResult]:
         started = int(time.time() * 1000)
         capture = await self.capture(
@@ -755,12 +796,12 @@ class ViewportModule:
         artifact = capture.data
         failures: list[str] = []
         mean_avg = (
-            sum(artifact.pixel_mean) / len(artifact.pixel_mean)
-            if artifact.pixel_mean else None
+            sum(artifact.pixel_mean) / len(artifact.pixel_mean) if artifact.pixel_mean else None
         )
         variance_avg = (
             sum(artifact.pixel_variance) / len(artifact.pixel_variance)
-            if artifact.pixel_variance else None
+            if artifact.pixel_variance
+            else None
         )
         if mean_avg is None:
             failures.append("PIXEL_MEAN_MISSING")
@@ -784,7 +825,8 @@ class ViewportModule:
                     pixel_mean_average=mean_avg,
                     pixel_variance_average=variance_avg,
                 )
-                if failures else {}
+                if failures
+                else {}
             ),
         )
         if data.passed:
@@ -805,15 +847,18 @@ def _capture_assert_diagnostics(
     pixel_variance_average: float | None,
 ) -> dict[str, JsonValue]:
     reason = _capture_assert_failure_reason(failure_codes)
+    failure_code_values: list[JsonValue] = list(failure_codes)
+    suggested_next: list[JsonValue] = list(_capture_assert_suggested_next(reason))
+    fallback_tool_order: list[JsonValue] = list(_CAPTURE_ASSERT_FALLBACK_TOOL_ORDER)
     diagnostics: dict[str, JsonValue] = {
         "reason": reason,
-        "failure_codes": list(failure_codes),
+        "failure_codes": failure_code_values,
         "pixel_mean_average": pixel_mean_average,
         "pixel_variance_average": pixel_variance_average,
         "min_mean": request.min_mean,
         "min_variance": request.min_variance,
-        "suggested_next": _capture_assert_suggested_next(reason),
-        "fallback_tool_order": list(_CAPTURE_ASSERT_FALLBACK_TOOL_ORDER),
+        "suggested_next": suggested_next,
+        "fallback_tool_order": fallback_tool_order,
     }
     return diagnostics
 
@@ -989,17 +1034,20 @@ def _capture_assert_capture_error_diagnostics(
     capture: ModuleResult[ImageArtifact],
 ) -> dict[str, JsonValue]:
     upstream_error_code = capture.error_code or "VIEWPORT_CAPTURE_ERROR"
+    failure_codes: list[JsonValue] = [upstream_error_code]
+    suggested_next: list[JsonValue] = list(_capture_assert_suggested_next("capture_error"))
+    fallback_tool_order: list[JsonValue] = list(_CAPTURE_ASSERT_FALLBACK_TOOL_ORDER)
     diagnostics: dict[str, JsonValue] = {
         "reason": "capture_error",
-        "failure_codes": [upstream_error_code],
+        "failure_codes": failure_codes,
         "upstream_error_code": upstream_error_code,
         "upstream_message": capture.message,
         "pixel_mean_average": None,
         "pixel_variance_average": None,
         "min_mean": request.min_mean,
         "min_variance": request.min_variance,
-        "suggested_next": _capture_assert_suggested_next("capture_error"),
-        "fallback_tool_order": list(_CAPTURE_ASSERT_FALLBACK_TOOL_ORDER),
+        "suggested_next": suggested_next,
+        "fallback_tool_order": fallback_tool_order,
     }
     return diagnostics
 

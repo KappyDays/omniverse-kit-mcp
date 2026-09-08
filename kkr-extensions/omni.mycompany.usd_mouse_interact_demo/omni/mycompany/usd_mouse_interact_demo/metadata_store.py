@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from typing import Iterable
 
-from pxr import Sdf, Usd, Vt
+from pxr import Usd, Vt
 
 from .config_model import (
     UsdMouseInteractConfig,
@@ -153,6 +153,10 @@ def _to_usd_button_mode_dict(button_mode: dict) -> dict:
     usd_button_mode["camera_sets"] = {
         key: Vt.StringArray(_normalize_camera_set(key, paths))
         for key, paths in camera_sets.items()
+    }
+    usd_button_mode["visibility_overrides"] = {
+        selector: {action: Vt.StringArray(paths) for action, paths in actions.items()}
+        for selector, actions in dict(button_mode.get("visibility_overrides") or {}).items()
     }
     return usd_button_mode
 

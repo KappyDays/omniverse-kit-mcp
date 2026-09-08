@@ -2,8 +2,8 @@ apiVersion: isaacsim.validation/v1
 kind: Scenario
 metadata:
   id: character_animation_variant
-  name: "Phase G: load character → play variants (SitIdle → SitReading)"
-  tags: [smoke, character, phase-g, animation-variant, skip-candidate]
+  name: "Character animation variants: load character → play SitIdle then SitReading"
+  tags: [smoke, character, animation-variant, skip-candidate]
 
 spec:
   defaults:

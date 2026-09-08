@@ -28,22 +28,11 @@ before running Isaac Sim live validation.
     sensor visualization toggle, and cleanup `stage_delete_prim` rows.
   - Unit guard:
     `tests/unit/test_scenario_integration.py::test_robot_rtx_sensor_golden_workflow_routes_through_runner`.
-- `smoke/trigger_sync_cube.yaml`
-  - `stage_mutation_summary.read_only`: `false`
-  - `stage_mutation_summary.mutation_count`: `1`
-  - `stage_mutation_steps`: 1 row
-  - Row: `sync_extension`,
-    `mutation_kind=extension_trigger_potential_stage_effect`
-  - Confirms arbitrary extension trigger operations are surfaced before live
-    execution while reset-only internal cleanup remains unmarked unless it
-    explicitly requests `reset_stage_changes=true`.
-
 ## Validation Commands
 
 ```powershell
 .\.venv\Scripts\python.exe scripts\run_scenario_standalone.py --dry-run smoke\official_asset_catalog_diagnostics.yaml
 .\.venv\Scripts\python.exe scripts\run_scenario_standalone.py --dry-run smoke\official_asset_verify_live.yaml
 .\.venv\Scripts\python.exe scripts\run_scenario_standalone.py --dry-run smoke\robot_rtx_sensor_golden_workflow.yaml
-.\.venv\Scripts\python.exe scripts\run_scenario_standalone.py --dry-run smoke\trigger_sync_cube.yaml
 .\.venv\Scripts\python.exe -m pytest tests\unit\test_scenario_integration.py::test_robot_rtx_sensor_golden_workflow_routes_through_runner -q
 ```

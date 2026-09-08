@@ -1,8 +1,8 @@
 # omniverse-kit-mcp
 
-**Drive NVIDIA Isaac Sim 6.0.0 in natural language from Claude Code (or any MCP client).**
+**Drive NVIDIA Omniverse Kit apps in natural language from Claude Code (or any MCP client).**
 
-An MCP (Model Context Protocol) server that exposes Isaac Sim's GUI surface — stage editing, robot / character animation, multi-viewport capture, physics, lighting, SDG, OmniGraph, content browsing, extension management — as a generated full-mode tool surface plus 5 on-demand resources. Pair it with the bundled Kit Extension and Claude Code controls Isaac Sim end-to-end through stdio.
+An MCP (Model Context Protocol) server that exposes Omniverse Kit app workflows — stage editing, multi-viewport capture, physics, lighting, SDG, OmniGraph, content browsing, extension management, and Isaac Sim robot / character / sensor workflows — as a generated full-profile compatibility tool surface plus on-demand resources. Pair it with the bundled Kit Extension so your MCP client controls the selected Kit app through stdio.
 
 ![python](https://img.shields.io/badge/python-3.11%2B-blue) ![isaac-sim](https://img.shields.io/badge/Isaac%20Sim-6.0.0-green) ![mcp](https://img.shields.io/badge/MCP-stdio-purple)
 
@@ -15,36 +15,36 @@ An MCP (Model Context Protocol) server that exposes Isaac Sim's GUI surface — 
 │ Claude Code  │ ◀──────────────────▶ │  omniverse-kit-mcp        │ FastMCP server (Python)
 │  (or any     │                      │                      │
 │   MCP client)│                      │  • ProcessModule  ─▶ subprocess → kit.exe
-└──────────────┘                      │  • 17 domain modules │
+└──────────────┘                      │  • domain modules    │
                                       │  • 3 scenario tools  │
-                                      │  • 5 MCP resources   │
+                                      │  • MCP resources     │
                                       └──────────────────────┘
                                                  │ HTTPX  (POST /validation/v1/*)
                                                  ▼
                                      ┌──────────────────────────────┐
                                      │ omni.mycompany.validation_api │ Kit Extension (FastAPI)
-                                     │  • 102 REST endpoints         │
+                                     │  • validation REST API        │
                                      │  • services/*.py calls        │  omni.kit.commands
                                      │                               │  omni.usd / pxr.*
                                      └──────────────────────────────┘
                                                  │
-                                          kit.exe (Isaac Sim 6.0.0)
+                                          kit.exe (Isaac Sim / USD Composer)
 ```
 
 Two operational paths:
 
 | Path | Purpose | Example tools |
 |---|---|---|
-| **Subprocess lifecycle** | Start/stop/restart kit.exe — works without Isaac Sim running | `kit_app_start`, `kit_app_stop`, `kit_app_restart` |
-| **REST → Extension → Kit SDK** | Scene manipulation while Isaac Sim is running | `stage_load_usd`, `robot_navigate_path`, `replicator_trigger_once`, … |
+| **Subprocess lifecycle** | Start/stop/restart kit.exe — works without the Kit app running | `kit_app_start`, `kit_app_stop`, `kit_app_restart` |
+| **REST → Extension → Kit SDK** | Scene manipulation while the selected Kit app is running | `stage_load_usd`, `robot_navigate_path`, `replicator_trigger_once`, … |
 
-Scenario tools (`scenario_validate`, `scenario_plan`, …) are orchestrators — they compile an YAML Arrange/Act/Assert/Cleanup document into typed module calls.
+Scenario tools (`scenario_validate`, `scenario_plan`, …) are orchestrators — they compile a YAML Arrange/Act/Assert/Cleanup document into typed module calls.
 
 ---
 
 ## Quick Start
 
-**Prerequisites**: Windows 10/11 · Python 3.11+ for the MCP server · [uv](https://docs.astral.sh/uv/) · [Isaac Sim 6.0.0 Standalone](https://developer.nvidia.com/isaac-sim) with bundled Python 3.12 (see next section)
+**Prerequisites**: Windows 10/11 · Python 3.12+ for the MCP server · [uv](https://docs.astral.sh/uv/) · one target Kit app profile, such as [Isaac Sim 6.0.0 Standalone](https://developer.nvidia.com/isaac-sim) or USD Composer, configured in the sections below.
 
 ```bash
 # 1. Clone and install deps
@@ -54,8 +54,7 @@ cp .env.example .env       # then edit — see "Isaac Sim Setup" below
 uv sync
 
 # 2. Verify tooling
-uv run pytest tests/                             # should be all green
-.venv/Scripts/python.exe scripts/verify_mcp_sync.py   # tool catalog sync check
+uv run python scripts/verify_project_quality.py  # static/unit/security/package gate
 
 # 3. Run setup (deps + .env + cleanup of legacy global mcpServers entries)
 setup/setup-omniverse-kit-mcp.bat
@@ -66,7 +65,7 @@ setup/setup-omniverse-kit-mcp.bat
 
 ### Isaac Sim Setup
 
-omniverse-kit-mcp does **not auto-detect** the Isaac Sim install location. Default paths in `src/omniverse_kit_mcp/config.py` point at the developer's workstation and must be overridden.
+omniverse-kit-mcp does **not auto-detect** the Isaac Sim install location. Default profile paths in `src/omniverse_kit_mcp/types/profile.py` are generic examples and usually must be overridden.
 
 1. **Install** Isaac Sim 6.0.0 Standalone anywhere (e.g. `C:/IsaacSim/`, `D:/programs/isaac-sim-standalone-6.0.0/`)
 2. **Note** the two files you'll reference:
@@ -79,7 +78,7 @@ omniverse-kit-mcp does **not auto-detect** the Isaac Sim install location. Defau
    # Optional: cold-boot + shader compile budget (default 120s; use 600s for shader cache rebuilds)
    ISAAC_SIM_STARTUP_TIMEOUT=600.0
    ```
-4. **Kit Extension activation is automatic** — on `kit_app_start` the MCP server spawns Kit with `--ext-folder <repo>/kkr-extensions --enable omni.mycompany.validation_api` (plus any IDs in `ISAAC_SIM_EXTRA_EXT_IDS`). No manual Extension Manager toggling required.
+4. **Kit Extension activation is automatic** — on `kit_app_start` the MCP server spawns Kit with `--ext-folder <repo>/kkr-extensions --enable omni.mycompany.validation_api` (plus any Isaac-profile-only IDs in `ISAAC_SIM_EXTRA_EXT_IDS`). No manual Extension Manager toggling required.
 
 Sanity check after first startup: `curl http://127.0.0.1:8111/validation/v1/health` → `{"ok": true, "extension_enabled": true, …}`.
 
@@ -97,7 +96,12 @@ USD Composer instance ports are `8114` and `8115`.
 
 ### External Free Asset Setup
 
-`external_asset_search` uses Poly Haven by default. Sketchfab is optional and
+`external_asset_search` is a full-profile compatibility helper for preparing
+third-party free assets; it is hidden from the slim `app` profile. Ordinary
+scene building should start with `official_asset_search` /
+`official_asset_resolve` / `official_asset_verify`, then fall back to
+`asset_search` before using local USD URLs. When you deliberately use the
+full-profile helper, it uses Poly Haven by default. Sketchfab is optional and
 requires `SKETCHFAB_API_TOKEN` in the process environment. Keep real tokens out
 of tracked files; use a session environment variable or ignored `.env`.
 
@@ -112,7 +116,7 @@ Use these for manual double-click launches when MCP also needs to attach. They s
 
 ### Using Your Own Kit Extension
 
-The MCP server always ships the built-in `omni.mycompany.validation_api` Extension (that's what exposes the 102 REST endpoints). You can additionally load **your own Kit Extension** on the same Isaac Sim instance in one of two ways.
+The MCP server always ships the built-in `omni.mycompany.validation_api` Extension (that's what exposes the validation REST API). On the Isaac Sim profile, you can additionally load **your own Kit Extension** in one of two ways. For other app profiles, use that profile's launcher/config path and verify the extension explicitly with `extension_get_info`.
 
 **Option A — Drop it under the repo's extension folder (simplest)**
 
@@ -124,7 +128,7 @@ The MCP server always ships the built-in `omni.mycompany.validation_api` Extensi
        ├── config/extension.toml
        └── your/company/awesome/...
    ```
-2. Add its id to `ISAAC_SIM_EXTRA_EXT_IDS` in `.env` (JSON array, pydantic-settings v2):
+2. For the Isaac Sim profile, add its id to the compatibility env var `ISAAC_SIM_EXTRA_EXT_IDS` in `.env` (JSON array, pydantic-settings v2):
    ```dotenv
    ISAAC_SIM_EXTRA_EXT_IDS=["omni.anim.graph.bundle","omni.replicator.core","your.company.awesome"]
    ```
@@ -132,32 +136,32 @@ The MCP server always ships the built-in `omni.mycompany.validation_api` Extensi
 
 **Option B — Use a different extension folder**
 
-`kkr-extensions/` is the default `--ext-folder` passed to Kit. To point elsewhere, override in `.env`:
+`kkr-extensions/` is the default `--ext-folder` passed to Kit. For the Isaac Sim profile, override it in `.env` to point elsewhere:
 
 ```dotenv
 ISAAC_SIM_EXT_FOLDER=D:/my-projects/my-kit-extensions
 ISAAC_SIM_EXTRA_EXT_IDS=["your.company.awesome"]
 ```
 
-⚠️ `ISAAC_SIM_EXT_FOLDER` currently accepts a **single path only**. If you need both the repo's built-in extension and an external folder, use Option A (drop into `kkr-extensions/`) — Kit auto-discovers every subfolder there.
+⚠️ `ISAAC_SIM_EXT_FOLDER` currently accepts a **single path only** and is an Isaac-profile setting. If you need both the repo's built-in extension and an external folder, use Option A (drop into `kkr-extensions/`) — Kit auto-discovers every subfolder there.
 
 **Verifying your extension loaded**
 
 After `kit_app_start`, use the MCP tools:
 
 ```python
-# Option 1 — list every extension Kit knows (MCP tool, Phase H)
-extension_list_all(enabled_only=True)   # filter to currently-enabled
-
-# Option 2 — check one id explicitly
+# Slim app tool profile safe — check one id explicitly
 extension_get_info(ext_id="your.company.awesome")
+
+# Full-profile inventory only; confirm mcp_runtime_info.tool_profile=full first
+extension_list_all(enabled_only=True)   # filter to currently-enabled
 ```
 
-Or hit the REST route directly: `POST http://127.0.0.1:8111/validation/v1/extension/get_info {"ext_id":"your.company.awesome"}`.
+Or hit the REST route directly on the selected workspace port: `POST http://127.0.0.1:<port>/validation/v1/extension/get_info {"ext_id":"your.company.awesome"}`.
 
 **Exposing your extension as MCP tools**
 
-Loading is one step; surfacing your extension's functionality as natural-language tools is another. See the "New MCP tool (`tools/`)" row in root [Change propagation matrix for `CLAUDE.md`Z
+Loading is one step; surfacing your extension's functionality as natural-language tools is another. See the "New MCP tool (`tools/`)" row in root [`CLAUDE.md`](CLAUDE.md).
 
 ### Wiring into Claude Code — workspace folders
 
@@ -198,7 +202,7 @@ codex login
 
 :: 3. Verify installation
 codex --version
-:: should print 0.130.0 or later
+:: should print the installed Codex CLI version
 ```
 
 **Per session** (Windows PowerShell or cmd):
@@ -266,9 +270,9 @@ the verification commands documented below.
 | Path | Role |
 |---|---|
 | `src/omniverse_kit_mcp/` | FastMCP server (Python) — tool registration, scenario engine, REST client |
-| `kkr-extensions/omni.mycompany.validation_api/` | Kit Extension (FastAPI) — 102 REST endpoints mounted at `/validation/v1` |
+| `kkr-extensions/omni.mycompany.validation_api/` | Kit Extension (FastAPI) — validation REST API mounted at `/validation/v1` |
 | `scenarios/` | YAML scenarios (Arrange / Act / Assert / Cleanup) + JSON Schema |
-| `scripts/` | Developer utilities — tool catalog regen, sync verification, per-phase live tests, optional local reference harvest |
+| `scripts/` | Developer utilities — tool catalog regen, sync verification, ad-hoc live validation helpers, optional local reference harvest |
 | `tests/` | Mock-based pytest suite |
 | `setup/` | Windows installer + MCP-safe manual launcher templates + `~/.claude.json` wiring helpers |
 | `docs/` | `mcp-usage-guide.md`, `tool-catalog.md` (auto-generated), `invariants/`, `runbooks/`, `assets/isaac/` + `assets/composer/` (asset URL catalogs), public-safe references |
@@ -282,11 +286,16 @@ Start with the task routes in [`docs/mcp-usage-guide.md`](./docs/mcp-usage-guide
 
 **Tool domains include**: Process · Stage (read/write/file/selection) · Simulation · Viewport · Window · Extension · Navigation · Sensor · Physics · Lighting · Material · Robot · Character · Asset · Job · Replicator · OmniGraph · Content · Lakehouse · Scenario.
 
-**5 MCP resources** (on-demand; zero session-start token cost):
+**MCP resources** (on-demand; zero session-start token cost):
+
+The `isaacsim://` URI scheme is retained for compatibility with existing MCP
+clients; these resources are served by the MCP server, not by the selected Kit
+app. Some resource contents are still Isaac Sim-specific compatibility
+references.
 
 | URI | Content | MIME |
 |---|---|---|
-| `isaacsim://tool-catalog` | Full tool catalog with group index | `text/markdown` |
+| `isaacsim://tool-catalog` | Full-profile tool catalog with group index | `text/markdown` |
 | `isaacsim://sensor-menu` | Isaac Sim `Create > Sensors` full menu (vendor × model) | `text/markdown` |
 | `isaacsim://asset-catalog` | Isaac Sim NVIDIA asset catalog index | `text/markdown` |
 | `isaacsim://scenario-schema` | JSON Schema for scenario YAML | `application/json` |
@@ -300,16 +309,21 @@ Start with the task routes in [`docs/mcp-usage-guide.md`](./docs/mcp-usage-guide
 
 > "Load the Simple_Warehouse environment, place a NovaCarter at the origin, drop five SimReady boxes, bake the NavMesh, then capture both the viewport and the Kit window."
 
-The agent combines `asset_list` → `stage_load_usd` → `robot_load` → `physics_apply_rigid_body` → `simulation_stop` → `navigation_bake` → `viewport_capture` + `window_capture` automatically.
+The agent chooses assets with `official_asset_search`, resolves loadable
+targets with `official_asset_resolve`, verifies stale or unverified official
+hits with `official_asset_verify`, falls back to `asset_search` when needed,
+then combines `stage_load_usd` → `robot_load` → `physics_apply_rigid_body` →
+`simulation_stop` → `navigation_bake` → `viewport_capture_assert` +
+`window_capture` automatically.
 
 ### 2 — Run a reproducible scenario
 
 ```bash
 # Any YAML under scenarios/smoke/ or scenarios/integration/
-scenarios/integration/phase_h_combined.yaml
+scenarios/smoke/full_pipeline.yaml
 ```
 
-From Claude Code or codex: `scenario_validate("phase_h_combined.yaml")` — the runner compiles the YAML, drives Arrange → Act → Assert → Cleanup, and returns a per-step pass/fail report.
+From Claude Code or codex: `scenario_validate("smoke/full_pipeline.yaml")` — the runner compiles the YAML, drives Arrange → Act → Assert → Cleanup, and returns a per-step pass/fail report.
 
 ### 3 — Generate synthetic data (SDG)
 
@@ -320,7 +334,7 @@ Chain Replicator tools: `replicator_create_writer("BasicWriter", output_dir)` �
 ## Development
 
 ```bash
-# Add a new MCP tool — touch-point checklist in CLAUDE.md "Change Propagation Matrix"
+# Add a new MCP tool — read docs/invariants/mcp-tool-add.md first
 # Core steps:
 #   1. Extension side: models/ + services/ + rest_router.py
 #   2. MCP side: clients/isaac_rest_client.py + types/ + modules/ + tools/
@@ -328,12 +342,13 @@ Chain Replicator tools: `replicator_create_writer("BasicWriter", output_dir)` �
 #   4. Regen + drift test:
 .venv/Scripts/python.exe scripts/verify_mcp_sync.py
 
-# Full test suite (mock-based)
-uv run pytest tests/
+# Full project gate (lock, lint, types, catalog, hygiene, tests, wheel, dependency audit)
+uv run python scripts/verify_project_quality.py
 
-# Live REST smoke (Isaac Sim must be running)
-.venv/Scripts/python.exe scripts/live_test_phase_e.py
-.venv/Scripts/python.exe scripts/live_test_physics.py
+# Scenario compile smoke (no Kit launch; catches schema/plan drift)
+.venv/Scripts/python.exe scripts/run_scenario_standalone.py --dry-run smoke/full_pipeline.yaml
+
+# Live REST helpers are ad-hoc gap checks; see scripts/CLAUDE.md before using them.
 ```
 
 Process-level control without restarting the MCP host (bypasses the MCP import cache):
@@ -347,10 +362,11 @@ Process-level control without restarting the MCP host (bypasses the MCP import c
 ## Public Repo Hygiene
 
 The repository intentionally excludes local runtime state and generated research
-corpora. In particular, `.env`, `.venv`, `docs/artifacts/**`, workshop
-screenshots, CodeGraph `.codegraph/` / `.codegraph-*/` indexes, generated
-extension catalogs, and copied reference snapshots are ignored. Public clones
-still run the MCP server and tests; `extension_search` returns
+corpora. In particular, `.env`, `.venv`, workshop screenshots, raw binary
+captures under `docs/artifacts/`, CodeGraph `.codegraph/` / `.codegraph-*/`
+indexes, generated extension catalogs, and copied reference snapshots are
+ignored. Public-safe Markdown evidence under `docs/artifacts/` may be tracked.
+Public clones still run the MCP server and tests; `extension_search` returns
 `EXTENSION_CATALOG_UNAVAILABLE` until you generate a local
 `docs/references/extensions.json`.
 
@@ -386,7 +402,7 @@ Everything is reachable from the root `CLAUDE.md` "Scope-specific CLAUDE.md docu
 
 ## Status
 
-Full/default mode exposes the generated MCP tool surface plus 5 resources covering stage / robot / character / sensor / multi-viewport / physics / lighting / material / SDG / OmniGraph / content / extension domains. Two Kit app profiles (Isaac Sim, USD Composer) have multi-instance support. See [`docs/mcp-usage-guide.md`](./docs/mcp-usage-guide.md) for task routing and [`docs/tool-catalog.md`](./docs/tool-catalog.md) for the generated full surface.
+The slim `app` tool profile exposes the task-first MCP tool surface plus on-demand resources covering stage / robot / character / sensor / multi-viewport / physics / lighting / material / SDG / OmniGraph / content / extension domains, while the generated catalog documents the full-profile compatibility surface. Runtime support for Isaac-specific domains still follows the selected Kit app profile; use `mcp_runtime_info` to confirm the running app profile, visible tool profile, and omitted tools. Two Kit app profiles (Isaac Sim, USD Composer) have multi-instance support. See [`docs/mcp-usage-guide.md`](./docs/mcp-usage-guide.md) for task routing and [`docs/tool-catalog.md`](./docs/tool-catalog.md) for exact generated signatures.
 
 ## License
 

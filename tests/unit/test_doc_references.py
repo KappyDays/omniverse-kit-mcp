@@ -19,6 +19,8 @@ import scripts.probe_mcp_surface as mcp_probe
 
 PROJECT = Path(__file__).resolve().parents[2]
 ROOT_CLAUDE = PROJECT / "CLAUDE.md"
+MCP_WORKFLOW_RECIPES = PROJECT / "docs/references/mcp-workflow-recipes.md"
+SCENARIO_PROOF_RECIPES = PROJECT / "docs/references/scenario-proof-recipes.md"
 
 _CUE_RE = re.compile(
     r"(reference|details|read|before|required|see|SoT|Source of truth|Related Boundaries)",
@@ -34,6 +36,7 @@ _BACKTICK_PYSYM_RE = re.compile(
     r"`([A-Za-z0-9_./\-]+\.py)(?:::([A-Za-z_][A-Za-z0-9_]*))?`"
 )
 _SNAKE_TOKEN_RE = re.compile(r"`([a-z][a-z0-9_]*_[a-z0-9_]+)`")
+_SNAKE_CALL_RE = re.compile(r"\b([a-z][a-z0-9]*_[a-z0-9_]+)\s*\(")
 _MCP_PROBE_COMMAND_RE = re.compile(r"`(scripts/probe_mcp_surface\.py [^`]+)`")
 
 # Files produced/maintained outside the repo — exclude from F1 (they will
@@ -182,6 +185,48 @@ _F2_NON_TOOL_TOKENS = frozenset({
     "kkr-extensions",   # directory name
 })
 
+# Current MCP docs intentionally mention result fields, scenario step ids,
+# diagnostic ids, and MCP resources that share registered tool prefixes.
+_F2_CURRENT_DOC_NON_TOOL_TOKENS = _F2_NON_TOOL_TOKENS | frozenset({
+    "content_verified_no_bbox",
+    "content_verified_with_bbox",
+    "job_id",
+    "mcp_controllability",
+    "mcp_controllability_counts",
+    "mcp_controllability_profiles",
+    "mcp_controllability_reason",
+    "mcp_extension_idea",
+    "mcp_research_hint",
+    "official_asset_verify_stage_probe",
+    "process_id",
+    "robot_drive_physics_error",
+    "robot_get_ee_pose_error",
+    "robot_get_joint_config_error",
+    "robot_get_static_joint_config_error",
+    "robot_navigate_path_error",
+    "robot_set_ee_target_error",
+    "robot_set_joint_positions_error",
+    "scenario_list",
+    "scenario_schema",
+    "scenario_timeout_s",
+    "sensor_attach_imu_error",
+    "sensor_name",
+    "sensor_prim",
+    "sensor_service",
+    "simulation_state_steps",
+    "simulation_state_summary",
+    "simulation_step_observe_error",
+    "stage_mutation_steps",
+    "stage_mutation_summary",
+    "viewport_destroy_error",
+    "viewport_project_points_error",
+    "viewport_set_camera_lookat_error",
+    "viewport_set_fov_error",
+    "viewport_set_render_mode_error",
+    "viewport_set_render_quality_error",
+    "viewport_toggle_overlay_error",
+})
+
 
 def test_f2_root_claude_mentions_registered_tools():
     expected = _expected_tool_names()
@@ -197,6 +242,285 @@ def test_f2_root_claude_mentions_registered_tools():
     assert not unknown, (
         "Root CLAUDE.md mentions tool-like tokens that are NOT in "
         "EXPECTED_*_TOOLS (likely stale/typo):\n  " + "\n  ".join(unknown)
+    )
+
+
+def _current_mcp_doc_paths() -> list[Path]:
+    return [
+        ROOT_CLAUDE,
+        PROJECT / "README.md",
+        PROJECT / "docs" / "CLAUDE.md",
+        PROJECT / "docs" / "mcp-usage-guide.md",
+        MCP_WORKFLOW_RECIPES,
+        PROJECT / "docs" / "tool-diagnostic-map.md",
+        PROJECT / "src" / "omniverse_kit_mcp" / "tools" / "CLAUDE.md",
+        PROJECT / "scripts" / "CLAUDE.md",
+        PROJECT / "tests" / "CLAUDE.md",
+        *sorted((PROJECT / "docs" / "invariants").glob("*.md")),
+        *sorted((PROJECT / "docs" / "references").glob("*.md")),
+    ]
+
+
+def test_f2b_current_mcp_docs_mention_registered_tools():
+    expected = _expected_tool_names()
+    if not expected:
+        pytest.skip("EXPECTED_*_TOOLS frozenset not parseable")
+    prefixes = {name.split("_", 1)[0] for name in expected}
+    unknown: list[str] = []
+    for doc in _current_mcp_doc_paths():
+        text = doc.read_text(encoding="utf-8")
+        tokens = set(_SNAKE_TOKEN_RE.findall(text)) - _F2_CURRENT_DOC_NON_TOOL_TOKENS
+        suspects = {t for t in tokens if t.split("_", 1)[0] in prefixes}
+        for token in sorted(suspects - expected):
+            unknown.append(f"{doc.relative_to(PROJECT)}: `{token}`")
+    assert not unknown, (
+        "Current MCP docs mention tool-like tokens that are NOT in "
+        "EXPECTED_*_TOOLS (likely stale/typo):\n  " + "\n  ".join(unknown[:40])
+    )
+
+
+def test_f2c_removed_tool_names_stay_out_of_current_mcp_docs():
+    removed_names = (
+        "extension_trigger",
+        "trigger_sync_cube",
+        "sync_cube",
+    )
+    offenders: list[str] = []
+    for doc in _current_mcp_doc_paths():
+        text = doc.read_text(encoding="utf-8")
+        for name in removed_names:
+            if name in text:
+                offenders.append(f"{doc.relative_to(PROJECT)}: `{name}`")
+    assert not offenders, (
+        "Removed/stale tool names should not appear in current MCP docs:\n  "
+        + "\n  ".join(offenders)
+    )
+
+
+def test_f2d_current_mcp_docs_call_registered_tools():
+    expected = _expected_tool_names()
+    if not expected:
+        pytest.skip("EXPECTED_*_TOOLS frozenset not parseable")
+    prefixes = {name.split("_", 1)[0] for name in expected}
+    unknown: list[str] = []
+    for doc in _current_mcp_doc_paths():
+        for line_no, line in enumerate(doc.read_text(encoding="utf-8").splitlines(), 1):
+            for token in _SNAKE_CALL_RE.findall(line):
+                if token.split("_", 1)[0] in prefixes and token not in expected:
+                    unknown.append(f"{doc.relative_to(PROJECT)}:{line_no}: `{token}(...)`")
+    assert not unknown, (
+        "Current MCP docs call tool-like functions that are NOT in "
+        "EXPECTED_*_TOOLS (likely stale/typo):\n  " + "\n  ".join(unknown[:40])
+    )
+
+
+def test_f2e_current_mcp_docs_avoid_stale_fixed_surface_counts():
+    stale_patterns = (
+        r"\b5 MCP resources\b",
+        r"\b5 resources\b",
+        r"\b102 REST\b",
+        r"\b102 endpoints\b",
+        r"\b17 domain modules\b",
+        r"\b152 tools\b",
+        r"--expect-tool-count\s+152",
+        r"\b621 ext\b",
+        r"\bKit 107 returns\b",
+        r"should print 0\.\d+\.\d+ or later",
+        r"\bfull-mode\b",
+        r"full-mode tool surface plus 5",
+        r"\bFull/default mode\b",
+        r"\bfull/default mode\b",
+        r"generated full surface",
+        r"plus 5 on-demand",
+        r"Isaac Sim \+ Extension operation",
+        r"default app profile",
+        r"default `app` tool profile",
+        r"app profile may hide",
+        r"\bapp-profile mode\b",
+        r"App-profile default",
+    )
+    combined = re.compile("|".join(stale_patterns))
+    offenders: list[str] = []
+    for doc in _current_mcp_doc_paths():
+        for line_no, line in enumerate(doc.read_text(encoding="utf-8").splitlines(), 1):
+            match = combined.search(line)
+            if match:
+                offenders.append(
+                    f"{doc.relative_to(PROJECT)}:{line_no}: `{match.group(0)}`"
+                )
+    assert not offenders, (
+        "Current MCP docs should avoid stale fixed surface counts:\n  "
+        + "\n  ".join(offenders)
+    )
+
+
+def test_f2f_readme_does_not_claim_all_artifacts_are_ignored():
+    readme = (PROJECT / "README.md").read_text(encoding="utf-8")
+    normalized = " ".join(readme.split())
+    assert "`docs/artifacts/**`" not in readme
+    assert "raw binary captures under `docs/artifacts/`" in normalized
+    assert "Public-safe Markdown evidence under `docs/artifacts/` may be tracked" in (
+        normalized
+    )
+
+    oss_notes = (PROJECT / "docs" / "oss-application-notes.md").read_text(
+        encoding="utf-8"
+    )
+    oss_normalized = " ".join(oss_notes.split())
+    assert "virtual environments, live validation artifacts" not in oss_normalized
+    assert "Public-safe Markdown evidence under `docs/artifacts/` may be tracked" in (
+        oss_normalized
+    )
+
+
+def test_f2g_readme_describes_mcp_resources_as_server_served():
+    readme = (PROJECT / "README.md").read_text(encoding="utf-8")
+    normalized = " ".join(readme.split())
+
+    assert "resources are served by the selected Kit app instance" not in normalized
+    assert "these resources are served by the MCP server" in normalized
+    assert "not by the selected Kit app" in normalized
+
+
+def test_f2h_readme_status_distinguishes_tool_profile_from_app_runtime():
+    readme = (PROJECT / "README.md").read_text(encoding="utf-8")
+    normalized = " ".join(readme.split())
+
+    assert "The slim `app` tool profile exposes" in normalized
+    assert "Default `app` tool profile exposes" not in normalized
+    assert "Runtime support for Isaac-specific domains" in normalized
+    assert "selected Kit app profile" in normalized
+    assert "visible tool profile" in normalized
+    assert "mcp_runtime_info" in normalized
+
+
+def test_f2h_readme_routes_external_asset_helper_as_full_profile_only():
+    readme = (PROJECT / "README.md").read_text(encoding="utf-8")
+    normalized = " ".join(readme.split())
+
+    assert "`external_asset_search` is a full-profile compatibility helper" in (
+        normalized
+    )
+    assert "hidden from the slim `app` profile" in normalized
+    assert "Ordinary scene building should start with `official_asset_search`" in (
+        normalized
+    )
+    assert "then fall back to `asset_search` before using local USD URLs" in (
+        normalized
+    )
+
+
+def test_f2h_readme_marks_extension_inventory_as_full_profile_only():
+    readme = (PROJECT / "README.md").read_text(encoding="utf-8")
+    normalized = " ".join(readme.split())
+
+    assert (
+        "Full-profile inventory only; confirm mcp_runtime_info.tool_profile=full first"
+        in normalized
+    )
+    assert "extension_list_all(enabled_only=True)" in normalized
+
+
+def test_f2h_usage_guide_labels_low_level_franka_helper_consistently():
+    guide = (MCP_WORKFLOW_RECIPES).read_text(encoding="utf-8")
+    normalized = " ".join(guide.split())
+
+    assert "prepare-only external asset search, download, and convert tools" in (
+        normalized
+    )
+    assert "full-profile extension inventory/deactivation helpers" in normalized
+    assert "low-level Franka-family playback installer" in normalized
+    assert "Franka-only playback installer" not in normalized
+    assert "unsandboxed Kit Python runner" in normalized
+    assert "`tool_count`/`registered_tool_count`" in normalized
+    assert "`omitted_tool_count`" in normalized
+
+
+def test_f2h_workspace_readme_distinguishes_default_from_slim_tool_profile():
+    readme = (PROJECT / "workspaces" / "README.md").read_text(encoding="utf-8")
+    normalized = " ".join(readme.split())
+
+    assert "they do not set `MCP_SERVER_TOOL_PROFILE`" in normalized
+    assert "startup uses the `full` compatibility tool profile" in normalized
+    assert "To use the slim `app` workflow surface instead" in normalized
+    assert "`MCP_SERVER_TOOL_PROFILE=app`" in normalized
+    assert "`mcp_runtime_info`" in normalized
+
+
+def test_f2i_current_mcp_docs_avoid_internal_phase_labels():
+    docs_to_check = (
+        *_current_mcp_doc_paths(),
+        PROJECT / "scenarios" / "CLAUDE.md",
+        PROJECT / "kkr-extensions" / "CLAUDE.md",
+    )
+    forbidden_literals = (
+        "MCP tool, Phase",
+        "implementation completed",
+        "per-phase live tests",
+        "Legacy validation wave",
+        "Historical wave verification",
+        "It is meaningless until `kit.exe`",
+        "Change propagation matrix",
+        "When adding a phase",
+        "Change Ripple Matrix",
+    )
+    forbidden_patterns = (
+        re.compile(r"\bPhase [A-Z0-9][A-Za-z0-9+_-]*"),
+    )
+    offenders: list[str] = []
+    for doc in docs_to_check:
+        for line_no, line in enumerate(doc.read_text(encoding="utf-8").splitlines(), 1):
+            for phrase in forbidden_literals:
+                if phrase in line:
+                    offenders.append(f"{doc.relative_to(PROJECT)}:{line_no}: {phrase}")
+            for pattern in forbidden_patterns:
+                match = pattern.search(line)
+                if match:
+                    offenders.append(
+                        f"{doc.relative_to(PROJECT)}:{line_no}: {match.group(0)}"
+                    )
+    assert not offenders, (
+        "Current MCP/scenario docs should avoid internal phase labels:\n  "
+        + "\n  ".join(offenders)
+    )
+
+
+def test_f2j_readme_front_door_uses_current_scenario_examples():
+    readme = (PROJECT / "README.md").read_text(encoding="utf-8")
+    typical = readme.split("## Typical Workflows", 1)[1].split("## Development", 1)[0]
+    development = readme.split("## Development", 1)[1].split("---", 1)[0]
+
+    assert "scenarios/smoke/full_pipeline.yaml" in typical
+    assert 'scenario_validate("smoke/full_pipeline.yaml")' in typical
+    assert "phase_h_combined.yaml" not in typical
+    assert "Change propagation matrix" not in readme
+    assert "Change Propagation Matrix" not in readme
+    assert (
+        "scripts/run_scenario_standalone.py --dry-run smoke/full_pipeline.yaml"
+        in development
+    )
+    assert "docs/invariants/mcp-tool-add.md" in development
+    assert "Live REST helpers are ad-hoc gap checks" in development
+    assert "live_test_phase_e.py" not in development
+    assert "live_test_physics.py" not in development
+
+
+def test_f2k_smoke_scenario_metadata_avoids_internal_phase_labels():
+    forbidden = re.compile(r"\bPhase [A-Z0-9]|\bphase[-_][a-z0-9]")
+    offenders: list[str] = []
+
+    for scenario_path in sorted((PROJECT / "scenarios" / "smoke").glob("*.yaml")):
+        scenario = yaml.safe_load(scenario_path.read_text(encoding="utf-8"))
+        metadata = scenario["metadata"]
+        values = [str(metadata.get("name", ""))]
+        values.extend(str(tag) for tag in metadata.get("tags", []))
+        for value in values:
+            if forbidden.search(value):
+                offenders.append(f"{scenario_path.relative_to(PROJECT)}: {value}")
+
+    assert not offenders, (
+        "Canonical smoke scenario metadata should avoid internal phase labels:\n  "
+        + "\n  ".join(offenders)
     )
 
 
@@ -233,14 +557,14 @@ def test_f3_phase_report_artifacts_exist():
 
 
 # ---------------------------------------------------------------------------
-# F3b: robot + RTX live proof route keeps the required diagnostic wrapper
+# F3b: robot + RTX live proof route keeps the required diagnostic route
 # ---------------------------------------------------------------------------
 
-def test_f3b_robot_rtx_live_proof_wrapper_order():
-    guide = (PROJECT / "docs" / "mcp-usage-guide.md").read_text(encoding="utf-8")
+def test_f3b_robot_rtx_live_proof_route_order():
+    guide = (MCP_WORKFLOW_RECIPES).read_text(encoding="utf-8")
     scripts_doc = (PROJECT / "scripts" / "CLAUDE.md").read_text(encoding="utf-8")
     invariant = (
-        PROJECT / "docs" / "invariants" / "scenario-validation.md"
+        SCENARIO_PROOF_RECIPES
     ).read_text(encoding="utf-8")
     scenario_authoring = (PROJECT / "scenarios" / "CLAUDE.md").read_text(
         encoding="utf-8"
@@ -263,23 +587,24 @@ def test_f3b_robot_rtx_live_proof_wrapper_order():
         'scenario_last_report(report_format="markdown", redact_local_paths=true)',
         'extension_capture_logs(level="WARN", stop_after_capture=true)',
     ]
-    start = guide.index("Robot + RTX live proof wrapper:")
+    start = guide.index("Robot + RTX live proof route:")
     end = guide.index("For `official_asset_*`", start)
-    wrapper = guide[start:end]
+    route = guide[start:end]
     lidar_tool_start = tool_catalog.index("### `sensor_lidar_get_point_cloud`")
     lidar_tool_end = tool_catalog.index("### `sensor_set_annotator`", lidar_tool_start)
     lidar_tool = tool_catalog[lidar_tool_start:lidar_tool_end]
-    positions = [wrapper.find(token) for token in sequence]
+    lidar_tool_normalized = " ".join(lidar_tool.split())
+    positions = [route.find(token) for token in sequence]
     missing = [token for token, pos in zip(sequence, positions) if pos < 0]
-    assert not missing, "mcp-usage-guide.md missing robot+RTX wrapper tokens: " + ", ".join(
+    assert not missing, "mcp-usage-guide.md missing robot+RTX route tokens: " + ", ".join(
         missing
     )
     assert positions == sorted(positions), (
-        "Robot + RTX live proof wrapper is out of order in mcp-usage-guide.md"
+        "Robot + RTX live proof route is out of order in mcp-usage-guide.md"
     )
-    assert 'scenario_last_report(report_format="markdown")` or' not in wrapper
-    assert "only for private" in wrapper
-    assert "never copy raw report text into public artifacts" in wrapper
+    assert 'scenario_last_report(report_format="markdown")` or' not in route
+    assert "only for private" in route
+    assert "never copy raw report text into public artifacts" in route
     assert "copy only the PNG itself" in scripts_doc
     assert "do not record the raw temp path" in scripts_doc
     assert "Kit log filename, process ID, or worker/thread ID" in scripts_doc
@@ -299,70 +624,70 @@ def test_f3b_robot_rtx_live_proof_wrapper_order():
     assert "data.capture_running=false" in invariant
     assert "scenario_plan(smoke/robot_rtx_sensor_golden_workflow.yaml)" in invariant
     assert "scenario_validate(smoke/robot_rtx_sensor_golden_workflow.yaml)" in invariant
-    invariant_start = invariant.index("Live proof wrapper:")
+    invariant_start = invariant.index("Live proof route:")
     invariant_end = invariant.index("Before stage mutation", invariant_start)
-    invariant_wrapper = invariant[invariant_start:invariant_end]
+    invariant_route = invariant[invariant_start:invariant_end]
     invariant_sequence = sequence
     invariant_positions = [
-        invariant_wrapper.find(token) for token in invariant_sequence
+        invariant_route.find(token) for token in invariant_sequence
     ]
     invariant_missing = [
         token for token, pos in zip(invariant_sequence, invariant_positions) if pos < 0
     ]
     assert not invariant_missing, (
-        "scenario-validation.md missing robot+RTX wrapper tokens: "
+        "scenario-validation.md missing robot+RTX route tokens: "
         + ", ".join(invariant_missing)
     )
     assert invariant_positions == sorted(invariant_positions), (
-        "Robot + RTX live proof wrapper is out of order in scenario-validation.md"
+        "Robot + RTX live proof route is out of order in scenario-validation.md"
     )
     assert (
         "--require-live-validation-tools "
         "mcp_runtime_info,kit_app_start,simulation_get_status,scenario_plan,"
         "scenario_validate,extension_clear_logs,scenario_validate,"
         "scenario_last_report,extension_capture_logs"
-    ) in wrapper
-    assert "--scenario-validate-dry-run" in wrapper
-    assert "--expect-scratch-stage-required true" in wrapper
-    assert "--expect-log-capture-recommended true" in wrapper
-    assert "--expect-live-cleanup-failures 0" in wrapper
-    assert "--expect-live-evidence-kind rtx_lidar_point_cloud" in wrapper
-    assert "--expect-live-evidence-kind viewport_framing" in wrapper
-    assert "--expect-live-evidence-kind visual_capture" in wrapper
+    ) in route
+    assert "--scenario-validate-dry-run" in route
+    assert "--expect-scratch-stage-required true" in route
+    assert "--expect-log-capture-recommended true" in route
+    assert "--expect-live-cleanup-failures 0" in route
+    assert "--expect-live-evidence-kind rtx_lidar_point_cloud" in route
+    assert "--expect-live-evidence-kind viewport_framing" in route
+    assert "--expect-live-evidence-kind visual_capture" in route
     assert (
         "--expect-live-evidence-field read_lidar_point_cloud:status=passed"
-        in wrapper
+        in route
     )
     assert (
         "--expect-live-evidence-field-min read_lidar_point_cloud:num_points=1"
-        in wrapper
+        in route
     )
     assert (
         "--expect-live-evidence-field frame_robot_and_sensors:bbox_empty=false"
-        in wrapper
+        in route
     )
     assert (
         "--expect-live-evidence-field capture_visible_result:passed=true"
-        in wrapper
+        in route
     )
     assert (
         "--expect-live-failure-step-error "
         "read_lidar_point_cloud=SENSOR_LIDAR_POINT_CLOUD_TOO_FEW_POINTS"
-    ) in wrapper
+    ) in route
     assert "read_lidar_point_cloud:error_code=SENSOR_LIDAR_POINT_CLOUD_TOO_FEW_POINTS" in (
-        wrapper
+        route
     )
     assert "does not replace `--expect-live-failure-step-error`" in invariant
     assert "do not replace `--expect-live-failure-step-error`" in scenario_authoring
-    assert "--expect-live-diagnostic-next-actions-min 1" in wrapper
+    assert "--expect-live-diagnostic-next-actions-min 1" in route
     assert (
         "--expect-live-diagnostic-field "
         "read_lidar_point_cloud:diagnostics.reason=point_count_below_minimum"
-    ) in wrapper
+    ) in route
     assert (
         "--expect-live-diagnostic-field "
         "read_lidar_point_cloud:diagnostics.min_points=513"
-    ) in wrapper
+    ) in route
     assert "--expect-live-evidence-kind rtx_lidar_point_cloud" in invariant
     assert "--expect-live-evidence-kind viewport_framing" in invariant
     assert "--expect-live-evidence-kind visual_capture" in invariant
@@ -394,7 +719,7 @@ def test_f3b_robot_rtx_live_proof_wrapper_order():
     assert "`--expect-live-evidence-kind visual_capture`" in scenario_authoring
     assert "current close-gate artifacts" in scenario_authoring
     assert "older live-pass artifacts are baseline only" in scenario_authoring
-    assert "Robot+RTX golden proof gates" in integration_facts
+    assert "Robot+RTX golden validation gates" in integration_facts
     assert "smoke/robot_rtx_sensor_golden_workflow.yaml" in integration_facts
     assert (
         "--expect-live-evidence-field read_lidar_point_cloud:status=passed"
@@ -543,13 +868,17 @@ def test_f3b_robot_rtx_live_proof_wrapper_order():
     assert "SENSOR_LIDAR_POINT_CLOUD_WARNING" in guide
     assert "SENSOR_LIDAR_POINT_CLOUD_WARNING" in invariant
     assert "SENSOR_LIDAR_POINT_CLOUD_WARNING" in diagnostic_map
-    assert "SENSOR_LIDAR_POINT_CLOUD_WARNING" in lidar_tool
     assert "diagnostics.reason=lidar_warning" in guide
     assert "diagnostics.reason=lidar_warning" in invariant
     assert "diagnostics.reason=lidar_warning" in diagnostic_map
-    assert "diagnostics.reason=lidar_warning" in lidar_tool
-    assert "diagnostics.reason=point_count_below_minimum" in lidar_tool
-    assert "diagnostics.reason=lidar_read_error" in lidar_tool
+    assert "Empty, short, warned, and hard read failures" in (
+        lidar_tool_normalized
+    )
+    assert "Set min_points or fail_on_warning" in lidar_tool_normalized
+    assert "SENSOR_LIDAR_POINT_CLOUD_WARNING" not in lidar_tool
+    assert "diagnostics.reason=lidar_warning" not in lidar_tool
+    assert "diagnostics.reason=point_count_below_minimum" not in lidar_tool
+    assert "diagnostics.reason=lidar_read_error" not in lidar_tool
     assert "SENSOR_LIDAR_GET_POINT_CLOUD_ERROR" in invariant
     assert "diagnostics.reason=rtx_lidar_attach_error" in guide
     assert "diagnostics.reason=rtx_camera_attach_error" in guide
@@ -560,7 +889,7 @@ def test_f3b_robot_rtx_live_proof_wrapper_order():
     assert "diagnostics.reason=sensor_set_annotator_error" in guide
     assert "sensor_set_annotator_error" in diagnostic_map
     assert "SENSOR_SET_ANNOTATOR_ERROR" in invariant
-    assert "RTX lidar point-cloud proof failed?" in diagnostic_map
+    assert "RTX lidar point-cloud validation failed?" in diagnostic_map
     assert "diagnostics.reason=point_count_below_minimum" in diagnostic_map
     assert "retry_failures[].data_summary" in diagnostic_map
     assert (
@@ -586,7 +915,9 @@ def test_f3b_robot_rtx_live_proof_wrapper_order():
     assert "diagnostics.timeout_s" in guide
     assert "diagnostics.fallback_tool_order" in guide
     assert "min_points" in guide
-    assert "diagnostics.num_points/min_points" in lidar_tool
+    assert "diagnostics.num_points/min_points" not in lidar_tool
+    assert "min_points" in lidar_tool
+    assert "fail_on_warning" in lidar_tool
     assert "diagnostics.num_points" in guide
     assert "diagnostics.min_points" in guide
     assert (
@@ -616,69 +947,58 @@ def test_f3b_robot_rtx_live_proof_wrapper_order():
     assert "fails if the" in guide
     assert "override does not reach `retry_steps[].key_args.min_points`" in guide
     assert "scenario_validate(dry_run=true)" in guide
-    assert "--expect-retry-key-arg step_id:key=value" in scripts_doc
-    assert "--expect-live-evidence-kind kind" in scripts_doc
-    assert "--expect-live-evidence-field selector:key=value" in scripts_doc
-    assert "--expect-live-evidence-field-min selector:key=minimum" in scripts_doc
-    assert "evidence-field `selector` matches either `evidence_kind` or `step_id`" in (
-        scripts_doc
+    assert "../docs/references/mcp-workflow-recipes.md" in scripts_doc
+    probe_source = (PROJECT / "scripts" / "probe_mcp_surface.py").read_text(
+        encoding="utf-8"
     )
-    assert "evidence keys may be dotted such as `diagnostics.error_type`" in scripts_doc
-    assert (
-        "row-specific failure fields such as `error_code` or "
-        "`diagnostics.error_type` should use `step_id`"
-    ) in scripts_doc
-    assert (
-        "diagnostic field keys may also be dotted such as "
-        "`diagnostics.fallback_tool_order`"
-    ) in scripts_doc
-    assert "field expectation values are JSON-decoded when possible" in scripts_doc
-    assert (
-        "diagnostics.fallback_tool_order='[\"simulation_step\","
-        "\"sensor_lidar_get_point_cloud\",\"extension_capture_logs\"]'"
-    ) in scripts_doc
-    assert "--expect-live-cleanup-failures 0" in scripts_doc
-    assert "--expect-live-failure-step-error step_id=ERROR_CODE" in scripts_doc
-    assert "--expect-live-diagnostic-next-actions-min 1" in scripts_doc
-    assert "--expect-live-diagnostic-field step_id:key=value" in scripts_doc
-    assert "--expect-automatic-cleanup-timeout step_id=seconds" in scripts_doc
-    assert (
-        "dry-run-only plan/retry/cleanup expectations without stage mutation"
-        in scripts_doc
-    )
-    assert "With `--scenario-validate-live`, use the same wrapper" in scripts_doc
-    assert (
-        "failure, diagnostic, retry, and cleanup expectations address "
-        "scenario steps with `step_id`"
-    ) in scripts_doc
-    assert "--scenario-validate-dry-run" in scripts_doc
-    assert "stop_after_capture=true" in scripts_doc
-    assert "the probe fails unless" in scripts_doc
-    assert "data.capture_stop_requested=true" in scripts_doc
-    assert "data.capture_stop_completed=true" in scripts_doc
-    assert "data.capture_stop_timed_out=false" in scripts_doc
-    assert "data.capture_running=false" in scripts_doc
+    assert "tools/resources/prompts" in guide
+    assert "tools/resources/prompts" in probe_source
+    assert '"method": "prompts/list"' in probe_source
+    assert '"prompt_count": len(prompt_names)' in probe_source
+    # Exact CLI contracts belong to the executable recipes; the scripts router
+    # only needs to direct readers there. Commands are parsed in later tests.
+    for token in (
+        "--expect-live-evidence-kind",
+        "--expect-live-evidence-field",
+        "--expect-live-evidence-field-min",
+        "--expect-live-cleanup-failures 0",
+        "--expect-live-failure-step-error",
+        "--expect-live-diagnostic-next-actions-min 1",
+        "--expect-live-diagnostic-field",
+        "--require-plan-fields",
+        "--expect-automatic-cleanup-timeout",
+        "--scenario-validate-dry-run",
+        "stop_after_capture=true",
+        "data.capture_stop_requested=true",
+        "data.capture_stop_completed=true",
+        "data.capture_stop_timed_out=false",
+        "data.capture_running=false",
+    ):
+        assert token in guide
 
 
-def test_f3c_robot_pick_place_catalog_mentions_unsupported_next_actions():
+def test_f3c_robot_pick_place_catalog_keeps_concise_unsupported_route():
     catalog = (PROJECT / "docs" / "tool-catalog.md").read_text(encoding="utf-8")
+    guide = (MCP_WORKFLOW_RECIPES).read_text(encoding="utf-8")
+    diagnostic_map = (PROJECT / "docs" / "tool-diagnostic-map.md").read_text(
+        encoding="utf-8"
+    )
     start = catalog.index("### `robot_install_pick_place_playback_demo`")
     end = catalog.index("### `robot_list_arm_profiles`", start)
     section = catalog[start:end]
     normalized = " ".join(section.split())
 
-    for token in (
-        "validated_pick_place",
-        "status='unsupported'",
-        "blocker diagnostics",
-        "diagnostics.suggested_next",
-        "diagnostics.fallback_tool_order",
-    ):
+    for token in ("validated_pick_place", "status='unsupported'", "next-step diagnostics"):
         assert token in normalized
+    assert "diagnostics.suggested_next" not in normalized
+    assert "diagnostics.fallback_tool_order" not in normalized
+    for token in ("diagnostics.suggested_next", "diagnostics.fallback_tool_order"):
+        assert token in guide
+        assert token in diagnostic_map
 
 
 def test_f3b_usage_guide_probe_commands_parse(monkeypatch):
-    guide = (PROJECT / "docs" / "mcp-usage-guide.md").read_text(encoding="utf-8")
+    guide = (MCP_WORKFLOW_RECIPES).read_text(encoding="utf-8")
     commands = _MCP_PROBE_COMMAND_RE.findall(guide)
     calls: list[dict[str, object]] = []
 
@@ -901,12 +1221,9 @@ def test_f3b_usage_guide_probe_commands_parse(monkeypatch):
 def test_f3b_current_probe_docs_expect_full_tool_count():
     expected = str(len(_expected_tool_names()))
     docs = {
-        "docs/mcp-usage-guide.md": (
-            PROJECT / "docs" / "mcp-usage-guide.md"
+        "docs/references/mcp-workflow-recipes.md": (
+            MCP_WORKFLOW_RECIPES
         ).read_text(encoding="utf-8"),
-        "scripts/CLAUDE.md": (PROJECT / "scripts" / "CLAUDE.md").read_text(
-            encoding="utf-8"
-        ),
     }
 
     for rel, text in docs.items():
@@ -920,7 +1237,7 @@ def test_f3b_current_probe_docs_expect_full_tool_count():
 
 
 def test_f3b_usage_guide_task_routes_point_to_live_proof_pull_docs():
-    guide = (PROJECT / "docs" / "mcp-usage-guide.md").read_text(encoding="utf-8")
+    guide = (MCP_WORKFLOW_RECIPES).read_text(encoding="utf-8")
     route_table = guide[guide.index("## Task Routes"):guide.index(
         "Standalone scenario runs"
     )]
@@ -928,8 +1245,9 @@ def test_f3b_usage_guide_task_routes_point_to_live_proof_pull_docs():
     official_route = next(
         row for row in rows if row.startswith("| Choose an official NVIDIA asset")
     )
+    scene_route = next(row for row in rows if row.startswith("| Build a visible scene"))
     robot_route = next(
-        row for row in rows if row.startswith("| Prove the robot + RTX sensor")
+        row for row in rows if row.startswith("| Validate the robot + RTX sensor")
     )
 
     assert "scenario_validate(smoke/official_asset_catalog_diagnostics.yaml)" in (
@@ -970,6 +1288,30 @@ def test_f3b_usage_guide_task_routes_point_to_live_proof_pull_docs():
     assert "scenarios/CLAUDE.md" in official_route
     assert official_route.index("docs/invariants/asset-discovery.md") < (
         official_route.index("docs/invariants/scenario-validation.md")
+    )
+    for token in (
+        "official_asset_search",
+        "official_asset_resolve",
+        "official_asset_verify",
+        "asset_search",
+        "stage_load_usd",
+        "viewport_frame_prims",
+        "viewport_capture_assert",
+    ):
+        assert token in scene_route
+    assert scene_route.index("official_asset_search") < (
+        scene_route.index("official_asset_resolve")
+    )
+    assert scene_route.index("official_asset_resolve") < (
+        scene_route.index("official_asset_verify")
+    )
+    assert scene_route.index("official_asset_verify") < (
+        scene_route.index("`asset_search`")
+    )
+    assert "verify stale/unverified official hits" in scene_route
+    assert "docs/invariants/asset-discovery.md" in scene_route
+    assert scene_route.index("docs/invariants/asset-discovery.md") < (
+        scene_route.index("docs/invariants/usd-load.md")
     )
     assert "scenario_plan(smoke/robot_rtx_sensor_golden_workflow.yaml)" in robot_route
     assert (
@@ -1019,7 +1361,7 @@ def test_f3b_root_claude_routes_live_proofs_to_pull_docs():
 
 
 def test_f3b_usage_guide_live_probe_commands_have_assertion_gates(monkeypatch):
-    guide = (PROJECT / "docs" / "mcp-usage-guide.md").read_text(encoding="utf-8")
+    guide = (MCP_WORKFLOW_RECIPES).read_text(encoding="utf-8")
     commands = _MCP_PROBE_COMMAND_RE.findall(guide)
     calls: list[dict[str, object]] = []
 
@@ -1072,7 +1414,7 @@ def test_f3b_usage_guide_live_probe_selectors_match_compiled_plans(monkeypatch):
     from omniverse_kit_mcp.scenario.loader import load_scenario
     from omniverse_kit_mcp.tools.scenario_tools import _scenario_plan_payload
 
-    guide = (PROJECT / "docs" / "mcp-usage-guide.md").read_text(encoding="utf-8")
+    guide = (MCP_WORKFLOW_RECIPES).read_text(encoding="utf-8")
     commands = _MCP_PROBE_COMMAND_RE.findall(guide)
     calls: list[dict[str, object]] = []
 
@@ -1210,7 +1552,7 @@ def test_f3b_scenario_authoring_selectors_match_compiled_plans():
 
 
 def test_f3b_usage_guide_artifact_links_exist():
-    guide = (PROJECT / "docs" / "mcp-usage-guide.md").read_text(encoding="utf-8")
+    guide = (MCP_WORKFLOW_RECIPES).read_text(encoding="utf-8")
     links = sorted(set(re.findall(r"docs/artifacts/[A-Za-z0-9_./\\-]+\.md", guide)))
 
     assert links, "mcp-usage-guide.md should link public evidence artifacts"
@@ -1223,7 +1565,7 @@ def test_f3b_usage_guide_artifact_links_exist():
 
 def test_f3b_current_proof_anchor_artifact_links_exist_across_pull_docs():
     source_paths = (
-        PROJECT / "docs/invariants/scenario-validation.md",
+        SCENARIO_PROOF_RECIPES,
         PROJECT / "scenarios/CLAUDE.md",
         PROJECT / "src/omniverse_kit_mcp/modules/integration-facts.md",
         PROJECT / "docs/references/official-asset-catalog.md",
@@ -1397,18 +1739,24 @@ def test_f3b_stop_guard_artifacts_record_close_metadata():
 
 def test_f3b_log_capture_tool_catalog_names_close_metadata():
     tool_catalog = (PROJECT / "docs" / "tool-catalog.md").read_text(encoding="utf-8")
+    invariant = (
+        SCENARIO_PROOF_RECIPES
+    ).read_text(encoding="utf-8")
     tool_start = tool_catalog.index("### `extension_capture_logs`")
     tool_end = tool_catalog.index("### `extension_clear_logs`", tool_start)
     capture_tool = tool_catalog[tool_start:tool_end]
+    capture_tool_normalized = " ".join(capture_tool.split())
 
+    assert "request-scoped capture window" in capture_tool_normalized
+    assert "stop_after_capture=True" in capture_tool_normalized
     for marker in (
-        "stop_after_capture=True",
         "data.capture_stop_requested",
         "data.capture_stop_completed",
         "data.capture_stop_timed_out",
         "data.capture_running",
     ):
-        assert marker in capture_tool
+        assert marker in invariant
+        assert marker not in capture_tool
 
 
 def test_f3b_probe_assertion_e2e_artifact_commands_parse(monkeypatch):
@@ -1458,6 +1806,12 @@ def test_f3b_probe_assertion_e2e_artifact_commands_parse(monkeypatch):
             ),
         ]
         if artifact_path.name.endswith("refresh-2026-06-26.md"):
+            assert "Historical 2026-06-25 assertion artifacts" in artifact
+            assert "not current copy/paste probe recipes" in artifact
+            assert (
+                "Current 2026-06-26 close-gate and post-assertion refreshes"
+                in artifact
+            )
             expected_artifacts.extend(
                 [
                     (
@@ -1541,7 +1895,7 @@ def test_f3b_probe_assertion_e2e_artifact_commands_parse(monkeypatch):
 
 
 def test_f3b_robot_rtx_public_evidence_redaction_guidance():
-    guide = (PROJECT / "docs" / "mcp-usage-guide.md").read_text(encoding="utf-8")
+    guide = (MCP_WORKFLOW_RECIPES).read_text(encoding="utf-8")
 
     assert "same MCP host process that ran" in guide
     assert "fresh stdio host has no in-memory latest report" in guide
@@ -1560,7 +1914,7 @@ def test_f3b_current_probe_commands_pin_runtime_profile_gate():
     expected_tool_count = str(len(_expected_tool_names()))
     assert expected_tool_count != "0"
     current_sources = (
-        "docs/mcp-usage-guide.md",
+        "docs/references/mcp-workflow-recipes.md",
         "docs/artifacts/extension-log-capture-stop-guard-2026-06-26.md",
         "docs/artifacts/probe-log-capture-close-gate-live-preflight-2026-06-26.md",
         "docs/artifacts/probe-assertion-durable-docs-e2e-refresh-2026-06-26.md",
@@ -1570,23 +1924,26 @@ def test_f3b_current_probe_commands_pin_runtime_profile_gate():
         "docs/artifacts/robot-rtx-controlled-failure-diagnostic-field-assertion-2026-06-25.md",
         "docs/artifacts/robot-rtx-golden-close-gate-live-refresh-2026-06-26.md",
         "docs/artifacts/robot-rtx-controlled-failure-close-gate-live-refresh-2026-06-26.md",
+        "docs/artifacts/robot-rtx-success-live-probe-refresh-2026-06-26.md",
+        "docs/artifacts/robot-rtx-controlled-failure-live-probe-refresh-2026-06-26.md",
         "docs/artifacts/official-asset-live-evidence-field-assertions-2026-06-25.md",
         "docs/artifacts/official-asset-readonly-diagnostic-field-assertions-2026-06-25.md",
         "docs/artifacts/official-asset-tool-order-dry-run-refresh-2026-06-26.md",
         "docs/artifacts/official-asset-readonly-dry-run-wrapper-gate-2026-06-26.md",
         "docs/artifacts/official-asset-verify-close-gate-live-refresh-2026-06-26.md",
         "docs/artifacts/official-asset-readonly-close-gate-live-refresh-2026-06-26.md",
+        "docs/artifacts/official-asset-verify-live-probe-refresh-2026-06-26.md",
+        "docs/artifacts/official-asset-readonly-diagnostic-live-probe-refresh-2026-06-26.md",
+    )
+    current_runtime_result_sources = current_sources + (
+        "docs/artifacts/canonical-probe-dry-run-e2e-2026-06-26.md",
+        "docs/artifacts/new-agent-route-table-pull-doc-boundary-2026-06-26.md",
+        "docs/artifacts/robot-rtx-evidence-error-code-assertion-guard-2026-06-26.md",
+        "docs/artifacts/runtime-fresh-after-evidence-error-code-guard-2026-06-26.md",
+        "docs/artifacts/workspace-live-preflight-current-gate-2026-06-26.md",
     )
     scripts_claude = (PROJECT / "scripts" / "CLAUDE.md").read_text(encoding="utf-8")
-    for token in (
-        "--runtime-info",
-        "--expect-tool-profile full",
-        "--expect-app-profile isaac-sim",
-        f"--expect-tool-count {expected_tool_count}",
-        "--require-runtime-fresh",
-        "--require-robot-probe-error-contract",
-    ):
-        assert token in scripts_claude
+    assert "../docs/references/mcp-workflow-recipes.md" in scripts_claude
 
     for rel in current_sources:
         text = (PROJECT / rel).read_text(encoding="utf-8")
@@ -1609,6 +1966,51 @@ def test_f3b_current_probe_commands_pin_runtime_profile_gate():
             assert "--require-robot-probe-error-contract" in command, rel
             assert "--runtime-info" in command or "--live-preflight" in command, rel
 
+    runtime_count_re = re.compile(
+        r"(?:registered_tool_count|tool_count)=(?P<inline>\d+)"
+        r"|Tool count:\s*`?(?P<label>\d+)`?"
+    )
+    stale_counts: list[str] = []
+    for rel in current_runtime_result_sources:
+        text = (PROJECT / rel).read_text(encoding="utf-8")
+        for match in runtime_count_re.finditer(text):
+            count = match.group("inline") or match.group("label")
+            if count != expected_tool_count:
+                stale_counts.append(f"{rel}: {match.group(0)}")
+
+    assert not stale_counts, (
+        "Current proof artifacts have stale observed tool-count prose:\n  "
+        + "\n  ".join(stale_counts)
+    )
+
+
+def test_f3b_legacy_profile_count_artifacts_are_marked_historical():
+    legacy_count_re = re.compile(
+        r"tool_count=(?:143|146|152)|registered_tool_count=(?:143|146|152)"
+        r"|--expect-tool-count (?:143|146|152)"
+        r"|Tool count:\s*`?(?:143|146|152)`?"
+        r"|Registered tools:\s*`?(?:143|146|152)`?|(?:143|146|152) tools"
+        r"|\|\s*`?[^|]+`?\s*\|\s*`?[^|]+`?\s*\|\s*`?full(?:`? default)?"
+        r"\s*\|\s*(?:143|146|152)\s*\|\s*(?:143|146|152)"
+        r"|\|\s*`?[^|]+`?\s*\|\s*`?[^|]+`?\s*\|\s*`?app`?"
+        r"\s*\|\s*(?:146|147|148)\s*\|\s*(?:146|147|148)"
+    )
+    offenders: list[str] = []
+    for artifact in sorted((PROJECT / "docs" / "artifacts").rglob("*.md")):
+        text = artifact.read_text(encoding="utf-8")
+        if not legacy_count_re.search(text):
+            continue
+        if (
+            "Historical baseline:" not in text
+            and "Historical status" not in text
+        ):
+            offenders.append(str(artifact.relative_to(PROJECT)).replace("\\", "/"))
+
+    assert not offenders, (
+        "Artifacts with legacy tool-count evidence must mark that evidence "
+        "historical:\n  " + "\n  ".join(offenders)
+    )
+
 
 def test_f3b_artifacts_with_unredacted_report_calls_are_historical():
     offenders: list[str] = []
@@ -1629,7 +2031,8 @@ def test_f3b_artifacts_with_unredacted_report_calls_are_historical():
 
 
 def test_f3b_robot_rtx_usage_guide_links_current_public_evidence_artifacts():
-    guide = (PROJECT / "docs" / "mcp-usage-guide.md").read_text(encoding="utf-8")
+    guide = (MCP_WORKFLOW_RECIPES).read_text(encoding="utf-8")
+    expected_tool_count = str(len(_expected_tool_names()))
     current_e2e = (
         "docs/artifacts/"
         "probe-assertion-durable-docs-e2e-refresh-2026-06-26.md"
@@ -1652,7 +2055,18 @@ def test_f3b_robot_rtx_usage_guide_links_current_public_evidence_artifacts():
     route_boundary = (
         "docs/artifacts/new-agent-route-table-pull-doc-boundary-2026-06-26.md"
     )
-    baseline_e2e = "docs/artifacts/probe-assertion-durable-docs-e2e-2026-06-25.md"
+    historical_e2e = "docs/artifacts/probe-assertion-durable-docs-e2e-2026-06-25.md"
+    historical_controlled_failure = (
+        "docs/artifacts/robot-rtx-lidar-controlled-failure-diagnostics-2026-06-25.md"
+    )
+    historical_recipe_paths = (
+        "docs/artifacts/robot-rtx-golden-default-live-pass-2026-06-25.md",
+        historical_controlled_failure,
+        "docs/artifacts/robot-rtx-default-wrapper-refresh-2026-06-25.md",
+        "docs/artifacts/robot-rtx-controlled-failure-wrapper-refresh-2026-06-25.md",
+        historical_e2e,
+    )
+    normalized = " ".join(guide.split())
     assert "current doc-only durable-rule E2E refresh" in guide
     assert "current executable probe runtime/profile gate" in guide
     assert "current public report redaction boundary refresh" in guide
@@ -1660,20 +2074,23 @@ def test_f3b_robot_rtx_usage_guide_links_current_public_evidence_artifacts():
     assert "current-vs-baseline artifact boundary" in guide
     assert "post-stop-guard baseline boundary" in guide
     assert "workspace-local live preflight gate" in guide
-    assert "Robot + RTX current-proof-anchor boundary" in guide
+    assert "current Robot + RTX proof-anchor selection" in guide
     assert "Diagnostic JSON-array values" in guide
     assert "current route-table pull-doc boundary refresh" in guide
     assert "scenario authoring selector-to-plan guard" in guide
-    assert "baseline recipe remains" in guide
-    assert guide.index(current_e2e) < guide.index(baseline_e2e)
-    assert guide.index(profile_gate) < guide.index(baseline_e2e)
-    assert guide.index(redaction_boundary) < guide.index(baseline_e2e)
-    assert guide.index(route_boundary) < guide.index(baseline_e2e)
+    assert "current consolidated recipe" in guide
+    assert "baseline recipe remains" not in guide
+    for rel in historical_recipe_paths:
+        assert rel not in guide
+        assert (PROJECT / rel).exists()
+    assert "not current probe recipes" in normalized
+    current_recipe_pos = guide.index("current consolidated recipe")
+    assert current_recipe_pos < guide.rindex(current_e2e)
     profile_gate_artifact = (PROJECT / profile_gate).read_text(encoding="utf-8")
     assert "test_f3b_current_probe_commands_pin_runtime_profile_gate" in (
         profile_gate_artifact
     )
-    assert "--expect-tool-count 152" in profile_gate_artifact
+    assert f"--expect-tool-count {expected_tool_count}" in profile_gate_artifact
     assert "registered tool SoT" in profile_gate_artifact
     route_artifact = (PROJECT / route_boundary).read_text(encoding="utf-8")
     assert "Post-Route Dry-Run Recheck" in route_artifact
@@ -1758,11 +2175,7 @@ def test_f3b_robot_rtx_usage_guide_links_current_public_evidence_artifacts():
     )
 
     artifacts = [
-        "docs/artifacts/robot-rtx-golden-default-live-pass-2026-06-25.md",
-        "docs/artifacts/robot-rtx-lidar-controlled-failure-diagnostics-2026-06-25.md",
         "docs/artifacts/robot-rtx-plan-only-override-probe-2026-06-25.md",
-        "docs/artifacts/robot-rtx-default-wrapper-refresh-2026-06-25.md",
-        "docs/artifacts/robot-rtx-controlled-failure-wrapper-refresh-2026-06-25.md",
         "docs/artifacts/probe-live-evidence-cleanup-assertions-2026-06-25.md",
         "docs/artifacts/robot-rtx-live-evidence-field-assertions-2026-06-25.md",
         "docs/artifacts/robot-rtx-live-evidence-threshold-assertions-2026-06-25.md",
@@ -1798,7 +2211,6 @@ def test_f3b_robot_rtx_usage_guide_links_current_public_evidence_artifacts():
         live_preflight_current,
         route_boundary,
         current_e2e,
-        baseline_e2e,
     ]
 
     for rel in artifacts:
@@ -1840,13 +2252,13 @@ def test_f3b_robot_rtx_usage_guide_links_current_public_evidence_artifacts():
     baseline_artifact = (
         PROJECT / "docs/artifacts/robot-rtx-golden-default-live-pass-2026-06-25.md"
     ).read_text(encoding="utf-8")
-    assert "Baseline public-safe Robot + RTX evidence anchors are" in guide
-    assert "Current public-safe Robot + RTX evidence anchors are" not in guide
+    assert "Current public-safe Robot + RTX evidence anchors are" in guide
+    assert "Baseline public-safe Robot + RTX evidence anchors are" not in guide
     assert "The baseline post-stop-guard Robot + RTX comparison refresh is" in guide
     assert "The current post-stop-guard Robot + RTX refresh is" not in guide
     assert "post-assertion Robot + RTX success live probe refresh" in guide
     assert "post-assertion Robot + RTX controlled-failure live probe refresh" in guide
-    assert guide.index("Baseline public-safe Robot + RTX evidence anchors are") < (
+    assert guide.index("Current public-safe Robot + RTX evidence anchors are") < (
         guide.index("The current final-log close-gate Robot + RTX refresh")
     )
     assert "baseline Robot + RTX sensor golden pass proof" in baseline_artifact
@@ -2152,8 +2564,8 @@ def test_f3b_robot_rtx_success_artifact_commands_parse(monkeypatch):
     )
 
 
-def test_f3b_official_asset_scenario_proof_wrapper_order():
-    guide = (PROJECT / "docs" / "mcp-usage-guide.md").read_text(encoding="utf-8")
+def test_f3b_official_asset_scenario_proof_route_order():
+    guide = (MCP_WORKFLOW_RECIPES).read_text(encoding="utf-8")
     scripts_claude = (PROJECT / "scripts" / "CLAUDE.md").read_text(encoding="utf-8")
     asset_discovery = (
         PROJECT / "docs" / "invariants" / "asset-discovery.md"
@@ -2168,7 +2580,7 @@ def test_f3b_official_asset_scenario_proof_wrapper_order():
         PROJECT / "src" / "omniverse_kit_mcp" / "modules" / "integration-facts.md"
     ).read_text(encoding="utf-8")
     invariant = (
-        PROJECT / "docs" / "invariants" / "scenario-validation.md"
+        SCENARIO_PROOF_RECIPES
     ).read_text(encoding="utf-8")
     scenario_authoring = (PROJECT / "scenarios" / "CLAUDE.md").read_text(
         encoding="utf-8"
@@ -2185,47 +2597,47 @@ def test_f3b_official_asset_scenario_proof_wrapper_order():
         'extension_capture_logs(level="WARN", stop_after_capture=true)',
     ]
 
-    start = guide.index("Official asset scenario proof wrapper:")
-    end = guide.index("Official asset on-demand live verify wrapper:", start)
-    wrapper = guide[start:end]
-    positions = [wrapper.find(token) for token in sequence]
+    start = guide.index("Official asset scenario proof route:")
+    end = guide.index("Official asset on-demand live verify route:", start)
+    route = guide[start:end]
+    positions = [route.find(token) for token in sequence]
     missing = [token for token, pos in zip(sequence, positions) if pos < 0]
     assert not missing, "mcp-usage-guide.md missing official asset proof tokens: " + ", ".join(
         missing
     )
     assert positions == sorted(positions), (
-        "Official asset scenario proof wrapper is out of order in mcp-usage-guide.md"
+        "Official asset scenario proof route is out of order in mcp-usage-guide.md"
     )
-    assert "scenario_plan.evidence_steps" in wrapper
-    assert "scenario_plan.diagnostic_steps" in wrapper
-    assert "Before mutating load-quality live proof" in wrapper
-    assert "scenario_plan.stage_mutation_summary.read_only=false" in wrapper
-    assert "scenario_plan.stage_mutation_steps" in wrapper
-    assert "official_asset_verify_stage_probe" in wrapper
-    assert "scenario_plan(smoke/official_asset_catalog_diagnostics.yaml)" in wrapper
-    assert "`stage_mutation_summary.read_only` should be `true`" in wrapper
-    assert "`stage_mutation_steps`" in wrapper
-    assert "should be empty" in wrapper
+    assert "scenario_plan.evidence_steps" in route
+    assert "scenario_plan.diagnostic_steps" in route
+    assert "Before mutating load-quality live proof" in route
+    assert "scenario_plan.stage_mutation_summary.read_only=false" in route
+    assert "scenario_plan.stage_mutation_steps" in route
+    assert "official_asset_verify_stage_probe" in route
+    assert "scenario_plan(smoke/official_asset_catalog_diagnostics.yaml)" in route
+    assert "`stage_mutation_summary.read_only` should be `true`" in route
+    assert "`stage_mutation_steps`" in route
+    assert "should be empty" in route
     assert (
         "The read-only `--require-live-validation-tools` list mirrors the "
         "scenario plan's live checklist"
-    ) in wrapper
+    ) in route
     assert (
         "the CLI-level dry-run gate is still asserted by the separate "
         "`--scenario-validate-dry-run` flag"
-    ) in wrapper
-    assert "sync/search/resolve/get" in wrapper
-    assert "evidence_kind=official_asset_verify" in wrapper
-    assert "evidence_summary[]" in wrapper
-    assert "verification_status" in wrapper
-    assert "--expect-live-status passed" in wrapper
-    assert "diagnostics.asset_checks" in wrapper
-    assert "diagnostics.material_checks" in wrapper
-    assert "diagnostics.error_type" in wrapper
-    assert "redacted JSON" in wrapper
-    assert "scenario_last_report(redact_local_paths=true)" in wrapper
-    assert 'report_format="json"` is the default' in wrapper
-    assert "redacted Markdown" in wrapper
+    ) in route
+    assert "sync/search/resolve/get" in route
+    assert "evidence_kind=official_asset_verify" in route
+    assert "evidence_summary[]" in route
+    assert "verification_status" in route
+    assert "--expect-live-status passed" in route
+    assert "diagnostics.asset_checks" in route
+    assert "diagnostics.material_checks" in route
+    assert "diagnostics.error_type" in route
+    assert "redacted JSON" in route
+    assert "scenario_last_report(redact_local_paths=true)" in route
+    assert 'report_format="json"` is the default' in route
+    assert "redacted Markdown" in route
     assert "data.capture_stop_timed_out=false" in invariant
     assert "data.capture_running=false" in invariant
     assert "data.capture_stop_requested=true" in invariant
@@ -2249,10 +2661,10 @@ def test_f3b_official_asset_scenario_proof_wrapper_order():
         'scenario_last_report(report_format="markdown", redact_local_paths=true)',
         'extension_capture_logs(level="WARN", stop_after_capture=true)',
     ]
-    read_only_start = wrapper.index("Read-only catalog diagnostics wrapper:")
-    read_only_wrapper = wrapper[read_only_start:]
+    read_only_start = route.index("Read-only catalog diagnostics route:")
+    read_only_route = route[read_only_start:]
     read_only_positions = [
-        read_only_wrapper.find(token) for token in read_only_sequence
+        read_only_route.find(token) for token in read_only_sequence
     ]
     read_only_missing = [
         token
@@ -2260,13 +2672,13 @@ def test_f3b_official_asset_scenario_proof_wrapper_order():
         if pos < 0
     ]
     assert not read_only_missing, (
-        "mcp-usage-guide.md missing read-only official asset wrapper tokens: "
+        "mcp-usage-guide.md missing read-only official asset route tokens: "
         + ", ".join(read_only_missing)
     )
     assert read_only_positions == sorted(read_only_positions), (
-        "Read-only official asset wrapper is out of order in mcp-usage-guide.md"
+        "Read-only official asset route is out of order in mcp-usage-guide.md"
     )
-    invariant_official_start = invariant.index("Read-only catalog diagnostics wrapper:")
+    invariant_official_start = invariant.index("Read-only catalog diagnostics route:")
     invariant_official = invariant[invariant_official_start:]
     invariant_read_only_positions = [
         invariant_official.find(token) for token in read_only_sequence
@@ -2277,11 +2689,11 @@ def test_f3b_official_asset_scenario_proof_wrapper_order():
         if pos < 0
     ]
     assert not invariant_read_only_missing, (
-        "scenario-validation.md missing read-only official asset wrapper tokens: "
+        "scenario-validation.md missing read-only official asset route tokens: "
         + ", ".join(invariant_read_only_missing)
     )
     assert invariant_read_only_positions == sorted(invariant_read_only_positions), (
-        "Read-only official asset wrapper is out of order in scenario-validation.md"
+        "Read-only official asset route is out of order in scenario-validation.md"
     )
     assert (
         "For read-only catalog diagnostics, `--require-live-validation-tools` "
@@ -2305,13 +2717,13 @@ def test_f3b_official_asset_scenario_proof_wrapper_order():
         'extension_capture_logs(level="WARN", stop_after_capture=true)',
         'extension_capture_logs(level="ERROR", stop_after_capture=true)',
     ]
-    on_demand_start = guide.index("Official asset on-demand live verify wrapper:")
+    on_demand_start = guide.index("Official asset on-demand live verify route:")
     on_demand_end = guide.index("## Timeline Control", on_demand_start)
-    on_demand_wrapper = guide[on_demand_start:on_demand_end]
+    on_demand_route = guide[on_demand_start:on_demand_end]
     on_demand_positions = []
     search_from = 0
     for token in on_demand_sequence:
-        pos = on_demand_wrapper.find(token, search_from)
+        pos = on_demand_route.find(token, search_from)
         on_demand_positions.append(pos)
         if pos >= 0:
             search_from = pos + len(token)
@@ -2321,32 +2733,32 @@ def test_f3b_official_asset_scenario_proof_wrapper_order():
         if pos < 0
     ]
     assert not on_demand_missing, (
-        "mcp-usage-guide.md missing on-demand official asset wrapper tokens: "
+        "mcp-usage-guide.md missing on-demand official asset route tokens: "
         + ", ".join(on_demand_missing)
     )
     assert on_demand_positions == sorted(on_demand_positions), (
-        "On-demand official asset wrapper is out of order in mcp-usage-guide.md"
+        "On-demand official asset route is out of order in mcp-usage-guide.md"
     )
-    assert "same live MCP host session" in on_demand_wrapper
-    assert "data.capture_stop_timed_out=false" in on_demand_wrapper
-    assert "data.capture_running=false" in on_demand_wrapper
-    assert "extension_capture_logs WARN+" in on_demand_wrapper
-    assert "compact summary" in on_demand_wrapper
+    assert "same live MCP host session" in on_demand_route
+    assert "data.capture_stop_timed_out=false" in on_demand_route
+    assert "data.capture_running=false" in on_demand_route
+    assert "extension_capture_logs WARN+" in on_demand_route
+    assert "compact summary" in on_demand_route
     assert (
         "--require-live-validation-tools "
         "mcp_runtime_info,kit_app_start,simulation_get_status,scenario_plan,"
         "scenario_validate,extension_clear_logs,scenario_validate,"
         "scenario_last_report,extension_capture_logs"
-    ) in wrapper
-    verify_live_probe = wrapper[
-        wrapper.index("--scenario-plan smoke/official_asset_verify_live.yaml"):
-        wrapper.index("For the read-only catalog diagnostics path, use")
+    ) in route
+    verify_live_probe = route[
+        route.index("--scenario-plan smoke/official_asset_verify_live.yaml"):
+        route.index("For the read-only catalog diagnostics path, use")
     ]
     verify_live_command = verify_live_probe[
         verify_live_probe.index("Canonical official asset load-quality live probe command:")
     ]
     assert "--scenario-validate-dry-run" in verify_live_probe
-    assert "--expect-scratch-stage-required true" in wrapper
+    assert "--expect-scratch-stage-required true" in route
     assert "--expect-log-capture-recommended true" in verify_live_probe
     assert "--expect-live-cleanup-failures 0" in verify_live_probe
     assert "--expect-live-evidence-kind official_asset_verify" in verify_live_probe
@@ -2383,7 +2795,7 @@ def test_f3b_official_asset_scenario_proof_wrapper_order():
     assert "verify_timeout_asset:diagnostics.error_type=TimeoutError" in invariant
     assert "failed evidence" in official_catalog
     assert "rows should assert `error_code`" in official_catalog
-    assert "Official asset proof gates" in integration_facts
+    assert "Official asset validation gates" in integration_facts
     assert "official_asset_verify:verification_status=load_verified" in (
         integration_facts
     )
@@ -2403,7 +2815,7 @@ def test_f3b_official_asset_scenario_proof_wrapper_order():
     )
     assert (
         "docs/artifacts/official-asset-pass-error-code-boundary-2026-06-26.md"
-        in wrapper
+        in route
     )
     assert "Official asset scenario proof sequence" in invariant
     assert "scenario_plan(smoke/official_asset_verify_live.yaml)" in invariant
@@ -2464,6 +2876,11 @@ def test_f3b_official_asset_scenario_proof_wrapper_order():
     assert "...:diagnostics.fallback_tool_order" not in scenario_authoring
     assert "official_asset_sync_status" in scenario_authoring
     assert "asset_search" in scenario_authoring
+    for source in (guide, official_catalog):
+        assert "curated fallback `asset_search`" in " ".join(source.split())
+    assert "Curated fallback catalog" in asset_discovery
+    for source in (guide, asset_discovery, official_catalog):
+        assert "legacy `asset_search`" not in source
     for source in (asset_discovery, official_catalog):
         assert "Official asset scenario proof sequence" in source
         assert "docs/mcp-usage-guide.md" in source
@@ -2537,16 +2954,16 @@ def test_f3b_official_asset_scenario_proof_wrapper_order():
     assert "evidence_summary[].error_code" in invariant
     assert "`error_code` when present" in guide
     assert "--expect-live-evidence-field <step_id>:error_code=..." in guide
-    assert "smoke/official_asset_catalog_diagnostics.yaml" in wrapper
+    assert "smoke/official_asset_catalog_diagnostics.yaml" in route
     assert (
         "--require-live-validation-tools "
         "mcp_runtime_info,kit_app_start,simulation_get_status,scenario_plan,"
         "extension_clear_logs,scenario_validate,scenario_last_report,"
         "extension_capture_logs"
-    ) in wrapper
-    read_only_probe = wrapper[
-        wrapper.index("--scenario-plan smoke/official_asset_catalog_diagnostics.yaml"):
-        wrapper.index("After validation, request redacted JSON")
+    ) in route
+    read_only_probe = route[
+        route.index("--scenario-plan smoke/official_asset_catalog_diagnostics.yaml"):
+        route.index("After validation, request redacted JSON")
     ]
     assert "--scenario-validate-dry-run" in read_only_probe
     assert "keep `--scenario-validate-dry-run`" in read_only_probe
@@ -2570,16 +2987,11 @@ def test_f3b_official_asset_scenario_proof_wrapper_order():
         assert fallback_assertion in read_only_probe
     assert "official_asset_sync_status" in read_only_probe
     assert "asset_search" in read_only_probe
-    assert "--expect-scratch-stage-required true" in scripts_claude
-    assert "--expect-log-capture-recommended true" in scripts_claude
-    assert "only after the dry-run plan gate" in scripts_claude
-    assert "Mutating proof must assert `--expect-scratch-stage-required true`" in (
-        scripts_claude
-    )
-    assert (
-        "read-only diagnostic proof must assert "
-        "`--expect-scratch-stage-required false`"
-    ) in scripts_claude
+    assert "../docs/references/mcp-workflow-recipes.md" in scripts_claude
+    assert "scenario_validate` wrapper checks" not in scripts_claude
+    assert "live wrapper order" not in scripts_claude
+    assert "live wrapper execution" not in guide
+    assert "scenario wrapper host" not in diagnostic_map
     assert "get_pallet_wrong_profile=OFFICIAL_ASSET_NOT_FOUND" in invariant
     assert "search_known_miss:diagnostics.reason=query_no_match" in invariant
     assert (
@@ -2615,20 +3027,20 @@ def test_f3b_official_asset_scenario_proof_wrapper_order():
 
 
 def test_f3b_official_asset_on_demand_direct_result_shape_guidance():
-    guide = (PROJECT / "docs" / "mcp-usage-guide.md").read_text(encoding="utf-8")
+    guide = (MCP_WORKFLOW_RECIPES).read_text(encoding="utf-8")
     official_catalog = (
         PROJECT / "docs" / "references" / "official-asset-catalog.md"
     ).read_text(encoding="utf-8")
     tool_catalog = (PROJECT / "docs" / "tool-catalog.md").read_text(encoding="utf-8")
 
-    start = guide.index("Official asset on-demand live verify wrapper:")
+    start = guide.index("Official asset on-demand live verify route:")
     end = guide.index("## Timeline Control", start)
-    on_demand_wrapper = guide[start:end]
+    on_demand_route = guide[start:end]
     tool_start = tool_catalog.index("### `official_asset_verify`")
     tool_end = tool_catalog.index("## Content - browser", tool_start)
     official_asset_verify_tool = tool_catalog[tool_start:tool_end]
 
-    for source in (on_demand_wrapper, official_catalog):
+    for source in (on_demand_route, official_catalog):
         assert "Direct `official_asset_verify`" in source
         assert "`data.verification_status=load_verified`" in source
         assert "`data.kind=asset`" in source
@@ -2653,9 +3065,9 @@ def test_f3b_official_asset_on_demand_direct_result_shape_guidance():
     ):
         assert token in mcp_probe.LIVE_DIAGNOSTIC_NEXT_ACTION_FIELDS
 
-    on_demand_normalized = " ".join(on_demand_wrapper.split())
+    on_demand_normalized = " ".join(on_demand_route.split())
     catalog_normalized = " ".join(official_catalog.split())
-    assert "does not replace the scenario/probe wrapper" in on_demand_normalized
+    assert "does not replace the scenario/probe route" in on_demand_normalized
     assert "repeatable public proof is required" in on_demand_normalized
     assert "copy only redacted, stable response fields" in on_demand_normalized
     assert "keep generated catalog/verification files out of public commits" in (
@@ -2709,26 +3121,28 @@ def test_f3b_official_asset_on_demand_direct_result_shape_guidance():
     assert "current final-log public proof anchors" in catalog_normalized
 
     tool_normalized = " ".join(official_asset_verify_tool.split())
+    assert "Live-verify one official catalog item in the target app" in (
+        tool_normalized
+    )
+    assert "verification_status is load_verified" in tool_normalized
+    assert "load_quality is content_verified_*" in tool_normalized
     for token in (
         "data.verification_status=load_verified",
-        "data.kind",
-        "data.app_profile",
-        "data.load_quality",
-        "content_verified_with_bbox",
-        "content_verified_no_bbox",
         "data.diagnostics.reason",
         "asset_checks/material_checks",
-        "error_type",
-        "suggested_next",
         "fallback_tool_order",
-        "verification-on-demand.jsonl",
-        "copy only redacted stable fields",
     ):
-        assert token in tool_normalized
+        assert token not in tool_normalized
+    assert "verification-on-demand.jsonl" not in tool_normalized
+    assert "copy only redacted stable fields" not in tool_normalized
 
 
 def test_f3b_official_asset_lookup_tool_diagnostic_shape_guidance():
     tool_catalog = (PROJECT / "docs" / "tool-catalog.md").read_text(encoding="utf-8")
+    guide = (MCP_WORKFLOW_RECIPES).read_text(encoding="utf-8")
+    official_catalog = (
+        PROJECT / "docs" / "references" / "official-asset-catalog.md"
+    ).read_text(encoding="utf-8")
 
     sections: dict[str, str] = {}
     boundaries = {
@@ -2741,35 +3155,61 @@ def test_f3b_official_asset_lookup_tool_diagnostic_shape_guidance():
         end = tool_catalog.index(f"### `{next_tool_name}`", start)
         sections[tool_name] = " ".join(tool_catalog[start:end].split())
 
-    common_tokens = (
-        "data.diagnostics.reason",
+    detailed_sources = "\n".join([guide, official_catalog])
+    for token in (
+        "diagnostics.reason",
+        "diagnostics.candidate_counts",
+        "diagnostics.available_profiles",
+        "diagnostics.available_providers",
+        "diagnostics.available_kinds",
+        "diagnostics.status_counts",
+        "diagnostics.sample_names",
+        "diagnostics.suggested_next",
+        "diagnostics.fallback_tool_order",
+    ):
+        assert token in detailed_sources
+    assert "asset_search" in detailed_sources
+    assert "curated fallback `asset_search`" in " ".join(detailed_sources.split())
+    assert "legacy `asset_search`" not in detailed_sources
+
+    diagnostic_inventory_tokens = (
         "data.diagnostics.candidate_counts",
         "data.diagnostics.available_profiles",
         "data.diagnostics.available_providers",
         "data.diagnostics.available_kinds",
         "data.diagnostics.status_counts",
         "data.diagnostics.sample_names",
-        "data.diagnostics.suggested_next",
         "data.diagnostics.fallback_tool_order",
-        "asset_search",
     )
-    for tool_name, section in sections.items():
-        for token in common_tokens:
-            assert token in section, f"{tool_name} missing {token}"
+    for section in sections.values():
+        for token in diagnostic_inventory_tokens:
+            assert token not in section
 
-    assert "Zero-result responses" in sections["official_asset_search"]
-    assert "before changing filters" in sections["official_asset_search"]
+    assert "generated NVIDIA official asset/material snapshots" in (
+        sections["official_asset_search"]
+    )
+    assert "ranked URL ids plus verify_required_before_use" in (
+        sections["official_asset_search"]
+    )
+    assert "fall back to asset_search only when no useful match remains" in (
+        sections["official_asset_search"]
+    )
     assert "verify_required_before_use" in sections["official_asset_search"]
-    assert "OFFICIAL_ASSET_NOT_FOUND" in sections["official_asset_resolve"]
-    assert "catalog-read errors" in sections["official_asset_resolve"]
-    assert "prefer_loadable" in sections["official_asset_resolve"]
-    assert "OFFICIAL_ASSET_NOT_FOUND" in sections["official_asset_get"]
-    assert "catalog-read errors" in sections["official_asset_get"]
+    assert "loadable USD/MDL candidates" in sections["official_asset_resolve"]
+    assert "prefer_loadable=True" in sections["official_asset_resolve"]
+    assert "verify stale or unverified results" in sections["official_asset_resolve"]
+    assert "Return one official asset/material catalog entry" in sections[
+        "official_asset_get"
+    ]
+    assert "Inspect diagnostics before falling back to asset_search" in sections[
+        "official_asset_get"
+    ]
     assert "same app_profile" in sections["official_asset_get"]
 
 
 def test_f3b_official_asset_usage_guide_links_current_public_evidence_artifact():
-    guide = (PROJECT / "docs" / "mcp-usage-guide.md").read_text(encoding="utf-8")
+    guide = (MCP_WORKFLOW_RECIPES).read_text(encoding="utf-8")
+    normalized_guide = " ".join(guide.split())
     artifacts = [
         "docs/artifacts/official-asset-verify-live-pass-2026-06-25.md",
         "docs/artifacts/official-asset-live-evidence-assertions-2026-06-25.md",
@@ -2850,16 +3290,35 @@ def test_f3b_official_asset_usage_guide_links_current_public_evidence_artifact()
     baseline = (
         PROJECT / "docs/artifacts/official-asset-verify-live-pass-2026-06-25.md"
     ).read_text(encoding="utf-8")
-    assert "Baseline public-safe official asset live evidence is" in guide
-    assert "Current public-safe official asset live evidence is" not in guide
-    assert "The baseline post-stop-guard official verify comparison is" in guide
-    assert "The current post-stop-guard official verify proof is" not in guide
-    assert "official asset current-proof-anchor boundary" in guide
-    assert "shared live assertion CLI boundary for dotted evidence diagnostics" in guide
-    assert "post-assertion read-only diagnostic live probe refresh" in guide
-    assert "post-assertion official verify live probe refresh" in guide
-    assert guide.index("Baseline public-safe official asset live evidence is") < (
-        guide.index("current final-log close-gate official verify proof")
+    assert "Baseline public-safe official asset live evidence is" not in normalized_guide
+    assert (
+        "Historical official asset live evidence from 2026-06-25"
+        in normalized_guide
+    )
+    assert "Current public-safe official asset proof anchors are listed below" in (
+        normalized_guide
+    )
+    assert (
+        "those 2026-06-25 artifacts remain historical comparison evidence, "
+        "not current copy/paste probe recipes"
+    ) in normalized_guide
+    assert "The baseline post-stop-guard official verify comparison is" in (
+        normalized_guide
+    )
+    assert "The current post-stop-guard official verify proof is" not in (
+        normalized_guide
+    )
+    assert "current official asset proof-anchor selection" in normalized_guide
+    assert (
+        "shared live assertion CLI boundary for dotted evidence diagnostics"
+        in normalized_guide
+    )
+    assert "post-assertion read-only diagnostic live probe refresh" in normalized_guide
+    assert "post-assertion official verify live probe refresh" in normalized_guide
+    assert normalized_guide.index(
+        "Historical official asset live evidence from 2026-06-25"
+    ) < normalized_guide.index(
+        "current final-log close-gate official verify proof"
     )
     current_anchor = (
         PROJECT
@@ -3219,7 +3678,7 @@ def test_f3b_official_asset_field_artifact_live_probe_command_parse(monkeypatch)
 
 
 def test_f3b_usage_guide_explains_visual_capture_plan_alignment():
-    guide = (PROJECT / "docs" / "mcp-usage-guide.md").read_text(encoding="utf-8")
+    guide = (MCP_WORKFLOW_RECIPES).read_text(encoding="utf-8")
 
     assert "report-compatible evidence kinds" in guide
     assert "evidence_kind=visual_capture" in guide
@@ -3260,7 +3719,7 @@ def test_f3b_scenario_authoring_guide_mentions_report_and_plan_evidence():
 
 
 def test_f3b_standalone_script_docs_mention_public_safe_reports():
-    guide = (PROJECT / "docs" / "mcp-usage-guide.md").read_text(encoding="utf-8")
+    guide = (MCP_WORKFLOW_RECIPES).read_text(encoding="utf-8")
     script_docs = (PROJECT / "scripts" / "CLAUDE.md").read_text(encoding="utf-8")
 
     assert "--report-format markdown --redact-local-paths" in guide
@@ -3270,7 +3729,7 @@ def test_f3b_standalone_script_docs_mention_public_safe_reports():
 
 def test_f3c_simulation_guidance_uses_settled_timeline_readback():
     paths = [
-        PROJECT / "docs" / "mcp-usage-guide.md",
+        MCP_WORKFLOW_RECIPES,
         PROJECT / "src" / "omniverse_kit_mcp" / "tools" / "CLAUDE.md",
         PROJECT / "src" / "omniverse_kit_mcp" / "modules" / "integration-facts.md",
     ]

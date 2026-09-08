@@ -31,6 +31,7 @@ SCENARIO_SCHEMA: dict = {
                     "additionalProperties": False,
                     "properties": {
                         "stepTimeoutSeconds": {"type": "number", "minimum": 1},
+                        "scenarioTimeoutSeconds": {"type": "number", "minimum": 1},
                         "failFast": {"type": "boolean"},
                     },
                 },
@@ -97,11 +98,7 @@ SCENARIO_SCHEMA: dict = {
                         },
                         "required": ["module", "action"],
                     },
-                    "then": {
-                        "properties": {
-                            "args": {"$ref": "#/$defs/externalAssetSearchArgs"}
-                        }
-                    },
+                    "then": {"properties": {"args": {"$ref": "#/$defs/externalAssetSearchArgs"}}},
                 },
                 {
                     "if": {
@@ -111,11 +108,7 @@ SCENARIO_SCHEMA: dict = {
                         },
                         "required": ["module", "action"],
                     },
-                    "then": {
-                        "properties": {
-                            "args": {"$ref": "#/$defs/externalAssetDownloadArgs"}
-                        }
-                    },
+                    "then": {"properties": {"args": {"$ref": "#/$defs/externalAssetDownloadArgs"}}},
                 },
                 {
                     "if": {
@@ -125,11 +118,7 @@ SCENARIO_SCHEMA: dict = {
                         },
                         "required": ["module", "action"],
                     },
-                    "then": {
-                        "properties": {
-                            "args": {"$ref": "#/$defs/externalAssetConvertArgs"}
-                        }
-                    },
+                    "then": {"properties": {"args": {"$ref": "#/$defs/externalAssetConvertArgs"}}},
                 },
                 {
                     "if": {
@@ -140,9 +129,7 @@ SCENARIO_SCHEMA: dict = {
                         "required": ["module", "action"],
                     },
                     "then": {
-                        "properties": {
-                            "args": {"$ref": "#/$defs/officialAssetSyncStatusArgs"}
-                        }
+                        "properties": {"args": {"$ref": "#/$defs/officialAssetSyncStatusArgs"}}
                     },
                 },
                 {
@@ -153,11 +140,7 @@ SCENARIO_SCHEMA: dict = {
                         },
                         "required": ["module", "action"],
                     },
-                    "then": {
-                        "properties": {
-                            "args": {"$ref": "#/$defs/officialAssetSearchArgs"}
-                        }
-                    },
+                    "then": {"properties": {"args": {"$ref": "#/$defs/officialAssetSearchArgs"}}},
                 },
                 {
                     "if": {
@@ -167,11 +150,7 @@ SCENARIO_SCHEMA: dict = {
                         },
                         "required": ["module", "action"],
                     },
-                    "then": {
-                        "properties": {
-                            "args": {"$ref": "#/$defs/officialAssetResolveArgs"}
-                        }
-                    },
+                    "then": {"properties": {"args": {"$ref": "#/$defs/officialAssetResolveArgs"}}},
                 },
                 {
                     "if": {
@@ -181,11 +160,7 @@ SCENARIO_SCHEMA: dict = {
                         },
                         "required": ["module", "action"],
                     },
-                    "then": {
-                        "properties": {
-                            "args": {"$ref": "#/$defs/officialAssetGetArgs"}
-                        }
-                    },
+                    "then": {"properties": {"args": {"$ref": "#/$defs/officialAssetGetArgs"}}},
                 },
                 {
                     "if": {
@@ -195,11 +170,7 @@ SCENARIO_SCHEMA: dict = {
                         },
                         "required": ["module", "action"],
                     },
-                    "then": {
-                        "properties": {
-                            "args": {"$ref": "#/$defs/officialAssetVerifyArgs"}
-                        }
-                    },
+                    "then": {"properties": {"args": {"$ref": "#/$defs/officialAssetVerifyArgs"}}},
                 },
                 {
                     "if": {
@@ -209,11 +180,7 @@ SCENARIO_SCHEMA: dict = {
                         },
                         "required": ["module", "action"],
                     },
-                    "then": {
-                        "properties": {
-                            "args": {"$ref": "#/$defs/viewportCaptureArgs"}
-                        }
-                    },
+                    "then": {"properties": {"args": {"$ref": "#/$defs/viewportCaptureArgs"}}},
                 },
                 {
                     "if": {
@@ -223,11 +190,7 @@ SCENARIO_SCHEMA: dict = {
                         },
                         "required": ["module", "action"],
                     },
-                    "then": {
-                        "properties": {
-                            "args": {"$ref": "#/$defs/viewportFramePrimsArgs"}
-                        }
-                    },
+                    "then": {"properties": {"args": {"$ref": "#/$defs/viewportFramePrimsArgs"}}},
                 },
                 {
                     "if": {
@@ -237,11 +200,7 @@ SCENARIO_SCHEMA: dict = {
                         },
                         "required": ["module", "action"],
                     },
-                    "then": {
-                        "properties": {
-                            "args": {"$ref": "#/$defs/viewportCaptureAssertArgs"}
-                        }
-                    },
+                    "then": {"properties": {"args": {"$ref": "#/$defs/viewportCaptureAssertArgs"}}},
                 },
                 {
                     "if": {
@@ -251,11 +210,7 @@ SCENARIO_SCHEMA: dict = {
                         },
                         "required": ["module", "action"],
                     },
-                    "then": {
-                        "properties": {
-                            "args": {"$ref": "#/$defs/sensorLidarPointCloudArgs"}
-                        }
-                    },
+                    "then": {"properties": {"args": {"$ref": "#/$defs/sensorLidarPointCloudArgs"}}},
                 },
             ],
         },
@@ -434,9 +389,7 @@ SCENARIO_SCHEMA: dict = {
                         {"type": "integer", "minimum": 1},
                         {
                             "type": "string",
-                            "pattern": (
-                                r"^\$\{variables\.[A-Za-z_][A-Za-z0-9_]*\}$"
-                            ),
+                            "pattern": (r"^\$\{variables\.[A-Za-z_][A-Za-z0-9_]*\}$"),
                         },
                     ]
                 },
@@ -445,9 +398,7 @@ SCENARIO_SCHEMA: dict = {
                         {"type": "integer", "minimum": 1},
                         {
                             "type": "string",
-                            "pattern": (
-                                r"^\$\{variables\.[A-Za-z_][A-Za-z0-9_]*\}$"
-                            ),
+                            "pattern": (r"^\$\{variables\.[A-Za-z_][A-Za-z0-9_]*\}$"),
                         },
                     ]
                 },
@@ -456,9 +407,7 @@ SCENARIO_SCHEMA: dict = {
                         {"type": "integer", "minimum": 0},
                         {
                             "type": "string",
-                            "pattern": (
-                                r"^\$\{variables\.[A-Za-z_][A-Za-z0-9_]*\}$"
-                            ),
+                            "pattern": (r"^\$\{variables\.[A-Za-z_][A-Za-z0-9_]*\}$"),
                         },
                     ]
                 },

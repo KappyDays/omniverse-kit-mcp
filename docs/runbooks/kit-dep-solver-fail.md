@@ -10,7 +10,7 @@ Enter when you see `Failed to resolve extension dependencies`.
 
 - Double-click `.bat` or run PowerShell `Start-Process` in about 3 seconds.
   cmd window is closed (before kit.exe shows GUI)
--last line of stdout log:
+- last line of stdout log:
   ```
   [3.4xxs] [Error] [omni.kit.app.plugin] Exiting app because of dependency solver failure...
   ```
@@ -32,7 +32,7 @@ After rename / repo move, stale → Even if the kit scans the path, only empty f
 Unresolved dependent extensions like `omni.mycompany.*` → Solver ends.
 
 Representative example (2026-05-04):
--commit `be4aced refactor: rename Isaac-sim-MCP -> omniverse-kit-mcp`
+- commit `be4aced refactor: rename Isaac-sim-MCP -> omniverse-kit-mcp`
   Only the working directory was renamed, but the absolute path in the `.kit` file was not updated.
 - The old route `<old-repo>/kkr-extensions/` is stale (at the time of the accident),
   `<repo>/kkr-extensions/` with thread extension
@@ -64,33 +64,37 @@ The quoting is broken and no log is created at all — use the above pattern)
 `* No versions of <ext-id> that satisfies: <app-id> depends on <ext-id>` in stderr
 Note `<ext-id>` in line.
 
-### 3. Verify `[settings.app.exts.folders]` path of `.kit` file```bash
-grep -rn '"<workspace>/' --include='*.kit' <workspace>/branch/
+### 3. Verify `[settings.app.exts.folders]` path of `.kit` file
+
+```powershell
+rg -n --glob "*.kit" '"<workspace>/' <workspace>\branch
 # for each matched path
-ls <hardcoded-path>
+Test-Path <hardcoded-path>
+Get-ChildItem -Force <hardcoded-path>
 # stale if empty or missing
 ```
 
 ### 4. Check actual ext location
 
-```bash
-ls <repo>/kkr-extensions/ | grep <ext-id-stem>
+```powershell
+Get-ChildItem -Name <repo>\kkr-extensions |
+    Select-String -Pattern "<ext-id-stem>"
 ```
 
 ### 5. Check recent directory rename/move commit
 
-```bash
+```powershell
 cd <repo>
-git log --oneline -n 10 | grep -iE 'rename|move|relocat'
+git log --oneline -n 10 | Select-String -Pattern "rename|move|relocat"
 ```
 
 ## Recovery
 
 Update the stale absolute path of the `.kit` file to the actual ext folder location:
 
-```bash
-# grep all .kit files for stale paths
-grep -rln '"<old-repo>' --include='*.kit' <workspace>/branch/
+```powershell
+# search all .kit files for stale paths
+rg -l --glob "*.kit" '"<old-repo>' <workspace>\branch
 # edit each file from old to new path
 # rerun the .bat after updating to validate
 ```
@@ -101,8 +105,8 @@ Even if modified, both sides are updated — this can be confirmed by comparing 
 
 ## Verification (success signal)
 
--`Failed to resolve extension dependencies` disappears from stderr
--`[NN.NNNs] [ext: kkr_usd_composer-<ver>] startup` or to stdout
+- `Failed to resolve extension dependencies` disappears from stderr
+- `[NN.NNNs] [ext: kkr_usd_composer-<ver>] startup` or to stdout
   Reach `[ext: isaacsim.exp.full-<ver>] startup`
 - `[NN.NNNs] app ready` + `[NN.NNNs] RTX ready` (Composer) /
   Proceed to `Isaac Sim Full App is loaded.` (Standalone)
@@ -111,7 +115,7 @@ Even if modified, both sides are updated — this can be confirmed by comparing 
 
 - `docs/invariants/multi-app.md` before starting work when renaming/repo moving a directory
   Read the `## .kit ext folder absolute path` section of
-- `grep -rn '"<workspace>/' --include='*.kit' branch/` immediately after rename
+- `rg -n --glob "*.kit" '"<workspace>/' branch/` immediately after rename
   Update after batch detection of stale paths
 - Accident record (replay evidence): `kkr-extensions/docs/lessons-learned.md` (2026-05-04 entry)
 

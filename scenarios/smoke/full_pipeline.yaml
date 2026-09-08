@@ -3,7 +3,7 @@ kind: Scenario
 metadata:
   id: full_pipeline
   name: "Smoke: Cube lifecycle (create → move → simulate → assert → cleanup)"
-  tags: [smoke, full-pipeline, phase-a]
+  tags: [smoke, full-pipeline]
 
 spec:
   defaults:
@@ -28,7 +28,7 @@ spec:
       module: stage
       action: capture_snapshot
       args:
-        include_prim_patterns: ["/World/TestCube"]
+        include_prim_patterns: ["${variables.prim_path}"]
         include_properties: true
 
   act:
@@ -74,7 +74,7 @@ spec:
       module: stage
       action: capture_snapshot
       args:
-        include_prim_patterns: ["/World/TestCube"]
+        include_prim_patterns: ["${variables.prim_path}"]
         include_properties: true
 
     - id: diff_before_after

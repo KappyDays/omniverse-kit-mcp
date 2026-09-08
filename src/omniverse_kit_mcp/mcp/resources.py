@@ -1,15 +1,17 @@
-"""Static MCP resources — off-schema reference material Claude can read on demand.
+"""Static MCP resources — off-schema reference material clients can read on demand.
 
 These are **not** tools. Each resource is exposed via the MCP `resources/list`
 + `resources/read` protocol, so its contents don't inflate the session-start
-tool schema. Claude Code fetches a resource only when it decides the content
-is relevant to the current task.
+tool schema. MCP clients fetch a resource only when its content is relevant to
+the current task.
 
-Adding resources here costs ~0 tokens at session start.
+Resource metadata may be listed by the client; full contents are read on demand.
 
 ## Source-file drift
-``tool_catalog`` and ``sensor_menu`` read from disk on every request, so edits
+File-backed resources read from disk on every request, so edits
 to the underlying markdown are picked up without restarting the MCP server.
+The usage guide and robot workflows also ship as public package data for wheel
+installs; a present checkout source takes precedence over that fallback.
 ``isaacsim://scenario-schema`` resolves ``SCENARIO_SCHEMA`` from Python import;
 schema edits require an MCP server restart (import cache).
 
@@ -21,6 +23,7 @@ source file exists without spawning the server.
 from __future__ import annotations
 
 import json
+from importlib.resources import files
 from pathlib import Path
 
 from mcp.server.fastmcp import FastMCP
@@ -31,9 +34,11 @@ from omniverse_kit_mcp.scenario.schema import SCENARIO_SCHEMA
 
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
-# URI → (source_path, is_file_backed) for the drift test.
+# URI → source path for the drift test.
 # Python-backed resources (None) skip the file-existence check.
 RESOURCE_SOURCES: dict[str, Path | None] = {
+    "isaacsim://usage-guide": _PROJECT_ROOT / "docs" / "mcp-usage-guide.md",
+    "isaacsim://robot-workflows": _PROJECT_ROOT / "docs" / "references" / "robot-controller-workflows.md",
     "isaacsim://tool-catalog": _PROJECT_ROOT / "docs" / "tool-catalog.md",
     "isaacsim://sensor-menu": _PROJECT_ROOT / "docs" / "references" / "sensor_menu_catalog.md",
     "isaacsim://asset-catalog": _PROJECT_ROOT / "docs" / "assets" / "isaac" / "asset_inventory.md",
@@ -42,18 +47,57 @@ RESOURCE_SOURCES: dict[str, Path | None] = {
 }
 
 
+_PACKAGED_GUIDES = {
+    "isaacsim://usage-guide": "mcp-usage-guide.md",
+    "isaacsim://robot-workflows": "robot-controller-workflows.md",
+}
+
+
+def _read_public_guide(uri: str) -> str:
+    path = RESOURCE_SOURCES[uri]
+    assert path is not None
+    if path.is_file():
+        return path.read_text(encoding="utf-8")
+    return files("omniverse_kit_mcp").joinpath("data", _PACKAGED_GUIDES[uri]).read_text(
+        encoding="utf-8"
+    )
+
+
 def register_resources(mcp: FastMCP, config: AppConfig) -> None:
     """Register read-only documentation resources on the MCP server."""
+
+    @mcp.resource(
+        "isaacsim://usage-guide",
+        name="MCP Task Usage Guide",
+        description="Short task-first guide: tool routes, validation boundaries and detailed references.",
+        mime_type="text/markdown",
+    )
+    def usage_guide() -> str:
+        return _read_public_guide("isaacsim://usage-guide")
+
+    @mcp.resource(
+        "isaacsim://robot-workflows",
+        name="Robot Controller Workflows",
+        description=(
+            "On-demand robot probe fields, controller recipes and known-hazard boundaries. "
+            "Query robot_list_arm_profiles for current runtime support before applying a recipe."
+        ),
+        mime_type="text/markdown",
+    )
+    def robot_workflows() -> str:
+        return _read_public_guide("isaacsim://robot-workflows")
 
     @mcp.resource(
         "isaacsim://tool-catalog",
         name="omniverse-kit-mcp Tool Catalog",
         description=(
-            "Full live MCP tool catalog grouped by domain (Process / Stage / "
-            "Simulation / Viewport / Sensor / Physics / Lighting / Material / "
-            "Robot / Character / Navigation / Replicator / OmniGraph / Content "
-            "/ Extension / Window / Asset / Lakehouse / Job / Scenario). Use "
-            "when deciding which tool fits a given request."
+            "Canonical full-profile MCP tool catalog grouped by domain "
+            "(Process / Stage / Simulation / Viewport / Sensor / Physics / "
+            "Lighting / Material / Robot / Character / Navigation / "
+            "Replicator / OmniGraph / Content / Extension / Window / Asset / "
+            "Lakehouse / Job / Scenario). The slim `app` tool profile may "
+            "hide elevated or compatibility-only tools; use mcp_runtime_info "
+            "for the running server's visible surface."
         ),
         mime_type="text/markdown",
     )
@@ -102,8 +146,9 @@ def register_resources(mcp: FastMCP, config: AppConfig) -> None:
             "environments 10, people / animations, props, SimReady 1000+). "
             "Maps a request type to the catalog file that holds concrete USD "
             "URLs so user-facing outputs load real NVIDIA assets (Validation "
-            "Rule R1; controlled test/demo fixtures may use primitives). Pair "
-            "with the asset_search tool for natural-language lookup and "
+            "Rule R1; controlled test/demo fixtures may use primitives). Prefer "
+            "official_asset_search when the generated official catalog is "
+            "present, then asset_search as the curated fallback; read "
             "docs/invariants/asset-discovery.md for the full discovery workflow."
         ),
         mime_type="text/markdown",

@@ -6,7 +6,6 @@ import math
 
 import pytest
 
-from omni.mycompany.usd_mouse_interact import camera_math
 from omni.mycompany.usd_mouse_interact.camera_math import (
     MovementInput,
     PITCH_LIMIT,

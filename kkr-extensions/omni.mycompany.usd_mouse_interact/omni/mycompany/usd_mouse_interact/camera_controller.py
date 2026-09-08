@@ -6,7 +6,6 @@ from dataclasses import dataclass
 from typing import Optional
 
 import carb
-import omni.kit.commands
 import omni.kit.viewport.utility as vp_utils
 from omni.kit.viewport.utility.camera_state import ViewportCameraState
 from pxr import Gf, Usd, UsdGeom

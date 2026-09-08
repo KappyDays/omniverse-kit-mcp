@@ -2,8 +2,8 @@ apiVersion: isaacsim.validation/v1
 kind: Scenario
 metadata:
   id: replicator_writer
-  name: "Phase H: create BasicWriter + trigger 2 frames on warehouse"
-  tags: [smoke, replicator, phase-h, sdg]
+  name: "Replicator writer smoke: create BasicWriter + trigger 2 frames on warehouse"
+  tags: [smoke, replicator, sdg]
 
 spec:
   defaults:

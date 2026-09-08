@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import Any
-
 from omniverse_kit_mcp.clients.isaac_rest_client import IsaacRestClient
 from omniverse_kit_mcp.modules.base import error_result, ok_result
 from omniverse_kit_mcp.types.common import ModuleResult, OperationMeta
@@ -142,7 +140,7 @@ class NavigationModule:
     async def sample_walkable_points(
         self, meta: OperationMeta, request: SampleWalkablePointsRequest,
     ) -> ModuleResult[SampleWalkablePointsResult]:
-        """Sample N random walkable points on the baked NavMesh (spec §8.1).
+        """Sample N random walkable points on the baked NavMesh.
 
         Algorithm prefers area-weighted barycentric over the triangle list;
         falls back to bbox-rejection (random point + reachability check) when

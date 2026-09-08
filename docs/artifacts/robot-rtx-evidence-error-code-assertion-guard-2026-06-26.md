@@ -28,7 +28,7 @@ workspace-local live controlled-failure probe.
   --expect-live-diagnostic-field read_lidar_point_cloud:diagnostics.min_points=513`.
 - Live refresh exit code: `0`.
 - Runtime/profile checks passed: `tool_profile=full`, `app_profile=isaac-sim`,
-  `tool_count=152`, `source_newer_than_import=false`, and
+  `tool_count=151`, `source_newer_than_import=false`, and
   `restart_required_for_latest_mcp_code=false`.
 - Plan/dry-run gate passed with `total_steps=32`,
   `scratch_stage_required=true`, `log_capture_recommended=true`, and the

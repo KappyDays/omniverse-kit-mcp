@@ -1,9 +1,11 @@
 # Robot RTX Default Wrapper Refresh - 2026-06-25
 
+> Historical baseline: this artifact preserves the tool surface observed when it was written. Do not copy its `152` tool-count probes as current instructions; use `docs/tool-catalog.md`, `tests/unit/test_tools_registration.py`, and `scripts/verify_mcp_sync.py` for the live surface.
+
 ## Scope
 
 Re-verified the default `smoke/robot_rtx_sensor_golden_workflow.yaml` through
-the workspace-local Isaac Sim MCP live wrapper after adding bounded cleanup and
+the workspace-local Isaac Sim MCP live validation route after adding bounded cleanup and
 expected live status checks. This is the default success proof paired with the
 controlled `lidar_min_points=513` failure proof.
 

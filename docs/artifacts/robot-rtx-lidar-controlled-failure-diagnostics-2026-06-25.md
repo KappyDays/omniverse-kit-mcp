@@ -1,5 +1,7 @@
 # Robot RTX Lidar Controlled Failure Diagnostics - 2026-06-25
 
+> Historical baseline: this artifact preserves the tool surface observed when it was written. Do not copy its `152` tool-count probes as current instructions; use `docs/tool-catalog.md`, `tests/unit/test_tools_registration.py`, and `scripts/verify_mcp_sync.py` for the live surface.
+
 ## Purpose
 
 Refresh the live evidence for the Robot + RTX golden workflow controlled

@@ -7,7 +7,7 @@
 
 When an independent extension needs to load **MDL-heavy asset** (office.usd, warehouse.usd, nova_carter.usd, etc.) from S3 to the stage. If you just call `omni.kit.commands.execute("CreatePayloadCommand", ...)`, on the student PC, **kit.exe freezes** for 92 seconds and then times out — Symptoms:
 
--viewport black screen
+- viewport black screen
 - UI completely unresponsive
 - No error in Kit Console (silent hang)
 
@@ -50,7 +50,7 @@ async def safe_load_usd(
     import omni.kit.async_engine
     import omni.kit.commands
     import omni.usd
-    from pxr import Gf, USDGeom
+    from pxr import Gf, UsdGeom
 
     usd_url = usd_url.replace("\\", "/")  # USD wants forward slashes
 
@@ -65,7 +65,7 @@ async def safe_load_usd(
         from pxr import Sdf
         parent_path = Sdf.Path(prim_path).GetParentPath()
         if not parent_path.isEmpty and parent_path != Sdf.Path.absoluteRootPath:
-            USDGeom.Xform.Define(stage, parent_path)
+            UsdGeom.Xform.Define(stage, parent_path)
 
         # GUI drag&drop equivalent — Payload + instanceable.
         # instanceable=True locks the payload into an instance prototype:
@@ -90,7 +90,7 @@ async def safe_load_usd(
             raise RuntimeError(f"Prim not created at {prim_path}")
 
         # Apply position/rotation
-        xformable = USDGeom.Xformable(prim)
+        xformable = UsdGeom.Xformable(prim)
         if position is not None:
             t_attr = prim.GetAttribute("xformOp:translate")
             if not t_attr.IsValid():
@@ -169,7 +169,7 @@ def on_load_office_clicked() -> None:
 - [ ] Isn’t `log_capture` always activated other than request-scoped? Browser/content-browser presence itself is not a blocker and is not considered a root cause.
 - [ ] Are you trying to load `simulation.play`? (timeline advance is additional contention)
 - [ ] If there is a prim to edit/traverse at runtime, is the outer load `instanceable=False`? (If True, Traverse is stuck in instance prototype and not reached)
-- [ ] Did you def the payload parent prim to `USDGeom.Xform.Define` before loading? (over parent subtree prune)
+- [ ] Did you def the payload parent prim to `UsdGeom.Xform.Define` before loading? (over parent subtree prune)
 
 ## Grounds
 

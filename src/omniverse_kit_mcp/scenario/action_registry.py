@@ -19,10 +19,6 @@ from omniverse_kit_mcp.types.character import (
     CharacterStopAnimationRequest,
 )
 from omniverse_kit_mcp.types.common import ModuleName
-from omniverse_kit_mcp.types.extension import (
-    ExtensionResetRequest,
-    ExtensionTriggerRequest,
-)
 from omniverse_kit_mcp.types.lakehouse import (
     LakehouseDatasetRef,
     LakehouseQueryRequest,
@@ -235,25 +231,6 @@ def _build_lakehouse_query(args: dict[str, Any]) -> LakehouseQueryRequest:
     )
 
 
-def _build_extension_trigger(args: dict[str, Any]) -> ExtensionTriggerRequest:
-    return ExtensionTriggerRequest(
-        operation=args["operation"],
-        payload=args.get("payload", {}),
-        wait_for_idle=args.get("wait_for_idle", True),
-        idle_timeout_s=args.get("idle_timeout_s", 30.0),
-        poll_interval_s=args.get("poll_interval_s", 0.5),
-    )
-
-
-def _build_extension_reset(args: dict[str, Any]) -> ExtensionResetRequest:
-    return ExtensionResetRequest(
-        reset_stage_changes=args.get("reset_stage_changes", False),
-        reset_internal_state=args.get("reset_internal_state", True),
-        clear_caches=args.get("clear_caches", True),
-        reload_config=args.get("reload_config", False),
-    )
-
-
 def _build_stage_load_usd(args: dict[str, Any]) -> dict[str, Any]:
     return {
         "usd_url": args["usd_url"],
@@ -411,8 +388,7 @@ def _build_nav_set_visualization(
     mode = args["mode"]
     if mode not in ("walkable", "obstacles", "off"):
         raise ValueError(
-            "navigation.set_visualization mode must be "
-            "'walkable' | 'obstacles' | 'off'"
+            "navigation.set_visualization mode must be 'walkable' | 'obstacles' | 'off'"
         )
     return NavigationSetVisualizationRequest(mode=mode)
 
@@ -423,9 +399,7 @@ def _build_sensor_attach_rtx_camera(
     offset = args["mount_offset"]
     rotation = args["mount_rotation"]
     if len(offset) != 3 or len(rotation) != 3:
-        raise ValueError(
-            "sensor.attach_rtx_camera mount_offset / mount_rotation must be [x,y,z]"
-        )
+        raise ValueError("sensor.attach_rtx_camera mount_offset / mount_rotation must be [x,y,z]")
     resolution = args.get("resolution", [1280, 720])
     if len(resolution) != 2:
         raise ValueError("sensor.attach_rtx_camera resolution must be [w,h]")
@@ -444,9 +418,7 @@ def _build_sensor_attach_rtx_lidar(
     offset = args["mount_offset"]
     rotation = args["mount_rotation"]
     if len(offset) != 3 or len(rotation) != 3:
-        raise ValueError(
-            "sensor.attach_rtx_lidar mount_offset / mount_rotation must be [x,y,z]"
-        )
+        raise ValueError("sensor.attach_rtx_lidar mount_offset / mount_rotation must be [x,y,z]")
     return SensorAttachRtxLidarRequest(
         robot_prim=args["robot_prim"],
         mount_offset=(float(offset[0]), float(offset[1]), float(offset[2])),
@@ -521,7 +493,12 @@ def _build_physics_apply_collider(
 ) -> PhysicsApplyColliderRequest:
     approximation = args.get("approximation", "convexHull")
     if approximation not in (
-        "convexHull", "triangleMesh", "sdf", "box", "sphere", "none",
+        "convexHull",
+        "triangleMesh",
+        "sdf",
+        "box",
+        "sphere",
+        "none",
     ):
         raise ValueError(
             "physics.apply_collider approximation must be convexHull|triangleMesh|sdf|box|sphere|none"
@@ -582,9 +559,7 @@ def _build_physics_set_scene(args: dict[str, Any]) -> PhysicsSetSceneRequest:
 def _build_physics_visualize(args: dict[str, Any]) -> PhysicsVisualizeRequest:
     mode = args["mode"]
     if mode not in ("collision", "joint", "mass", "off"):
-        raise ValueError(
-            "physics.visualize mode must be collision|joint|mass|off"
-        )
+        raise ValueError("physics.visualize mode must be collision|joint|mass|off")
     return PhysicsVisualizeRequest(mode=mode)
 
 
@@ -672,9 +647,7 @@ def _build_viewport_set_render_quality(
 ) -> ViewportSetRenderQualityRequest:
     denoiser = args.get("denoiser", "auto")
     if denoiser not in ("auto", "DLSS", "NRD", "off"):
-        raise ValueError(
-            "viewport.set_render_quality denoiser must be auto|DLSS|NRD|off"
-        )
+        raise ValueError("viewport.set_render_quality denoiser must be auto|DLSS|NRD|off")
     return ViewportSetRenderQualityRequest(
         samples=int(args.get("samples", 1)),
         denoiser=denoiser,
@@ -686,9 +659,7 @@ def _build_viewport_toggle_overlay(
 ) -> ViewportToggleOverlayRequest:
     overlay = args["overlay"]
     if overlay not in ("gridlines", "axis", "stats"):
-        raise ValueError(
-            "viewport.toggle_overlay overlay must be gridlines|axis|stats"
-        )
+        raise ValueError("viewport.toggle_overlay overlay must be gridlines|axis|stats")
     return ViewportToggleOverlayRequest(
         viewport_name=str(args.get("viewport_name", "Viewport")),
         overlay=overlay,
@@ -715,9 +686,7 @@ def _build_viewport_frame_prims(args: dict[str, Any]) -> ViewportFramePrimsReque
         prim_paths=tuple(str(path) for path in prim_paths),
         viewport_name=str(args.get("viewport_name", "Viewport")),
         camera_path=args.get("camera_path"),
-        include_purposes=tuple(
-            str(p) for p in args.get("include_purposes", ("default", "render"))
-        ),
+        include_purposes=tuple(str(p) for p in args.get("include_purposes", ("default", "render"))),
         margin=float(args.get("margin", 0.15)),
         fov_deg=float(args.get("fov_deg", 60.0)),
         view_direction=tuple(float(v) for v in view_direction),  # type: ignore[arg-type]
@@ -751,17 +720,13 @@ def _build_viewport_capture_assert(
 def _build_robot_navigate_path(args: dict[str, Any]) -> RobotNavigatePathRequest:
     waypoints = args.get("waypoints") or args.get("points")
     if not waypoints or len(waypoints) < 2:
-        raise ValueError(
-            "robot.navigate_path requires waypoints=[[x,y,z], ...] with >= 2 entries"
-        )
+        raise ValueError("robot.navigate_path requires waypoints=[[x,y,z], ...] with >= 2 entries")
     for i, p in enumerate(waypoints):
         if len(p) != 3:
             raise ValueError(f"waypoint[{i}] must be [x, y, z]")
     return RobotNavigatePathRequest(
         prim_path=args["prim_path"],
-        waypoints=tuple(
-            (float(p[0]), float(p[1]), float(p[2])) for p in waypoints
-        ),
+        waypoints=tuple((float(p[0]), float(p[1]), float(p[2])) for p in waypoints),
         duration_s=float(args.get("duration_s", 5.0)),
     )
 
@@ -785,17 +750,13 @@ def _build_navigation_sample_walkable(args: dict[str, Any]) -> SampleWalkablePoi
 def _build_robot_drive_physics(args: dict[str, Any]) -> RobotDrivePhysicsRequest:
     waypoints = args.get("waypoints")
     if not waypoints or len(waypoints) < 2:
-        raise ValueError(
-            "robot.drive_physics requires waypoints=[[x,y,z], ...] with >= 2 entries"
-        )
+        raise ValueError("robot.drive_physics requires waypoints=[[x,y,z], ...] with >= 2 entries")
     for i, p in enumerate(waypoints):
         if len(p) != 3:
             raise ValueError(f"waypoint[{i}] must be [x, y, z]")
     return RobotDrivePhysicsRequest(
         prim_path=args["prim_path"],
-        waypoints=tuple(
-            (float(p[0]), float(p[1]), float(p[2])) for p in waypoints
-        ),
+        waypoints=tuple((float(p[0]), float(p[1]), float(p[2])) for p in waypoints),
         max_linear=float(args.get("max_linear", 1.0)),
         max_angular=float(args.get("max_angular", 1.2)),
         wheel_radius=float(args.get("wheel_radius", 0.14)),
@@ -823,9 +784,7 @@ def _build_robot_gripper_control(args: dict[str, Any]) -> RobotGripperControlReq
 def _build_robot_set_ee_target(args: dict[str, Any]) -> RobotSetEETargetRequest:
     pose = args.get("target_pose")
     if not pose or len(pose) != 7:
-        raise ValueError(
-            "robot.set_ee_target target_pose must be [x,y,z,qw,qx,qy,qz]"
-        )
+        raise ValueError("robot.set_ee_target target_pose must be [x,y,z,qw,qx,qy,qz]")
     return RobotSetEETargetRequest(
         prim_path=args["prim_path"],
         target_pose=tuple(float(v) for v in pose),  # type: ignore[arg-type]
@@ -858,25 +817,28 @@ def _build_robot_run_franka_pick_place(
         target_position=tuple(float(v) for v in target),  # type: ignore[arg-type]
         robot_description=str(args.get("robot_description", "Franka")),
         picking_position=(
-            tuple(float(v) for v in picking)
+            (float(picking[0]), float(picking[1]), float(picking[2]))
             if picking is not None
             else None
-        ),  # type: ignore[arg-type]
+        ),
         end_effector_initial_height=(
             float(args["end_effector_initial_height"])
             if args.get("end_effector_initial_height") is not None
             else None
         ),
         end_effector_offset=(
-            tuple(float(v) for v in offset)
-            if offset is not None
-            else None
-        ),  # type: ignore[arg-type]
+            (float(offset[0]), float(offset[1]), float(offset[2])) if offset is not None else None
+        ),
         end_effector_orientation=(
-            tuple(float(v) for v in orientation)
+            (
+                float(orientation[0]),
+                float(orientation[1]),
+                float(orientation[2]),
+                float(orientation[3]),
+            )
             if orientation is not None
             else None
-        ),  # type: ignore[arg-type]
+        ),
         events_dt=tuple(float(v) for v in events_dt) if events_dt else None,
         max_steps=int(args.get("max_steps", 1800)),
         position_tolerance=float(args.get("position_tolerance", 0.05)),
@@ -952,8 +914,10 @@ def _build_sensor_attach_imu(args: dict[str, Any]) -> SensorAttachImuRequest:
         frequency=int(args.get("frequency", 200)),
         mount_offset=(float(offset[0]), float(offset[1]), float(offset[2])),
         mount_orientation=(
-            float(orientation[0]), float(orientation[1]),
-            float(orientation[2]), float(orientation[3]),
+            float(orientation[0]),
+            float(orientation[1]),
+            float(orientation[2]),
+            float(orientation[3]),
         ),
     )
 
@@ -1011,8 +975,7 @@ def _build_replicator_create_writer(
     writer_type = args.get("writer_type", "BasicWriter")
     if writer_type not in ("BasicWriter", "KittiWriter", "CocoWriter"):
         raise ValueError(
-            "replicator.create_writer writer_type must be "
-            "BasicWriter|KittiWriter|CocoWriter"
+            "replicator.create_writer writer_type must be BasicWriter|KittiWriter|CocoWriter"
         )
     if not args.get("output_dir"):
         raise ValueError("replicator.create_writer requires output_dir")
@@ -1030,10 +993,7 @@ def _build_replicator_register_randomizer(
 ) -> ReplicatorRegisterRandomizerRequest:
     rand_type = args.get("type")
     if rand_type not in ("position", "rotation", "lighting"):
-        raise ValueError(
-            "replicator.register_randomizer type must be "
-            "position|rotation|lighting"
-        )
+        raise ValueError("replicator.register_randomizer type must be position|rotation|lighting")
     if not args.get("target"):
         raise ValueError("replicator.register_randomizer requires target")
     return ReplicatorRegisterRandomizerRequest(
@@ -1065,9 +1025,7 @@ def _build_omnigraph_create_node(
     args: dict[str, Any],
 ) -> OmnigraphCreateNodeRequest:
     if not args.get("graph_path") or not args.get("node_type"):
-        raise ValueError(
-            "omnigraph.create_node requires graph_path and node_type"
-        )
+        raise ValueError("omnigraph.create_node requires graph_path and node_type")
     return OmnigraphCreateNodeRequest(
         graph_path=str(args["graph_path"]),
         node_type=str(args["node_type"]),
@@ -1095,9 +1053,7 @@ def _build_omnigraph_create_ros2_publisher(
 ) -> OmnigraphCreateRos2PublisherRequest:
     for field_name in ("graph_path", "topic", "source_prim"):
         if not args.get(field_name):
-            raise ValueError(
-                f"omnigraph.create_ros2_publisher requires {field_name}"
-            )
+            raise ValueError(f"omnigraph.create_ros2_publisher requires {field_name}")
     return OmnigraphCreateRos2PublisherRequest(
         graph_path=str(args["graph_path"]),
         topic=str(args["topic"]),
@@ -1111,9 +1067,7 @@ def _build_omnigraph_create_script_controller(
 ) -> OmnigraphCreateScriptControllerRequest:
     for field_name in ("graph_path", "script_path"):
         if not args.get(field_name):
-            raise ValueError(
-                f"omnigraph.create_script_controller requires {field_name}"
-            )
+            raise ValueError(f"omnigraph.create_script_controller requires {field_name}")
     return OmnigraphCreateScriptControllerRequest(
         graph_path=str(args["graph_path"]),
         script_path=str(args["script_path"]),
@@ -1180,8 +1134,6 @@ _REGISTRY: dict[tuple[ModuleName, str], Any] = {
     (ModuleName.VIEWPORT, "capture"): _build_viewport_capture,
     (ModuleName.VIEWPORT, "compare_ssim"): _build_ssim_request,
     (ModuleName.LAKEHOUSE, "query"): _build_lakehouse_query,
-    (ModuleName.EXTENSION, "trigger"): _build_extension_trigger,
-    (ModuleName.EXTENSION, "reset"): _build_extension_reset,
     (ModuleName.ASSET, "external_search"): _build_external_asset_search,
     (ModuleName.ASSET, "external_download"): _build_external_asset_download,
     (ModuleName.ASSET, "external_convert"): _build_external_asset_convert,

@@ -68,14 +68,14 @@ class ViewportDestroyRequestModel(BaseModel):
 
 
 class WindowCaptureRequestModel(BaseModel):
-    """Full Isaac Sim application window capture (GUI + viewport + menus)."""
+    """Full Kit application window capture (GUI + viewport + menus)."""
 
     model_config = ConfigDict(extra="forbid")
 
     mode: str = Field(
         default="kit",
         description=(
-            "'kit' = auto-detect Isaac Sim / Kit main window by title. "
+            "'kit' = auto-detect the main Kit app window by title. "
             "'foreground' = active foreground window (use when Kit has focus). "
             "If `hwnd` is provided, it overrides `mode`."
         ),
@@ -90,7 +90,7 @@ class WindowCaptureRequestModel(BaseModel):
         default=False,
         description=(
             "If true, call SetForegroundWindow / BringWindowToTop before capture. "
-            "Useful when Isaac Sim is minimized or occluded. Default false to avoid "
+            "Useful when the Kit app is minimized or occluded. Default false to avoid "
             "stealing focus from the caller."
         ),
     )

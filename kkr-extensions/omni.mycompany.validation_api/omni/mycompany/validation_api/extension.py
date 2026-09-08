@@ -16,7 +16,7 @@ class ValidationApiExtension(omni.ext.IExt):
 
         # Import router
         try:
-            from .rest_router import router, get_log_capture_service
+            from .rest_router import router
             carb.log_warn(f"[validation_api] router imported — {len(router.routes)} routes")
         except Exception:
             carb.log_error("[validation_api] FAIL import rest_router:\n" + traceback.format_exc())

@@ -1,6 +1,6 @@
 <!-- Parent: ../../CLAUDE.md -->
 <!-- Scope: kit_app_start timeout response (still_loading / crashed) branch analysis -->
-#Interpretation of cold boot timeout response
+# Interpretation of cold boot timeout response
 
 When `kit_app_start` gives a timeout response after `startup_timeout` expires, take the following action:
 Your decision-making quarterly guide.
@@ -22,7 +22,7 @@ If still_loading is:
 3. If still_loading continues even after re-invoking multiple times, hang is suspected:
    - **stdin pipe deadlock suspected** → `docs/runbooks/kit-stdin-deadlock.md`
    - Suspected hub orphan → `docs/runbooks/hub-orphan.md`
-   - mtime stagnant for several minutes → `cmd //c "taskkill /F /IM kit.exe /T"` + restart
+   - mtime stagnant for several minutes → inspect `process_list_kit_instances`, then `kit_app_stop` + `kit_app_start` for the selected instance only
 
 ## crashed handling — log_tail analysis pattern
 

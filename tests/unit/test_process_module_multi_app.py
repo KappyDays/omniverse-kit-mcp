@@ -61,6 +61,7 @@ async def _async_false():
 
 # --- Port flag injection --------------------------------------------------
 
+
 @pytest.mark.asyncio
 async def test_isaac_instance_1_cmd_has_port_8111_and_ext_folder(monkeypatch):
     module = _module_for("isaac-sim", 1)
@@ -88,6 +89,7 @@ async def test_isaac_instance_1_cmd_has_port_8111_and_ext_folder(monkeypatch):
 
     cmd = captured[0]
     assert any("port=8111" in arg for arg in cmd), f"port flag missing: {cmd}"
+    assert any("host=127.0.0.1" in arg for arg in cmd), f"loopback host guard missing: {cmd}"
     assert "--ext-folder" in cmd, f"--ext-folder missing: {cmd}"
     assert "omni.mycompany.validation_api" in cmd, f"--enable validation_api missing: {cmd}"
 
@@ -119,13 +121,17 @@ async def test_usd_composer_instance_1_cmd_has_port_8114(monkeypatch):
 
     cmd = captured[0]
     assert any("port=8114" in arg for arg in cmd)
-    assert any("kkr_usd_composer.kit" in arg for arg in cmd), \
+    assert any("host=127.0.0.1" in arg for arg in cmd)
+    assert any("kkr_usd_composer.kit" in arg for arg in cmd), (
         f"USD Composer kit file missing: {cmd}"
-    assert not any("omni.anim.graph.bundle" in arg for arg in cmd), \
+    )
+    assert not any("omni.anim.graph.bundle" in arg for arg in cmd), (
         f"Isaac anim.graph leaked into usd-composer cmd: {cmd}"
+    )
 
 
 # --- ROS env only for isaac profile ---------------------------------------
+
 
 @pytest.mark.asyncio
 async def test_isaac_profile_sets_ros_env(monkeypatch):
@@ -205,11 +211,13 @@ async def test_usd_composer_profile_skips_ros_env(monkeypatch):
     monkeypatch.setattr(ProcessModule, "_cleanup_orphan_hub", lambda self: _async_none())
 
     await module.start()
-    assert "ROS_DISTRO" not in captured_env, \
+    assert "ROS_DISTRO" not in captured_env, (
         f"usd-composer should not set ROS_DISTRO (got {captured_env.get('ROS_DISTRO')!r})"
+    )
 
 
 # --- PID + CommandLine scoping -------------------------------------------
+
 
 @pytest.mark.asyncio
 async def test_resolve_instance_pid_matches_port_string(monkeypatch):
@@ -296,11 +304,11 @@ async def test_list_kit_instances_requires_matching_profile_for_this_instance(mo
     module = _module_for("usd-composer", 2)
     payload = (
         '[{"ProcessId":44455,"CommandLine":"'
-        'C:/IsaacSim/kit/kit.exe C:/IsaacSim/apps/isaacsim.exp.full.kit '
+        "C:/IsaacSim/kit/kit.exe C:/IsaacSim/apps/isaacsim.exp.full.kit "
         '--/exts/omni.services.transport.server.http/port=8115",'
         '"StartTimeUtc":"2026-06-17T00:00:00.0000000Z"},'
         '{"ProcessId":44456,"CommandLine":"'
-        'C:/USDComposer/kit/kit.exe C:/USDComposer/apps/kkr_usd_composer.kit '
+        "C:/USDComposer/kit/kit.exe C:/USDComposer/apps/kkr_usd_composer.kit "
         '--/exts/omni.services.transport.server.http/port=8115",'
         '"StartTimeUtc":"2026-06-17T00:00:01.0000000Z"}]'
     )
@@ -362,6 +370,7 @@ async def test_stop_uses_pid_not_imagename(monkeypatch):
 
 # --- hub cleanup skip when other kit alive -------------------------------
 
+
 @pytest.mark.asyncio
 async def test_hub_cleanup_skipped_when_other_kit_alive(monkeypatch):
     module = _module_for("isaac-sim", 1)
@@ -406,6 +415,7 @@ async def test_hub_cleanup_runs_when_no_kit_alive(monkeypatch):
 
 
 # --- Response payload includes profile + instance identifiers ------------
+
 
 @pytest.mark.asyncio
 async def test_start_response_includes_profile_and_instance(monkeypatch):

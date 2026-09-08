@@ -2,8 +2,8 @@ apiVersion: isaacsim.validation/v1
 kind: Scenario
 metadata:
   id: omnigraph_ros2_publisher
-  name: "Phase H: assemble ActionGraph → ROS2PublishImage (structure verified; live publish skipped when rclpy absent)"
-  tags: [smoke, omnigraph, phase-h, ros2]
+  name: "OmniGraph ROS2 publisher smoke: assemble ActionGraph → ROS2PublishImage"
+  tags: [smoke, omnigraph, ros2]
 
 spec:
   defaults:

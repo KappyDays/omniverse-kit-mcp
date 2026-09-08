@@ -88,38 +88,28 @@ def test_action_registry_routes_stage_writes_to_simulation():
     assert build_request(ModuleName.STAGE, "create_prim", {}) is None
 
 
-def test_extension_trigger_smoke_marks_potential_stage_mutation():
-    raw = load_scenario(PROJECT / "scenarios" / "smoke" / "trigger_sync_cube.yaml")
-
-    plan = _scenario_plan_payload(compile_scenario(raw))
-
-    mutation_steps = {step["id"]: step for step in plan["stage_mutation_steps"]}
-    assert plan["stage_mutation_summary"] == {
-        "read_only": False,
-        "requires_scratch_stage": True,
-        "mutation_count": 1,
-        "phase_counts": {
-            "arrange": 0,
-            "act": 1,
-            "assert": 0,
-            "cleanup": 0,
+def test_extension_trigger_is_not_a_scenario_action():
+    assert build_request(
+        ModuleName.EXTENSION,
+        "trigger",
+        {
+            "operation": "custom_operation",
+            "wait_for_idle": True,
+            "idle_timeout_s": 30,
         },
-        "mutation_kinds": ["extension_trigger_potential_stage_effect"],
-    }
-    assert mutation_steps == {
-        "sync_extension": {
-            "id": "sync_extension",
-            "phase": "act",
-            "module": "extension",
-            "action": "trigger",
-            "mutation_kind": "extension_trigger_potential_stage_effect",
-            "key_args": {
-                "operation": "sync_from_lakehouse",
-                "wait_for_idle": True,
-                "idle_timeout_s": 30,
-            },
-        }
-    }
+    ) is None
+
+
+def test_extension_reset_is_not_a_scenario_action():
+    assert build_request(
+        ModuleName.EXTENSION,
+        "reset",
+        {
+            "reset_stage_changes": True,
+            "reset_internal_state": True,
+            "clear_caches": True,
+        },
+    ) is None
 
 
 def test_scenario_runner_accepts_simulation_module():
@@ -1156,7 +1146,7 @@ def test_report_surfaces_pick_place_status_timeout_next_actions():
                         "suggested_next": [
                             (
                                 "Check simulation_get_status before treating "
-                                "the proof loop as valid."
+                                "the validation loop as valid."
                             ),
                             (
                                 "Retry robot_get_pick_place_demo_status with "
@@ -1183,7 +1173,7 @@ def test_report_surfaces_pick_place_status_timeout_next_actions():
     assert step["diagnostic_next_actions"] == {
         "diagnostics.reason": "pick_place_demo_status_timeout",
         "suggested_next": [
-            "Check simulation_get_status before treating the proof loop as valid.",
+            "Check simulation_get_status before treating the validation loop as valid.",
             (
                 "Retry robot_get_pick_place_demo_status with a short timeout "
                 "to confirm the status endpoint recovers."
@@ -2337,7 +2327,7 @@ async def test_robot_rtx_sensor_golden_workflow_routes_through_runner():
             "required": True,
             "retry_step_count": 1,
             "pass_condition": (
-                "retry_steps[].key_args match intended proof thresholds"
+                "retry_steps[].key_args match intended validation thresholds"
             ),
         },
     }

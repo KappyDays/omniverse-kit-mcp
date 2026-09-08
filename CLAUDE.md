@@ -50,7 +50,7 @@ Fault diagnosis is `docs/runbooks/` (kit-stdin-deadlock · cold-boot-timeout · 
 - **R1** Actual output is an actual asset — no substitution of primitive. However, prototype/test/demo fixtures are allowed as primitive. Details: `docs/invariants/scenario-validation.md`
 - **R1a** NavMesh bake after recalling `simulation_stop` (`load → stop → bake → query → play → navigate`) — Body `kkr-extensions/docs/kit-sdk-pitfalls.md` NavMesh §
 - **R2** Robot operation (`set_joint_positions` / `navigate_*` / `drive_physics`) requires `simulation_play` state (except `robot_load`) — Detailed `src/omniverse_kit_mcp/modules/CLAUDE.md` Robot
-- **R3** After `viewport_capture`, `Read` tool visual verification obligation — blank/black, retry backlight/camera/asset adjustment
+- **R3** Use capture stats for inline triage and inspect each final acceptance image. Read suspicious intermediate frames when needed; follow `docs/invariants/visual-validation.md`.
 - **R4** Before public commit/push, review current files and pending history for
   user-specific paths, secrets, and generated local references. Use
   `docs/invariants/public-repo-hygiene.md` and
@@ -93,6 +93,6 @@ as the Isaac asset catalog entry point.
 ## Meta — Rules for Writing CLAUDE.md
 
 - **Line hardcap**: root ≤150 · sub-CLAUDE.md ≤150 · `docs/invariants/*.md` ≤200 · `docs/runbooks/*.md` ≤300 (`test_doc_integrity.py` A3/A4/A6/A8/A9 guards, env override possible)
-- **Transfer / Delete**: When increasing, transfer `docs/invariants/*.md` (must read before working) + Update the above pull-doc table, `docs/runbooks/*.md` for error response. **Delete is limited to stale** (outdated / duplicate / unused pointer)
-- **`lessons-learned.md` is historical incident log** (Confirmed in Phase 3 Task 3.3) — Addition of new permanent rules is prohibited. Accumulating only accident evidence/reproduction procedures
+- **Transfer / Delete**: Keep task boundaries in `docs/invariants/*.md`, failure procedures in `docs/runbooks/*.md`, and detailed commands/examples in on-demand `docs/references/*.md`. Update routing when moving content. Delete stale, contradictory, or duplicated guidance; preserve applicable facts and protected incident blocks.
+- **`lessons-learned.md` is historical incident log** — Addition of new permanent rules is prohibited. Accumulating only accident evidence/reproduction procedures
 - **sub-CLAUDE.md rules**: Directory-specific rules only. Do not overlap roots / invariants — cross-cutting is replaced with pointer

@@ -1,5 +1,7 @@
 # Official Asset Verify Stop Guard Refresh - 2026-06-26
 
+> Historical baseline: this artifact preserves the tool surface observed when it was written. Do not copy its `152` tool-count probes as current instructions; use `docs/tool-catalog.md`, `tests/unit/test_tools_registration.py`, and `scripts/verify_mcp_sync.py` for the live surface.
+
 Purpose: re-run the bounded official asset live verification workflow after
 hardening `extension_capture_logs(..., stop_after_capture=true)`, confirming
 that the official proof still passes with exact evidence field assertions and a
@@ -9,7 +11,7 @@ Command shape:
 
 - Workspace-local stdio entry: `workspaces/isaac/instance-1`
 - Scenario: `smoke/official_asset_verify_live.yaml`
-- Required live wrapper tools:
+- Required live validation tools:
   `mcp_runtime_info`, `kit_app_start`, `simulation_get_status`,
   `scenario_plan`, `scenario_validate`, `extension_clear_logs`,
   `scenario_validate`, `scenario_last_report`, `extension_capture_logs`

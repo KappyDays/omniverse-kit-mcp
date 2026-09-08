@@ -130,3 +130,11 @@ def test_root_declaration_uses_known_prefix(all_sub_md_files):
                     f"{md.relative_to(PROJECT_ROOT)}: Root uses {var} but not declared"
                 )
     assert not offenders, str(offenders)
+
+
+def test_robot_catalog_avoids_known_mistranslated_arm_labels():
+    """Guard repeated catalog mistranslations in the robot description column."""
+    text = (ASSETS_DIR / "robots.md").read_text(encoding="utf-8")
+
+    assert "industrial cancer" not in text
+    assert "education cancer" not in text

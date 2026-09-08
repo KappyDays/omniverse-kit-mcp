@@ -2,8 +2,8 @@ apiVersion: isaacsim.validation/v1
 kind: Scenario
 metadata:
   id: physics_rigid_body
-  name: "Phase F smoke: rigid body + collider + physics scene drop"
-  tags: [smoke, physics, phase-f]
+  name: "Physics rigid body smoke: rigid body + collider + physics scene drop"
+  tags: [smoke, physics]
 
 spec:
   defaults:

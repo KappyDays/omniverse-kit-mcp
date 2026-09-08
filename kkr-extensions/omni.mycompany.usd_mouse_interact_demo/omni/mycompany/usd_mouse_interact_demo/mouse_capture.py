@@ -143,9 +143,9 @@ class MouseCaptureSession:
         # Try carb.windowing — available in Isaac Sim, not in USD Composer.
         self._windowing = None
         try:
-            import carb.windowing  # type: ignore
+            from carb import windowing  # type: ignore
 
-            self._windowing = carb.windowing.acquire_windowing_interface()
+            self._windowing = windowing.acquire_windowing_interface()
         except Exception:  # noqa: BLE001
             carb.log_info(
                 f"[{_SOURCE}] carb.windowing unavailable — using appwindow cursor API"

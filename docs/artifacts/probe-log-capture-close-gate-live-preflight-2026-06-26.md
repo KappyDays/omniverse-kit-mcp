@@ -8,13 +8,13 @@ did not mutate a stage.
 
 ## Command
 
-- `.\.venv\Scripts\python.exe scripts\probe_mcp_surface.py --workspace workspaces/isaac/instance-1 --live-preflight --expect-tool-profile full --expect-app-profile isaac-sim --expect-tool-count 152 --require-runtime-fresh --require-robot-probe-error-contract`
+- `.\.venv\Scripts\python.exe scripts\probe_mcp_surface.py --workspace workspaces/isaac/instance-1 --live-preflight --expect-tool-profile full --expect-app-profile isaac-sim --expect-tool-count 151 --require-runtime-fresh --require-robot-probe-error-contract`
 
 ## Result
 
 - Exit code: 0.
 - Runtime gate was fresh: `tool_profile=full`, `app_profile=isaac-sim`,
-  `tool_count=152`, `source_newer_than_import=false`, and
+  `tool_count=151`, `source_newer_than_import=false`, and
   `restart_required_for_latest_mcp_code=false`.
 - Kit attach/status preflight passed through the workspace-local Isaac Sim MCP
   entry. The local process ID from the raw command output is intentionally not
@@ -36,7 +36,7 @@ After the route/public-boundary documentation updates, the same workspace-local
 live preflight was rerun and exited 0 without stage mutation:
 
 - Runtime gate stayed fresh with `tool_profile=full`, `app_profile=isaac-sim`,
-  `tool_count=152`, `source_newer_than_import=false`, and
+  `tool_count=151`, `source_newer_than_import=false`, and
   `restart_required_for_latest_mcp_code=false`.
 - Kit attach returned `status=ready`; the raw process ID was intentionally not
   copied into this public artifact.

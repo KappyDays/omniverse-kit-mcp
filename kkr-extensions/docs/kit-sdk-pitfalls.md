@@ -9,14 +9,77 @@ Traps actually encountered in the Isaac Sim/Kit environment. 5.1 / Kit 107 histo
 
 ## Stage / USD load
 
-### Viewport capture — `omni.syntheticdata._get_node_path` AttributeError
+### Extension metadata is a native Item (Kit 110)
 
-`omni.syntheticdata._get_node_path` in Isaac Sim 5.1 regards `render_product` (HydraTexture) as a string and calls `.split()`. However, since the error occurs inside `rgb_annot.get_data()` **after** `detach([rp])`, the data itself is secured.
+`ExtensionManager.get_extension_dict(ext_id)` returns `carb.dictionary.Item`,
+not a Python `dict`. The installed Isaac Sim 6.0.0 SDK binding and the
+[Kit 110.1.1 API](https://docs.omniverse.nvidia.com/kit/docs/kit-manual/110.1.1/omni.ext/omni.ext.ExtensionManager.html)
+agree on this contract. A builtin-dict type gate incorrectly rejected a known
+Schema UI version during Workcell 0.1.1 remote startup.
 
-Implementation conventions:
-1. `get_data()` Results are stored separately
-2. `detach([rp])` is wrapped with `try/except Exception` for non-fatal processing.
-3. If data is None/empty, fallback to `capture_viewport_to_file` (save and read PNG)
+Use the public `Item.get(path, default)` operation to read values or child Items;
+do not require `dict` or `Mapping` inheritance. Validate the returned version or
+other value separately. Tests should cover non-dict child Items and an explicit
+default argument; a builtin-dict fixture alone does not exercise this native
+boundary. Such fixtures supplement actual Kit startup verification.
+
+### Workspace lookup returns WindowHandle on Kit 110
+
+`ui.Workspace.get_window(title)` can return a `WindowHandle`, not the owning
+`ui.Window`. The handle exposes `visible` but has no `destroy()` method. Hide it,
+then call `destroy` only if callable. Keep the owned `ui.Window` and destroy it
+in `on_shutdown`; initialize all shutdown-owned handles before building UI so
+a partial startup failure can be cleaned up safely. Live reproduced on Isaac
+6.0.0-rc.59 during `conveyor_loop` reload. See `docs/invariants/ext-reload.md`
+for the two-layer cleanup pattern.
+
+### Viewport capture ownership and completion (Kit110)
+
+Historical Isaac Sim5.1 capture encountered a HydraTexture/string mismatch during
+annotator detach after RGB data had already been read. The installed Replicator
+1.13.25 normalizes HydraTexture inputs in `Annotator.detach`; this history is not
+justification for silently accepting cleanup failures in newer builds.
+
+`rep.create.render_product` defaults to reusing a matching product. The installed
+`ViewportManager` keeps strong references to HydraTexture wrappers, so returning
+from a function does not release its render product. Explicit `destroy()` also
+removes that product path across Stage layers; call it only for a product whose
+new request ownership has been proven. Never destroy a borrowed product or the
+whole viewport manager as request cleanup. Replicator's orchestrator graph and
+settings have a separate lifecycle; product destruction does not prove complete
+Stage restoration.
+
+For ordinary viewport screenshots, capture the existing viewport directly with
+`omni.kit.viewport.utility.capture_viewport_to_file`. Utility2.0.1 and widget109.2.0
+return a delegate with `wait_for_result()` (not `wait()`). Require the completed
+`LdrColor` AOV and a fully readable PNG. The delegate releases capture references
+before completing; caller cancellation or timeout alone does not establish this.
+Retain the capture operation until its completion, and withhold destructive
+cleanup while native completion remains uncertain.
+
+Do not temporarily switch the existing viewport's camera or resize its native
+texture for a screenshot. Kit110 live verification found that switching to an
+existing camera authors its exposure schemas/settings and changes the render
+product's `viewportHandle`/`viewPickingId`, even after the original camera,
+`full_resolution` and `resolution_scale` are restored. The installed
+`omni.kit.hydra_texture` 1.6.0 changelog documents exposure synchronization when
+selecting a camera on an existing RenderProduct. These native identities are not
+replayable configuration; never overwrite them with old USD values to claim
+restoration. Keep the observed differences as failed-preservation evidence.
+
+`viewport_capture` uses the actual active camera when `camera_prim_path` is
+omitted. A different explicit camera is rejected before warmup or capture work;
+use `viewport_set_active_camera` as a separate, intentional Stage/view operation
+first. Requested width/height are output image dimensions: capture the existing
+native texture, then CPU-resample output pixels when necessary. Return
+`diagnostics.native_render_resolution`, `output_resolution`, `resampled` and
+`resample_filter`; resized pixels do not establish a render at that resolution.
+Image statistics and hashes describe the output artifact. Matching dimensions
+keep the captured pixels unchanged. `ViewportAPI.resolution` reads scaled
+dimensions but its setter takes full dimensions; capture uses neither that
+setter nor `resolution_scale`. Complete authored before/after comparisons remain
+required for exact Stage preservation; headless Replicator global restoration
+is a separate unproven lifecycle scope.
 
 ### xformOps exists after `CreatePrimWithDefaultXformCommand`
 
@@ -240,6 +303,41 @@ If `wait_stable=true` is given, it will be recaptured at intervals of `stable_in
 ---
 
 ## UI Window / Menu Introspection
+
+### AbstractValueModel getters are not capability checks (Kit 110)
+
+In Isaac 6.0, `omni.ui` 3.1.3 exposes all value getters on
+`AbstractValueModel`, even when a Python subclass implements only one.
+Calling the inherited string getter on a bool-only toolbar model logs
+`Tried to call pure virtual function "AbstractValueModel::get_value_as_string"`
+and can return an empty string. Catching an exception after the call does not
+prevent the native error log.
+
+Select an explicitly implemented getter above the abstract base in the Python
+MRO; preserve string conversions where implemented and the C++ `Simple*`
+model conversions. Do not infer a model type from its widget: the installed
+toolbar's Play, Scale and Select models implement bool. The active Snap model
+from `omni.kit.manipulator.tool.snap` 1.5.14 implements bool and float; choosing
+its supported numeric getter preserves the observed zero value. The toolbar's
+legacy Snap `BoolSettingModel` implements only bool and is a distinct model.
+Move/Rotate also implement a meaningful string getter (`global`/`local`).
+ComboBox uses an `AbstractItemModel` and is a separate selection API.
+
+Observed during Workcell actual UI validation on 2026-09-05: two Main ToolBar
+tree reads emitted four errors each; Play click post-state inspection emitted
+one. The click started PLAY and the Workcell task succeeded. The defect was in
+MCP introspection (`ui_service._describe_widget`), not the product callback.
+Matched installed sources: `omni.kit.widget.toolbar` 2.1.0 models
+`TimelinePlayPauseModel`, `TransformModeModel`, `BoolSettingModel`, and
+`LocalGlobalTransformModeModel`; active Snap `models.SettingModel` and
+`snap_button_group.SnapButtonGroup` in `omni.kit.manipulator.tool.snap` 1.5.14;
+`omni.ui` 3.1.3 `_ui.pyi`. Seq23 live regression verified real PLAY/STOP,
+retained string values, numeric Snap zero, and no new pure-virtual errors.
+The offline legacy-Snap reproduction does not establish four live bool values.
+
+Changing this bridge service is a `validation_api` self-change: apply only at a
+quiescent checkpoint and use the owned workspace worker's `kit_app_restart`.
+Self-reload is prohibited; see `../../docs/invariants/ext-reload.md`.
 
 ### How to use omni.kit.ui_test
 

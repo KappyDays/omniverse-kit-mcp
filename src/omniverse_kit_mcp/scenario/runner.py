@@ -7,7 +7,7 @@ import logging
 import time
 from dataclasses import asdict, dataclass, is_dataclass
 from enum import Enum
-from typing import Any
+from typing import Any, cast
 
 from omniverse_kit_mcp.modules.asset_module import AssetModule
 from omniverse_kit_mcp.modules.base import error_result, fail_result, make_meta
@@ -47,15 +47,17 @@ from omniverse_kit_mcp.types.scenario import (
 
 logger = logging.getLogger(__name__)
 
-_NO_FALLBACK_CLEANUP_ACTIONS = frozenset({
-    (ModuleName.ASSET, "official_sync_status"),
-    (ModuleName.ASSET, "official_search"),
-    (ModuleName.ASSET, "official_resolve"),
-    (ModuleName.ASSET, "official_get"),
-    # official_verify uses a temporary /World/Official* prim and deletes it in
-    # AssetModule finally blocks; extension reset adds no extra cleanup signal.
-    (ModuleName.ASSET, "official_verify"),
-})
+_NO_FALLBACK_CLEANUP_ACTIONS = frozenset(
+    {
+        (ModuleName.ASSET, "official_sync_status"),
+        (ModuleName.ASSET, "official_search"),
+        (ModuleName.ASSET, "official_resolve"),
+        (ModuleName.ASSET, "official_get"),
+        # official_verify uses a temporary /World/Official* prim and deletes it in
+        # AssetModule finally blocks; extension reset adds no extra cleanup signal.
+        (ModuleName.ASSET, "official_verify"),
+    }
+)
 _FALLBACK_CLEANUP_TIMEOUT_S = 30.0
 _RETRY_FAILURE_MESSAGE_LIMIT = 512
 
@@ -127,8 +129,7 @@ class ScenarioRunner:
 
         # Apply fail_fast override if provided
         effective_fail_fast = (
-            fail_fast_override if fail_fast_override is not None
-            else scenario.defaults.fail_fast
+            fail_fast_override if fail_fast_override is not None else scenario.defaults.fail_fast
         )
 
         try:
@@ -142,9 +143,7 @@ class ScenarioRunner:
                     step_results.extend(arr_results)
                     if _phase_has_fatal_failure(arr_results, scenario.arrange_steps):
                         terminal_status = ExecutionStatus.FAILED
-                        step_results.extend(
-                            _skip_steps(scenario.act_steps, scenario.assert_steps)
-                        )
+                        step_results.extend(_skip_steps(scenario.act_steps, scenario.assert_steps))
                         skip_remaining_phases = True
 
                 # --- Act ---
@@ -195,9 +194,7 @@ class ScenarioRunner:
             step_started = int(time.time() * 1000)
             try:
                 timeout = step.timeout_s or 60.0
-                execution = await self._execute_step_with_retries(
-                    step, ctx, scenario_id, timeout
-                )
+                execution = await self._execute_step_with_retries(step, ctx, scenario_id, timeout)
                 module_result = execution.module_result
                 status = module_result.status if module_result else ExecutionStatus.ERROR
                 if module_result and module_result.artifacts:
@@ -206,66 +203,72 @@ class ScenarioRunner:
                 if module_result and module_result.data is not None:
                     ctx.store_step_data(step.id, module_result.data)
 
-                results.append(StepResult(
-                    step_id=step.id,
-                    phase=step.phase,
-                    status=status,
-                    message=module_result.message if module_result else None,
-                    error_code=module_result.error_code if module_result else None,
-                    duration_ms=int(time.time() * 1000) - step_started,
-                    artifacts=module_result.artifacts if module_result else {},
-                    data_summary=(
-                        _summarize_step_data(module_result.data)
-                        if module_result and module_result.data is not None
-                        else {}
-                    ),
-                    attempts=execution.attempts,
-                    max_attempts=execution.max_attempts,
-                    retry_failures=execution.retry_failures,
-                    continue_on_failure=step.continue_on_failure,
-                ))
+                results.append(
+                    StepResult(
+                        step_id=step.id,
+                        phase=step.phase,
+                        status=status,
+                        message=module_result.message if module_result else None,
+                        error_code=module_result.error_code if module_result else None,
+                        duration_ms=int(time.time() * 1000) - step_started,
+                        artifacts=module_result.artifacts if module_result else {},
+                        data_summary=(
+                            _summarize_step_data(module_result.data)
+                            if module_result and module_result.data is not None
+                            else {}
+                        ),
+                        attempts=execution.attempts,
+                        max_attempts=execution.max_attempts,
+                        retry_failures=execution.retry_failures,
+                        continue_on_failure=step.continue_on_failure,
+                    )
+                )
                 if status != ExecutionStatus.PASSED and fail_fast and not step.continue_on_failure:
                     break
             except asyncio.TimeoutError:
-                results.append(StepResult(
-                    step_id=step.id,
-                    phase=step.phase,
-                    status=ExecutionStatus.TIMEOUT,
-                    message=f"Step timed out after {timeout}s",
-                    error_code="SCENARIO_STEP_TIMEOUT",
-                    duration_ms=int(time.time() * 1000) - step_started,
-                    attempts=1,
-                    max_attempts=_step_max_attempts(step),
-                    retry_failures=_hard_failure_retry_summary(
-                        1,
-                        ExecutionStatus.TIMEOUT,
-                        None,
-                        f"Step timed out after {timeout}s",
-                        step,
-                    ),
-                    continue_on_failure=step.continue_on_failure,
-                ))
+                results.append(
+                    StepResult(
+                        step_id=step.id,
+                        phase=step.phase,
+                        status=ExecutionStatus.TIMEOUT,
+                        message=f"Step timed out after {timeout}s",
+                        error_code="SCENARIO_STEP_TIMEOUT",
+                        duration_ms=int(time.time() * 1000) - step_started,
+                        attempts=1,
+                        max_attempts=_step_max_attempts(step),
+                        retry_failures=_hard_failure_retry_summary(
+                            1,
+                            ExecutionStatus.TIMEOUT,
+                            None,
+                            f"Step timed out after {timeout}s",
+                            step,
+                        ),
+                        continue_on_failure=step.continue_on_failure,
+                    )
+                )
                 if fail_fast and not step.continue_on_failure:
                     break
             except Exception as exc:
-                results.append(StepResult(
-                    step_id=step.id,
-                    phase=step.phase,
-                    status=ExecutionStatus.ERROR,
-                    message=str(exc),
-                    error_code="SCENARIO_STEP_EXCEPTION",
-                    duration_ms=int(time.time() * 1000) - step_started,
-                    attempts=1,
-                    max_attempts=_step_max_attempts(step),
-                    retry_failures=_hard_failure_retry_summary(
-                        1,
-                        ExecutionStatus.ERROR,
-                        None,
-                        str(exc),
-                        step,
-                    ),
-                    continue_on_failure=step.continue_on_failure,
-                ))
+                results.append(
+                    StepResult(
+                        step_id=step.id,
+                        phase=step.phase,
+                        status=ExecutionStatus.ERROR,
+                        message=str(exc),
+                        error_code="SCENARIO_STEP_EXCEPTION",
+                        duration_ms=int(time.time() * 1000) - step_started,
+                        attempts=1,
+                        max_attempts=_step_max_attempts(step),
+                        retry_failures=_hard_failure_retry_summary(
+                            1,
+                            ExecutionStatus.ERROR,
+                            None,
+                            str(exc),
+                            step,
+                        ),
+                        continue_on_failure=step.continue_on_failure,
+                    )
+                )
                 if fail_fast and not step.continue_on_failure:
                     break
         return results
@@ -281,10 +284,7 @@ class ScenarioRunner:
         if policy is not None and policy.max_attempts > 1 and not step.idempotent:
             return _StepExecution(
                 module_result=error_result(
-                    (
-                        f"Step '{step.id}' declares retries but is not marked "
-                        "idempotent=true"
-                    ),
+                    (f"Step '{step.id}' declares retries but is not marked idempotent=true"),
                     started_ms=int(time.time() * 1000),
                     error_code="SCENARIO_RETRY_REQUIRES_IDEMPOTENT_STEP",
                 ),
@@ -308,12 +308,14 @@ class ScenarioRunner:
             except (asyncio.TimeoutError, TimeoutError):
                 message = f"Step timed out after {timeout}s"
                 if record_retry_failures:
-                    retry_failures.append(_failure_summary(
-                        attempt,
-                        ExecutionStatus.TIMEOUT,
-                        "SCENARIO_STEP_TIMEOUT",
-                        message,
-                    ))
+                    retry_failures.append(
+                        _failure_summary(
+                            attempt,
+                            ExecutionStatus.TIMEOUT,
+                            "SCENARIO_STEP_TIMEOUT",
+                            message,
+                        )
+                    )
                 if attempt == max_attempts:
                     return _StepExecution(
                         module_result=_timeout_result(message, started),
@@ -327,12 +329,14 @@ class ScenarioRunner:
             except Exception as exc:
                 message = str(exc)
                 if record_retry_failures:
-                    retry_failures.append(_failure_summary(
-                        attempt,
-                        ExecutionStatus.ERROR,
-                        "SCENARIO_STEP_EXCEPTION",
-                        message,
-                    ))
+                    retry_failures.append(
+                        _failure_summary(
+                            attempt,
+                            ExecutionStatus.ERROR,
+                            "SCENARIO_STEP_EXCEPTION",
+                            message,
+                        )
+                    )
                 if attempt == max_attempts:
                     return _StepExecution(
                         module_result=error_result(
@@ -399,7 +403,10 @@ class ScenarioRunner:
         started = meta.started_at_epoch_ms or int(time.time() * 1000)
 
         if step.module == ModuleName.STAGE and step.action == "diff_snapshots":
-            args = build_request(step.module, step.action, step.args) or step.args
+            args = cast(
+                dict[str, Any],
+                build_request(step.module, step.action, step.args) or step.args,
+            )
             before = ctx.get_step_data(args["before_step_id"])
             after = ctx.get_step_data(args["after_step_id"])
             if before is None:
@@ -463,7 +470,10 @@ class ScenarioRunner:
         stored in ``ctx``. Fails if the job times out after ``max_polls``
         iterations or ends with an unexpected status.
         """
-        args = build_request(step.module, step.action, step.args) or step.args
+        args = cast(
+            dict[str, Any],
+            build_request(step.module, step.action, step.args) or step.args,
+        )
         job_id = args.get("job_id")
         navigate_step_id = args.get("navigate_step_id")
 
@@ -548,13 +558,15 @@ class ScenarioRunner:
                 results.extend(cleanup_phase_results)
             except Exception as exc:
                 logger.warning("User cleanup steps failed (non-fatal): %s", exc)
-                results.append(StepResult(
-                    step_id="cleanup_user_error",
-                    phase="cleanup",
-                    status=ExecutionStatus.ERROR,
-                    message=f"User cleanup error: {exc}",
-                    error_code="SCENARIO_CLEANUP_EXCEPTION",
-                ))
+                results.append(
+                    StepResult(
+                        step_id="cleanup_user_error",
+                        phase="cleanup",
+                        status=ExecutionStatus.ERROR,
+                        message=f"User cleanup error: {exc}",
+                        error_code="SCENARIO_CLEANUP_EXCEPTION",
+                    )
+                )
 
         if not _scenario_needs_fallback_cleanup(scenario):
             return results
@@ -572,34 +584,40 @@ class ScenarioRunner:
                 self._extension.reset(meta, ExtensionResetRequest()),
                 timeout=timeout,
             )
-            results.append(StepResult(
-                step_id="__fallback_cleanup_reset",
-                phase="cleanup",
-                status=result.status,
-                message=result.message,
-                error_code=result.error_code,
-                duration_ms=int(time.time() * 1000) - started,
-            ))
+            results.append(
+                StepResult(
+                    step_id="__fallback_cleanup_reset",
+                    phase="cleanup",
+                    status=result.status,
+                    message=result.message,
+                    error_code=result.error_code,
+                    duration_ms=int(time.time() * 1000) - started,
+                )
+            )
         except (asyncio.TimeoutError, TimeoutError):
             logger.warning("Extension reset cleanup timed out after %ss", timeout)
-            results.append(StepResult(
-                step_id="__fallback_cleanup_reset",
-                phase="cleanup",
-                status=ExecutionStatus.TIMEOUT,
-                message=f"Fallback cleanup reset timed out after {timeout}s",
-                error_code="SCENARIO_CLEANUP_TIMEOUT",
-                duration_ms=int(time.time() * 1000) - started,
-            ))
+            results.append(
+                StepResult(
+                    step_id="__fallback_cleanup_reset",
+                    phase="cleanup",
+                    status=ExecutionStatus.TIMEOUT,
+                    message=f"Fallback cleanup reset timed out after {timeout}s",
+                    error_code="SCENARIO_CLEANUP_TIMEOUT",
+                    duration_ms=int(time.time() * 1000) - started,
+                )
+            )
         except Exception as exc:
             logger.warning("Extension reset cleanup failed (non-fatal): %s", exc)
-            results.append(StepResult(
-                step_id="__fallback_cleanup_reset",
-                phase="cleanup",
-                status=ExecutionStatus.ERROR,
-                message=f"Cleanup error (secondary): {exc}",
-                error_code="SCENARIO_CLEANUP_EXCEPTION",
-                duration_ms=int(time.time() * 1000) - started,
-            ))
+            results.append(
+                StepResult(
+                    step_id="__fallback_cleanup_reset",
+                    phase="cleanup",
+                    status=ExecutionStatus.ERROR,
+                    message=f"Cleanup error (secondary): {exc}",
+                    error_code="SCENARIO_CLEANUP_EXCEPTION",
+                    duration_ms=int(time.time() * 1000) - started,
+                )
+            )
 
         return results
 
@@ -690,21 +708,13 @@ def _cleanup_failed_step_count(step_results: list[StepResult]) -> int:
 
 def _scenario_needs_fallback_cleanup(scenario: CompiledScenario) -> bool:
     steps = (
-        scenario.arrange_steps
-        + scenario.act_steps
-        + scenario.assert_steps
-        + scenario.cleanup_steps
+        scenario.arrange_steps + scenario.act_steps + scenario.assert_steps + scenario.cleanup_steps
     )
-    return any(
-        (step.module, step.action) not in _NO_FALLBACK_CLEANUP_ACTIONS
-        for step in steps
-    )
+    return any((step.module, step.action) not in _NO_FALLBACK_CLEANUP_ACTIONS for step in steps)
 
 
 def _fallback_cleanup_timeout_s(scenario: CompiledScenario) -> float:
-    scenario_step_timeout = (
-        scenario.defaults.step_timeout_s or _FALLBACK_CLEANUP_TIMEOUT_S
-    )
+    scenario_step_timeout = scenario.defaults.step_timeout_s or _FALLBACK_CLEANUP_TIMEOUT_S
     return min(float(scenario_step_timeout), _FALLBACK_CLEANUP_TIMEOUT_S)
 
 
@@ -782,15 +792,17 @@ def _skip_steps(*step_groups: tuple[CompiledStep, ...]) -> list[StepResult]:
     results = []
     for group in step_groups:
         for step in group:
-            results.append(StepResult(
-                step_id=step.id,
-                phase=step.phase,
-                status=ExecutionStatus.SKIPPED,
-                message="Skipped due to prior phase failure",
-                attempts=0,
-                max_attempts=_step_max_attempts(step),
-                continue_on_failure=step.continue_on_failure,
-            ))
+            results.append(
+                StepResult(
+                    step_id=step.id,
+                    phase=step.phase,
+                    status=ExecutionStatus.SKIPPED,
+                    message="Skipped due to prior phase failure",
+                    attempts=0,
+                    max_attempts=_step_max_attempts(step),
+                    continue_on_failure=step.continue_on_failure,
+                )
+            )
     return results
 
 
@@ -801,11 +813,11 @@ def _summarize_step_data(data: Any) -> dict[str, JsonValue]:
     elif isinstance(data, dict):
         raw = data
     else:
-        raw = {
-            key: value
-            for key, value in vars(data).items()
-            if not key.startswith("_")
-        } if hasattr(data, "__dict__") else {"value": data}
+        raw = (
+            {key: value for key, value in vars(data).items() if not key.startswith("_")}
+            if hasattr(data, "__dict__")
+            else {"value": data}
+        )
 
     summary: dict[str, JsonValue] = {}
     for key, value in raw.items():
@@ -819,17 +831,11 @@ def _summarize_json_value(value: Any) -> JsonValue:
     if isinstance(value, (str, int, float, bool)) or value is None:
         return value
     if isinstance(value, dict):
-        return {
-            str(key): _summarize_json_value(item)
-            for key, item in list(value.items())[:20]
-        }
+        return {str(key): _summarize_json_value(item) for key, item in list(value.items())[:20]}
     if isinstance(value, (list, tuple)):
         return _summarize_sequence(value)
     if is_dataclass(value) and not isinstance(value, type):
-        return {
-            str(key): _summarize_json_value(item)
-            for key, item in asdict(value).items()
-        }
+        return {str(key): _summarize_json_value(item) for key, item in asdict(value).items()}
     return str(value)
 
 

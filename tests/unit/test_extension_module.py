@@ -29,11 +29,11 @@ def meta():
 async def test_trigger_success(ext_module, meta):
     result = await ext_module.trigger(
         meta,
-        ExtensionTriggerRequest(operation="sync_from_lakehouse", wait_for_idle=False),
+        ExtensionTriggerRequest(operation="custom_operation", wait_for_idle=False),
     )
     assert result.ok is True
     assert result.data is not None
-    assert result.data.last_operation == "sync_from_lakehouse"
+    assert result.data.last_operation == "custom_operation"
 
 
 @pytest.mark.asyncio

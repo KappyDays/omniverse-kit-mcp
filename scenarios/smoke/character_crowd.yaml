@@ -2,8 +2,8 @@ apiVersion: isaacsim.validation/v1
 kind: Scenario
 metadata:
   id: character_crowd
-  name: "Phase G: load 4 characters in grid → assert each prim exists"
-  tags: [smoke, character, phase-g, crowd]
+  name: "Character crowd smoke: load 4 characters in grid → assert each prim exists"
+  tags: [smoke, character, crowd]
 
 spec:
   defaults:

@@ -2,8 +2,8 @@ apiVersion: isaacsim.validation/v1
 kind: Scenario
 metadata:
   id: timeline_step
-  name: "Phase G: simulation_step (30 frames) → simulation_set_time (5.0 s)"
-  tags: [smoke, simulation, phase-g, timeline]
+  name: "Timeline smoke: simulation_step (30 frames) → simulation_set_time (5.0 s)"
+  tags: [smoke, simulation, timeline]
 
 spec:
   defaults:

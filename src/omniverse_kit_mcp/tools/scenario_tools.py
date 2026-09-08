@@ -100,10 +100,6 @@ _DIAGNOSTIC_STEP_SPECS: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {
     ),
 }
 _STAGE_MUTATION_STEP_SPECS: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {
-    ("extension", "trigger"): (
-        "extension_trigger_potential_stage_effect",
-        ("operation", "wait_for_idle", "idle_timeout_s"),
-    ),
     ("simulation", "stage_new"): ("stage_reset", ()),
     ("simulation", "stage_open"): ("stage_open", ("url",)),
     ("simulation", "stage_load_usd"): (
@@ -295,6 +291,7 @@ def _resolve_safe_path(user_path: str, scenarios_root: str) -> str:
     is within the scenarios directory.
     """
     from pathlib import Path
+
     root = Path(scenarios_root).resolve()
     # If user_path is a scenario ID (no separators), look for it under root
     candidate = Path(user_path)
@@ -306,8 +303,7 @@ def _resolve_safe_path(user_path: str, scenarios_root: str) -> str:
         resolved.relative_to(root)
     except ValueError:
         raise ValueError(
-            f"Scenario path '{user_path}' resolves outside the allowed "
-            f"scenarios directory '{root}'"
+            f"Scenario path '{user_path}' resolves outside the allowed scenarios directory '{root}'"
         )
     return str(resolved)
 
@@ -342,9 +338,24 @@ def register_scenario_tools(
     tool = selected_tool_decorator(mcp, selection)
 
     runner = ScenarioRunner(
-        stage, viewport, lakehouse, extension, simulation, robot, job, asset, character,
-        window, navigation, sensor, physics, lighting, material,
-        replicator, omnigraph, content,
+        stage,
+        viewport,
+        lakehouse,
+        extension,
+        simulation,
+        robot,
+        job,
+        asset,
+        character,
+        window,
+        navigation,
+        sensor,
+        physics,
+        lighting,
+        material,
+        replicator,
+        omnigraph,
+        content,
     )
 
     @tool()
@@ -373,16 +384,25 @@ def register_scenario_tools(
 
         _apply_input_overrides(raw, input_overrides)
 
-        scenario = compile_scenario(raw)
+        scenario = compile_scenario(
+            raw,
+            default_step_timeout_s=config.scenario.default_step_timeout,
+            default_scenario_timeout_s=config.scenario.default_timeout,
+            default_fail_fast=config.scenario.default_fail_fast,
+        )
 
         if dry_run:
             plan = _scenario_plan_payload(scenario)
-            return json.dumps({
-                **plan,
-                "dry_run": True,
-                "steps": plan["total_steps"],
-                "compiled": True,
-            }, indent=2, ensure_ascii=False)
+            return json.dumps(
+                {
+                    **plan,
+                    "dry_run": True,
+                    "steps": plan["total_steps"],
+                    "compiled": True,
+                },
+                indent=2,
+                ensure_ascii=False,
+            )
 
         summary = await runner.run(
             scenario,
@@ -410,7 +430,12 @@ def register_scenario_tools(
         safe_path = _resolve_safe_path(scenario_path, config.scenario.scenarios_dir)
         raw = load_scenario(safe_path)
         _apply_input_overrides(raw, input_overrides)
-        scenario = compile_scenario(raw)
+        scenario = compile_scenario(
+            raw,
+            default_step_timeout_s=config.scenario.default_step_timeout,
+            default_scenario_timeout_s=config.scenario.default_timeout,
+            default_fail_fast=config.scenario.default_fail_fast,
+        )
 
         plan = _scenario_plan_payload(scenario)
         return json.dumps(plan, indent=2, ensure_ascii=False)
@@ -441,22 +466,26 @@ def register_scenario_tools(
         if normalized_report_format == "markdown":
             summary = _last_report_summaries.get(target_id)
             if summary is None:
-                return json.dumps({
-                    "error": (
-                        f"No markdown report found for scenario '{target_id}'. "
-                        "Run scenario_validate again before requesting markdown."
-                    )
-                })
+                return json.dumps(
+                    {
+                        "error": (
+                            f"No markdown report found for scenario '{target_id}'. "
+                            "Run scenario_validate again before requesting markdown."
+                        )
+                    }
+                )
             return to_markdown(summary, redact_local_paths=redact_local_paths)
         if redact_local_paths:
             summary = _last_report_summaries.get(target_id)
             if summary is None:
-                return json.dumps({
-                    "error": (
-                        f"No redactable report found for scenario '{target_id}'. "
-                        "Run scenario_validate again before requesting redaction."
-                    )
-                })
+                return json.dumps(
+                    {
+                        "error": (
+                            f"No redactable report found for scenario '{target_id}'. "
+                            "Run scenario_validate again before requesting redaction."
+                        )
+                    }
+                )
             return to_json(summary, redact_local_paths=True)
         report = _last_reports.get(target_id)
         if report is None:
@@ -524,6 +553,7 @@ def _scenario_plan_payload(scenario: CompiledScenario) -> dict[str, Any]:
         "tags": list(scenario.tags),
         "defaults": {
             "step_timeout_s": scenario.defaults.step_timeout_s,
+            "scenario_timeout_s": scenario.defaults.scenario_timeout_s,
             "fail_fast": scenario.defaults.fail_fast,
         },
         "variables": scenario.variables,
@@ -644,8 +674,6 @@ def _plan_stage_mutation_steps(
         for step in steps:
             spec = _STAGE_MUTATION_STEP_SPECS.get((step["module"], step["action"]))
             if spec is None:
-                spec = _conditional_stage_mutation_spec(step)
-            if spec is None:
                 continue
             mutation_kind, arg_keys = spec
             planned: dict[str, Any] = {
@@ -741,18 +769,13 @@ def _plan_simulation_state_summary(
     simulation_state_steps: list[dict[str, Any]],
     timeline_control_steps: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    control_counts = {
-        kind: 0
-        for kind, _arg_keys in _TIMELINE_CONTROL_STEP_SPECS.values()
-    }
+    control_counts = {kind: 0 for kind, _arg_keys in _TIMELINE_CONTROL_STEP_SPECS.values()}
     for step in timeline_control_steps:
         control_kind = step.get("control_kind")
         if isinstance(control_kind, str):
             control_counts[control_kind] = control_counts.get(control_kind, 0) + 1
     missing_play_count = sum(
-        1
-        for step in simulation_state_steps
-        if not step.get("play_state_before_step")
+        1 for step in simulation_state_steps if not step.get("play_state_before_step")
     )
     warnings = []
     if missing_play_count:
@@ -785,15 +808,14 @@ def _plan_preflight_requirements(
         "restart_required_for_latest_mcp_code=false",
     ]
     if "robot" in scenario_tags:
-        runtime_checks.extend([
-            "robot_probe_result_has_checks=true",
-            "robot_probe_unknown_profile_error_code=ROBOT_PROBE_UNKNOWN_PROFILE",
-            (
-                "robot_probe_unknown_profile_error_data_path="
-                "data.checks.probe.evidence"
-            ),
-            "robot_probe_unknown_profile_fallback_tool_order",
-        ])
+        runtime_checks.extend(
+            [
+                "robot_probe_result_has_checks=true",
+                "robot_probe_unknown_profile_error_code=ROBOT_PROBE_UNKNOWN_PROFILE",
+                ("robot_probe_unknown_profile_error_data_path=data.checks.probe.evidence"),
+                "robot_probe_unknown_profile_fallback_tool_order",
+            ]
+        )
     return {
         "runtime_info": {
             "required": True,
@@ -804,9 +826,7 @@ def _plan_preflight_requirements(
             "pass_condition": "use scratch/test stage for mutating scenarios",
         },
         "log_capture": {
-            "recommended": bool(
-                live_validation_checklist.get("log_capture_recommended")
-            ),
+            "recommended": bool(live_validation_checklist.get("log_capture_recommended")),
             "pass_condition": "clear logs before mutating run, capture WARN+ after run",
         },
         "simulation_play_gate": {
@@ -819,7 +839,7 @@ def _plan_preflight_requirements(
         "retry_gate": {
             "required": bool(retry_steps),
             "retry_step_count": len(retry_steps),
-            "pass_condition": "retry_steps[].key_args match intended proof thresholds",
+            "pass_condition": "retry_steps[].key_args match intended validation thresholds",
         },
     }
 
@@ -914,9 +934,7 @@ def _plan_live_validation_checklist(
             purpose="capture_warn_error_after_run",
         )
     return {
-        "scratch_stage_required": bool(
-            stage_mutation_summary.get("requires_scratch_stage")
-        ),
+        "scratch_stage_required": bool(stage_mutation_summary.get("requires_scratch_stage")),
         "log_capture_recommended": log_capture_recommended,
         "steps": steps,
     }
@@ -933,24 +951,6 @@ def _timeline_state_after_step(
     if step["action"] in {"pause", "stop"}:
         return False
     return is_playing
-
-
-def _conditional_stage_mutation_spec(
-    step: dict[str, Any],
-) -> tuple[str, tuple[str, ...]] | None:
-    args = step.get("args")
-    if not isinstance(args, dict):
-        return None
-    if (
-        step["module"] == "extension"
-        and step["action"] == "reset"
-        and args.get("reset_stage_changes") is True
-    ):
-        return (
-            "extension_reset_stage_changes",
-            ("reset_stage_changes", "reset_internal_state", "clear_caches"),
-        )
-    return None
 
 
 def _plan_retry_steps(
@@ -1002,9 +1002,7 @@ def _normalize_report_format(report_format: str) -> str:
         return "markdown"
     if normalized in {"json", "markdown"}:
         return normalized
-    raise ValueError(
-        "report_format must be 'json', 'markdown', or 'md'"
-    )
+    raise ValueError("report_format must be 'json', 'markdown', or 'md'")
 
 
 def _format_report(

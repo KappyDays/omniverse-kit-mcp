@@ -11,5 +11,11 @@ keywords = ["validation", "mcp", "rest", "testing"]
 "omni.services.transport.server.http" = {}
 "omni.usd" = {}
 
+[settings]
+# This extension exposes elevated local automation, including arbitrary Python
+# execution inside Kit. Keep the HTTP transport loopback-only unless an operator
+# makes a deliberate, separately secured launch-time override.
+"omni.services.transport.server.http.host" = "127.0.0.1"
+
 [[python.module]]
 name = "omni.mycompany.validation_api"

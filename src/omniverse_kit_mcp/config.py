@@ -30,30 +30,35 @@ class IsaacSimConfig(BaseSettings):
     from the profile's ext_port when unset. Explicit ISAAC_SIM_BASE_URL env
     var overrides derivation (backward compat with single-instance users).
     """
+
     model_config = SettingsConfigDict(env_prefix="ISAAC_SIM_", env_file=".env", extra="ignore")
 
     base_url: str | None = None
-    timeout: float = 30.0
-    connect_timeout: float = 5.0
-    max_retries: int = 3
-    retry_backoff: float = 0.5
+    timeout: float = Field(default=30.0, gt=0)
+    connect_timeout: float = Field(default=5.0, gt=0)
+    max_retries: int = Field(default=3, ge=1)
+    retry_backoff: float = Field(default=0.5, ge=0)
 
 
 class LakehouseConfig(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="LAKEHOUSE_", env_file=".env", extra="ignore")
 
     base_url: str = "http://localhost:9000"
-    timeout: float = 30.0
-    connect_timeout: float = 5.0
-    max_retries: int = 3
+    timeout: float = Field(default=30.0, gt=0)
+    connect_timeout: float = Field(default=5.0, gt=0)
+    max_retries: int = Field(default=3, ge=1)
 
 
 class MCPServerConfig(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="MCP_SERVER_", env_file=".env", extra="ignore")
 
+    # Compatibility name retained for existing MCP clients and evidence logs.
     name: str = "isaacsim-validation-mcp"
-    host: str = "0.0.0.0"
-    port: int = 8080
+    # The production entry point currently uses stdio, but keep any future
+    # network transport local-only by default. Operators who deliberately need
+    # remote exposure must opt in explicitly and provide their own auth/TLS.
+    host: str = "127.0.0.1"
+    port: int = Field(default=8080, ge=1, le=65535)
     tool_profile: str = "full"
     tool_include: str = ""
     tool_exclude: str = ""
@@ -78,6 +83,7 @@ class IsaacSimProcessConfig(BaseSettings):
     the profile's defaults — useful for operators who relocate their Isaac
     Sim install.
     """
+
     model_config = SettingsConfigDict(env_prefix="ISAAC_SIM_", env_file=".env", extra="ignore")
 
     kit_exe: str | None = None
@@ -86,9 +92,7 @@ class IsaacSimProcessConfig(BaseSettings):
     usd_composer_kit_file: str | None = Field(default=None, alias="USD_COMPOSER_KIT_FILE")
 
     ext_folder: str = Field(
-        default_factory=lambda: (
-            Path(__file__).resolve().parents[2] / "kkr-extensions"
-        ).as_posix()
+        default_factory=lambda: (Path(__file__).resolve().parents[2] / "kkr-extensions").as_posix()
     )
     ext_id: str = "omni.mycompany.validation_api"
     # 120 s = "fail-fast diagnostic window" (user-confirmed 2026-04-23). Cold
@@ -99,7 +103,7 @@ class IsaacSimProcessConfig(BaseSettings):
     # to keep polling (call kit_app_start again — second call detects the
     # running process and resumes health polling without re-spawning). Dead →
     # returns `{status: "crashed", log_tail: [...]}` for immediate triage.
-    startup_timeout: float = 120.0
+    startup_timeout: float = Field(default=120.0, gt=0)
 
     instance_id: int = Field(default=1, ge=1, le=2, alias="ISAAC_MCP_INSTANCE_ID")
     app_profile_name: str = Field(default="isaac-sim", alias="ISAAC_MCP_APP_PROFILE")
@@ -119,7 +123,11 @@ class IsaacSimProcessConfig(BaseSettings):
     @property
     def ext_port(self) -> int:
         """Final Extension REST port for this (profile, instance) combo."""
-        base = self.ext_base_port if self.ext_base_port is not None else self.app_profile.default_ext_port
+        base = (
+            self.ext_base_port
+            if self.ext_base_port is not None
+            else self.app_profile.default_ext_port
+        )
         return base + (self.instance_id - 1)
 
     @property
@@ -158,7 +166,8 @@ class IsaacSimProcessConfig(BaseSettings):
 
         if self.health_url is None:
             object.__setattr__(
-                self, "health_url",
+                self,
+                "health_url",
                 f"http://127.0.0.1:{self.ext_port}/validation/v1/health",
             )
         return self
@@ -168,8 +177,8 @@ class ScenarioConfig(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="SCENARIO_", env_file=".env", extra="ignore")
 
     scenarios_dir: str = Field(default="scenarios", alias="SCENARIOS_DIR")
-    default_timeout: float = Field(default=600.0, alias="SCENARIO_DEFAULT_TIMEOUT")
-    default_step_timeout: float = 60.0
+    default_timeout: float = Field(default=600.0, gt=0, alias="SCENARIO_DEFAULT_TIMEOUT")
+    default_step_timeout: float = Field(default=60.0, gt=0)
     default_fail_fast: bool = True
 
 

@@ -9,8 +9,8 @@ Enter when `"Hub failed to launch: child exited with exit code: 1"` occurs.
 
 - Repeat `"Hub failed to launch: child exited with exit
   code: 1"` in startup_log of `kit_app_start`
-- The result is `netstat -ano | findstr :14090` LISTENING, but the new connection is `10061
-  refused`
+- `Get-NetTCPConnection -LocalPort 14090 -State Listen` shows a listener, but
+  the new connection is `10061 refused`
 - `Get-Process -Name hub -ErrorAction SilentlyContinue` returns row even after kit.exe is terminated
 - `%TEMP%/hub-*.lock` / `hub-*.config.json` files remain
 
@@ -23,33 +23,41 @@ New connection refuse → OmniHub init of the next kit fails.
 ## Automatic recovery (currently applied)
 
 `src/omniverse_kit_mcp/modules/process_module.py::_cleanup_orphan_hub`
-Automatically performs on both `stop` / `start`:
--`taskkill /F /IM hub.exe /T`
-- Remove `%TEMP%/hub-*.lock` / `hub-*.config.json` files
+automatically runs on both `stop` / `start`. It first skips cleanup while any
+other `kit.exe` remains alive, then terminates `hub.exe` and removes
+`%TEMP%/hub-*.lock` / `hub-*.config.json` files.
 
 ## Manual recovery (in case of automatic fail)
 
-1. **Force termination of Hub process**:
-   ```bash
-   cmd //c "taskkill /F /IM hub.exe /T"
+1. **Confirm no Kit instance is alive**:
+   ```powershell
+   Get-Process -Name kit -ErrorAction SilentlyContinue
    ```
-   (PowerShell `Stop-Process` is Access Denied)
+   If any row is returned, stop or close that Kit app first. Do not kill the
+   shared Hub while another Kit instance is alive.
 
-2. **Clean up Lock / config file**:
-   ```bash
-   rm -f /c/Users/$USER/AppData/Local/Temp/hub-*.lock /c/Users/$USER/AppData/Local/Temp/hub-*.config.json
+2. **Force termination of Hub process**:
+   ```powershell
+   cmd /c "taskkill /F /IM hub.exe /T"
    ```
 
-3. **Restart the kit**:
-   ```bash
+3. **Clean up lock / config files**:
+   ```powershell
+   Remove-Item -Path (Join-Path $env:TEMP "hub-*.lock") -Force -ErrorAction SilentlyContinue
+   Remove-Item -Path (Join-Path $env:TEMP "hub-*.config.json") -Force -ErrorAction SilentlyContinue
+   ```
+
+4. **Restart the kit**:
+   ```powershell
    .venv/Scripts/python.exe scripts/run_process_module_standalone.py start
    ```
 
 ## Diagnostic tools
 
 - `Get-Process -Name hub -ErrorAction SilentlyContinue` (PowerShell) — confirmed alive
-- `netstat -ano | findstr :14090` — LISTENING OK
-- `ls /c/Users/$USER/AppData/Local/Temp/hub-*` — Check lock/config file
+- `Get-NetTCPConnection -LocalPort 14090 -State Listen -ErrorAction SilentlyContinue`
+  — listener check
+- `Get-ChildItem -Path $env:TEMP -Filter "hub-*"` — Check lock/config files
 
 ## Related Boundaries
 

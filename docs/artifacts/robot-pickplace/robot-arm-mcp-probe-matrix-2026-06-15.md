@@ -1,9 +1,15 @@
 # Robot Arm MCP Probe Matrix - 2026-06-15
 
+> Historical baseline: this artifact preserves robot-arm probe evidence and
+> pre-current tool-count observations from the 2026-06-15 working tree. Do not
+> copy its 143/146-era tool counts as current instructions; use
+> `docs/tool-catalog.md`, `tests/unit/test_tools_registration.py`, and
+> `scripts/verify_mcp_sync.py` for the live surface.
+
 ## Scope
 
 This artifact records MCP probe evidence for Isaac Sim built-in robot arm
-profiles in the current working tree.
+profiles in the 2026-06-15 working tree.
 
 Probe success is not pick/place validation. A profile is only
 `validated_pick_place` when there is durable live pick/place proof. Capability
@@ -2721,8 +2727,8 @@ MCP controllability and do not promote or demote profile status.
 
 | profile | reason |
 |---|---|
-| `franka_panda` | profile-selected playback repeatability proof failed on cycle 2: the cache-fix rerun avoided the prior ParallelGripper NoneType crash but failed with insufficient lift for durable proof |
-| `factory_franka` | direct Franka-family playback trials reached no durable lift/place proof, and a deeper combined-Z offset trial degraded simulation/status/log calls |
+| `franka_panda` | profile-selected playback repeatability validation failed on cycle 2: the cache-fix rerun avoided the prior ParallelGripper NoneType crash but failed with insufficient lift for durable validation |
+| `factory_franka` | direct Franka-family playback trials reached no durable lift/place validation, and a deeper combined-Z offset trial degraded simulation/status/log calls |
 
 ## Full Catalog Coverage
 

@@ -9,7 +9,12 @@ This document consolidates six read-only GPT-5.5 xhigh subagent reviews plus a
 parent integration review. It is a plan artifact only; it does not change the
 current MCP runtime behavior.
 
-## Current State
+> Historical status (2026-06-27): this artifact describes the MCP surface as of
+> 2026-06-22. For the live tool count and current surface contract, use the
+> generated `docs/tool-catalog.md`, `tests/unit/test_tools_registration.py`, and
+> `scripts/verify_mcp_sync.py`.
+
+## Current State at Creation
 
 - The default MCP surface exposes 152 tools in `docs/tool-catalog.md`.
 - `create_mcp_server()` registers all module and scenario tools in default

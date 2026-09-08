@@ -1,4 +1,4 @@
-"""Stage service — USD Stage operations (live Isaac Sim environment).
+"""Stage service — USD Stage operations (live Kit app environment).
 
 All omni.*/pxr.* imports are lazy (inside functions) per API rule #7.
 """

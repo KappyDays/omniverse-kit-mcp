@@ -1,4 +1,4 @@
-"""Simulation service — timeline control (live Isaac Sim environment).
+"""Simulation service — timeline control (live Kit app environment).
 
 All omni.*/pxr.* imports are lazy (inside functions) per API rule #7.
 """
@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 
 
 class SimulationService:
-    """Controls Isaac Sim simulation timeline via omni.timeline."""
+    """Controls the selected Kit app simulation timeline via omni.timeline."""
 
     async def play(self) -> dict[str, Any]:
         import omni.timeline  # lazy

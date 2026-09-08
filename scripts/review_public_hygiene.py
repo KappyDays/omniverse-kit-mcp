@@ -14,6 +14,7 @@ the current local day.
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
 import os
 import re
@@ -56,6 +57,77 @@ SECRET_LIKE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("slack_token", re.compile(r"\bxox" + r"[baprs]-[A-Za-z0-9-]{20,}\b")),
 )
 SECRET_LIKE_LABELS = frozenset(label for label, _ in SECRET_LIKE_PATTERNS)
+
+_IP_LITERAL = re.compile(
+    r"(?<![\w:])(?:[0-9a-fA-F]{0,4}:){2,}[0-9a-fA-F:.]*(?:%[\w.-]+)?(?![\w:])"
+    r"|(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])"
+)
+_EMAIL_LITERAL = re.compile(
+    r"(?<![\w.+-])[A-Za-z0-9][A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]*@"
+    r"[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,63}(?![\w.-])"
+)
+_DOCUMENTATION_NETWORKS = tuple(ipaddress.ip_network(value) for value in (
+    "192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "2001:db8::/32",
+))
+# Exact public DNS service identities, not arbitrary deployment hosts/ranges:
+# developers.google.com/speed/public-dns/docs/using
+# developers.cloudflare.com/1.1.1.1/ip-addresses/
+_PUBLIC_DNS = frozenset(ipaddress.ip_address(value) for value in (
+    "8.8.8.8", "8.8.4.4", "1.1.1.1", "1.0.0.1",
+    "2001:4860:4860::8888", "2001:4860:4860::8844",
+    "2606:4700:4700::1111", "2606:4700:4700::1001",
+))
+_NETWORK_EMAIL_LABELS = frozenset({"private_ip_literal", "public_ip_literal", "personal_email"})
+CONTENT_SCOPE = "UTF-8 text and sensitive file names; other binary content is not inspected"
+
+
+def _ip_label(value: str) -> str | None:
+    try:
+        address = ipaddress.ip_address(value)
+    except ValueError:
+        return None
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+        address = address.ipv4_mapped
+    if address.is_loopback or address.is_unspecified or address in _PUBLIC_DNS:
+        return None
+    if any(address.version == net.version and address in net for net in _DOCUMENTATION_NETWORKS):
+        return None
+    return "public_ip_literal" if address.is_global else "private_ip_literal"
+
+
+def _personal_email(value: str) -> bool:
+    domain = value.rsplit("@", 1)[1].lower()
+    # Only reserved examples and GitHub's published developer noreply identity.
+    # Other real author/contact addresses are not implicitly allowlisted.
+    return not (
+        domain.endswith((".example", ".invalid", ".test", ".localhost"))
+        or any(domain == item or domain.endswith("." + item)
+               for item in ("example.com", "example.org", "example.net"))
+        or domain == "users.noreply.github.com"
+    )
+
+
+def _network_email_labels(text: str) -> set[str]:
+    labels = {label for match in _IP_LITERAL.finditer(text) if (label := _ip_label(match.group()))}
+    if any(_personal_email(match.group()) for match in _EMAIL_LITERAL.finditer(text)):
+        labels.add("personal_email")
+    return labels
+
+
+def _sensitive_file_label(rel: str) -> str | None:
+    name = Path(rel).name.lower()
+    if name.endswith((".example", ".sample", ".template")):
+        return None  # Template contents are still scanned.
+    if name == "local_scene_defaults.json":
+        return "private_site_config"
+    if name in {".env", ".envrc"} or name.startswith(".env.") or name.endswith(".env"):
+        return "environment_file"
+    if (name.endswith((".key", ".pem", ".p12", ".pfx", ".jks", ".keystore"))
+            or name in {"id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "credentials", ".netrc", ".pypirc"}
+            or re.fullmatch(r"(?:.*[._-])?(?:credentials|secrets?)(?:[._-].*)?\.(?:json|ya?ml|toml|ini)", name)
+            or re.fullmatch(r"(?:service[-_]account|client[-_]secret)(?:[._-].*)?\.json", name)):
+        return "credential_file"
+    return None
 
 SENSITIVE_IDENTIFIER_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
@@ -138,6 +210,9 @@ class PushDecision:
 
 
 def _redact_output_text(value: str) -> str:
+    if any(pattern.search(value) for _label, pattern in SECRET_LIKE_PATTERNS):
+        # A key-name match alone must not leave its value exposed beside it.
+        return "<redacted-sensitive-text>"
     redacted = value
     for label, pattern in (
         DISALLOWED_PATH_PATTERNS
@@ -158,7 +233,12 @@ def _redact_output_text(value: str) -> str:
             redacted,
             flags=re.IGNORECASE,
         )
-    return redacted
+    redacted = _IP_LITERAL.sub(
+        lambda match: "<network-address>" if _ip_label(match.group()) else match.group(), redacted
+    )
+    return _EMAIL_LITERAL.sub(
+        lambda match: "<personal-email>" if _personal_email(match.group()) else match.group(), redacted
+    )
 
 
 def _redact_finding_for_output(finding: Finding) -> Finding:
@@ -166,7 +246,9 @@ def _redact_finding_for_output(finding: Finding) -> Finding:
         source=finding.source,
         label=finding.label,
         detail=_redact_output_text(finding.detail),
-        sample=_redact_output_text(finding.sample),
+        sample=(f"<redacted:{finding.label}>"
+                if finding.label in SECRET_LIKE_LABELS | _NETWORK_EMAIL_LABELS
+                else _redact_output_text(finding.sample)),
         commit=finding.commit,
         reachability=finding.reachability,
         public_presence=finding.public_presence,
@@ -191,13 +273,21 @@ def _git_output(project: Path, *args: str, check: bool = True) -> str:
 
 
 def _tracked_files(project: Path) -> list[str]:
-    return _git_output(project, "ls-files").splitlines()
+    return [
+        rel
+        for rel in _git_output(project, "ls-files", "-z").split("\0")
+        if rel
+    ]
 
 
 def _untracked_files(project: Path) -> list[str]:
-    return _git_output(
-        project, "ls-files", "--others", "--exclude-standard"
-    ).splitlines()
+    return [
+        rel
+        for rel in _git_output(
+            project, "ls-files", "--others", "--exclude-standard", "-z"
+        ).split("\0")
+        if rel
+    ]
 
 
 def _is_generated_reference(rel: str) -> bool:
@@ -218,6 +308,16 @@ def _scan_text(
 ) -> list[Finding]:
     findings: list[Finding] = []
     for line_no, line in enumerate(text.splitlines(), start=1):
+        network_email_labels = _network_email_labels(line)
+        sensitive_line = network_email_labels or any(
+            pattern.search(line) for _label, pattern in SECRET_LIKE_PATTERNS
+        )
+        sample = "<redacted-sensitive-line>" if sensitive_line else line.strip()[:240]
+        for label in sorted(network_email_labels):
+            findings.append(Finding(
+                source, label, f"{detail}:{line_no}", f"<redacted:{label}>",
+                commit=commit, reachability=reachability,
+            ))
         for label, pattern in (
             DISALLOWED_PATH_PATTERNS
             + SECRET_LIKE_PATTERNS
@@ -229,7 +329,7 @@ def _scan_text(
                         source=source,
                         label=label,
                         detail=f"{detail}:{line_no}",
-                        sample=line.strip()[:240],
+                        sample=sample,
                         commit=commit,
                         reachability=reachability,
                     )
@@ -240,7 +340,7 @@ def _scan_text(
                     source=source,
                     label="split_windows_user_path",
                     detail=f"{detail}:{line_no}",
-                    sample=line.strip()[:240],
+                    sample=sample,
                     commit=commit,
                     reachability=reachability,
                 )
@@ -269,6 +369,8 @@ def _pattern_for_label(label: str) -> re.Pattern[str] | None:
 
 
 def _label_present_in_text(label: str, text: str) -> bool:
+    if label in _NETWORK_EMAIL_LABELS:
+        return label in _network_email_labels(text)
     if label == "split_windows_user_path":
         return any(_looks_like_split_user_path(line) for line in text.splitlines())
     pattern = _pattern_for_label(label)
@@ -279,6 +381,8 @@ def _scan_worktree_file(project: Path, source: str, rel: str) -> list[Finding]:
     findings: list[Finding] = []
     if _is_generated_reference(rel):
         return [Finding(source, "generated_reference", rel)]
+    if label := _sensitive_file_label(rel):
+        return [Finding(source, label, rel)]
 
     path = project / rel
     try:
@@ -287,6 +391,8 @@ def _scan_worktree_file(project: Path, source: str, rel: str) -> list[Finding]:
         return findings
     except FileNotFoundError:
         return findings
+    except OSError as exc:
+        return [Finding(source, "unreadable_file", f"{rel}: {type(exc).__name__}")]
     findings.extend(_scan_text(source, rel, text, path=rel))
     return findings
 
@@ -297,6 +403,60 @@ def scan_current_tree(project: Path) -> list[Finding]:
         findings.extend(_scan_worktree_file(project, "current-tree", rel))
     for rel in _untracked_files(project):
         findings.extend(_scan_worktree_file(project, "untracked-tree", rel))
+    return findings
+
+
+def scan_staged_index(project: Path) -> list[Finding]:
+    """Scan every index blob, including unchanged tracked files; never read worktree content."""
+    entries: dict[str, list[tuple[str, str, str]]] = {}
+    for entry in _git_output(project, "ls-files", "--stage", "-z").split("\0"):
+        if entry:
+            metadata, rel = entry.split("\t", 1)
+            entries.setdefault(rel, []).append(tuple(metadata.split()))
+    findings: list[Finding] = []
+    blobs: list[tuple[str, str]] = []
+    for rel in sorted(entries):
+        label = "generated_reference" if _is_generated_reference(rel) else _sensitive_file_label(rel)
+        if label:
+            findings.append(Finding("staged-index", label, rel))
+            continue
+        indexed = entries.get(rel, [])
+        if len(indexed) != 1 or indexed[0][2] != "0":
+            findings.append(Finding("staged-index", "unmerged_index", rel))
+            continue
+        mode, object_id, _stage = indexed[0]
+        if mode not in {"100644", "100755", "120000"}:
+            findings.append(Finding("staged-index", "unsupported_index_entry", rel))
+            continue
+        blobs.append((rel, object_id))
+    if not blobs:
+        return findings
+    # Read immutable index objects in one Git process; worktree edits cannot
+    # replace the bytes being checked, and hook cost does not scale by spawn time.
+    output = subprocess.run(
+        ["git", "-C", str(project), "cat-file", "--batch"], check=True,
+        input=("\n".join(object_id for _rel, object_id in blobs) + "\n").encode("ascii"),
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+    ).stdout
+    cursor = 0
+    for rel, object_id in blobs:
+        end_header = output.find(b"\n", cursor)
+        header = output[cursor:end_header].split()
+        if (end_header < cursor or len(header) != 3
+                or header[0] != object_id.encode("ascii") or header[1] != b"blob"):
+            raise ValueError(f"Invalid index blob response for {rel}")
+        size = int(header[2])
+        start, end = end_header + 1, end_header + 1 + size
+        if size < 0 or output[end:end + 1] != b"\n":
+            raise ValueError(f"Incomplete index blob response for {rel}")
+        blob = output[start:end]
+        cursor = end + 1
+        try:
+            text = blob.decode("utf-8")
+        except UnicodeDecodeError:
+            continue  # Explicit CONTENT_SCOPE; sensitive binary names were checked above.
+        findings.extend(_scan_text("staged-index", rel, text, path=rel))
     return findings
 
 
@@ -371,6 +531,8 @@ def _public_ref_presence(
     result = _git(project, "show", f"{public_ref}:{rel}", check=False)
     if result.returncode != 0:
         return "absent_from_public_ref"
+    if _sensitive_file_label(rel) == label:
+        return "present_on_public_ref"
     if _label_present_in_text(label, result.stdout):
         return "present_on_public_ref"
     return "absent_from_public_ref"
@@ -448,6 +610,17 @@ def _scan_commit_added_lines(
     subject = _git_output(project, "show", "-s", "--format=%h %s", commit).strip()
     diff = _git_output(project, "show", "--format=", "--unified=0", "--no-ext-diff", commit)
     findings: list[Finding] = []
+    changed_paths = _git_output(
+        project, "diff-tree", "--root", "--no-commit-id", "--name-only", "-r", "-m",
+        "--diff-filter=ACMR", "-z", commit,
+    ).split("\0")
+    for rel in sorted(set(changed_paths) - {""}):
+        if label := _sensitive_file_label(rel):
+            findings.append(Finding(
+                "history-path", label, f"{subject} {rel}", commit=full_commit,
+                reachability=reachability,
+                public_presence=_public_ref_presence(project, public_ref, rel, label, reachability),
+            ))
     current_file = "<unknown>"
     for line in diff.splitlines():
         if line.startswith("+++ b/"):
@@ -556,7 +729,7 @@ def _push_decision(findings: list[Finding]) -> PushDecision:
         1
         for finding in findings
         if finding.reachability is None
-        and finding.source in {"current-tree", "untracked-tree"}
+        and finding.source in {"current-tree", "untracked-tree", "staged-index"}
     )
     present_on_public_ref_count = sum(
         1
@@ -611,6 +784,8 @@ def _push_decision(findings: list[Finding]) -> PushDecision:
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", type=Path, default=PROJECT)
+    parser.add_argument("--staged", action="store_true",
+                        help="scan all index blobs (including unchanged files), without worktree/history scanning")
     range_group = parser.add_mutually_exclusive_group()
     range_group.add_argument(
         "--base",
@@ -659,7 +834,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
             "public-safe review summaries; scan logic is unchanged"
         ),
     )
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.staged and (args.base or args.since or args.today or args.date or args.public_ref
+                        or args.head != "HEAD"):
+        parser.error("--staged is an index-only mode; do not combine it with history options")
+    return args
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -668,23 +847,28 @@ def main(argv: list[str] | None = None) -> int:
     head = args.head
     history_commits: list[str] | None = None
     try:
-        if args.today:
+        if args.staged:
+            since, base, public_ref = None, None, None
+        elif args.today:
             since = _today_since_expression()
         elif args.date:
             since = _date_since_expression(args.date)
         else:
             since = args.since
-        if since:
+        if args.staged:
+            pass
+        elif since:
             base, history_commits = _base_and_commits_since(project, head, since)
         else:
             base = args.base if args.base else _default_base(project, head)
-        public_ref = None if args.skip_history else _resolve_public_ref(project, args.public_ref)
+        if not args.staged:
+            public_ref = None if args.skip_history else _resolve_public_ref(project, args.public_ref)
     except ValueError as exc:
         print(f"Public repository hygiene review error: {exc}", file=sys.stderr)
         return 2
 
-    findings = scan_current_tree(project)
-    if not args.skip_history:
+    findings = scan_staged_index(project) if args.staged else scan_current_tree(project)
+    if not args.skip_history and not args.staged:
         findings.extend(
             scan_history(
                 project,
@@ -695,7 +879,7 @@ def main(argv: list[str] | None = None) -> int:
             )
         )
 
-    if args.skip_history:
+    if args.skip_history or args.staged:
         range_text = "skipped"
     elif since:
         range_text = f"{base}..{head} (since {since})" if base else "none"
@@ -714,6 +898,8 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(
             {
                 "ok": not findings,
+                "scan_mode": "staged-index" if args.staged else "working-tree",
+                "content_scope": CONTENT_SCOPE,
                 "project": output_project,
                 "history_range": range_text,
                 "public_ref": public_ref,
@@ -729,6 +915,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if findings:
         print("Public repository hygiene review failed:")
+        print(f"  content scope: {CONTENT_SCOPE}")
         print(f"  project: {output_project}")
         print(f"  history range: {range_text}")
         if public_ref:
@@ -760,6 +947,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     print("Public repository hygiene review OK")
+    print(f"  content scope: {CONTENT_SCOPE}")
     print(f"  project: {output_project}")
     print(f"  history range: {range_text}")
     if public_ref:

@@ -8,13 +8,16 @@ after a tool addition / removal.
 
 from __future__ import annotations
 
+import ast
 import re
 from pathlib import Path
 
 import pytest
 
 from omniverse_kit_mcp.mcp.server import create_mcp_server
-from scripts.generate_tool_catalog import _full_catalog_config
+from omniverse_kit_mcp.tools.tool_profiles import PROFILE_APP, TOOL_METADATA
+from scripts import generate_tool_catalog
+from scripts.generate_tool_catalog import _full_catalog_config, render_catalog
 from scripts.verify_mcp_sync import _tool_surface_env
 from tests.unit.test_tools_registration import (
     EXPECTED_ALL_TOOLS,
@@ -24,8 +27,40 @@ from tests.unit.test_tools_registration import (
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 CATALOG = PROJECT_ROOT / "docs" / "tool-catalog.md"
+TOOL_SOURCE_FILES = (
+    PROJECT_ROOT / "src" / "omniverse_kit_mcp" / "tools" / "module_tools.py",
+    PROJECT_ROOT / "src" / "omniverse_kit_mcp" / "tools" / "scenario_tools.py",
+)
+MAX_TOOL_DESCRIPTION_CHARS = 450
+TOOL_DESCRIPTION_LENGTH_ALLOWLIST: frozenset[str] = frozenset()
+MISLEADING_TOOL_DESCRIPTION_PHRASES = frozenset({
+    "debugging window_capture auto-detection",
+    "debug draw overlay",
+    "debug visualization",
+    "diagnostic only:",
+    "durable live proof",
+    "false positive",
+    "intentional proof diagnostics",
+    "isaac sim 6.0 play-burst semantics",
+    "legacy-compatible variant",
+    "live proof loops",
+    "localhost trusted",
+    "nova carter spec",
+    "pick/place proof",
+    "robot probe contract checks",
+    "scriptnode/controller debugging",
+    "spec §",
+    "copy only redacted stable fields",
+    "result-shape/error-fallback fields",
+    "source mtimes",
+    "verification-on-demand.jsonl",
+    "write-order evidence",
+    "write-order proof",
+})
+CATALOG_INDENT_ARTIFACT_RE = re.compile(r" {8,}")
 
 _TOOL_HEADING = re.compile(r"^### `([a-z0-9_]+)`$", re.MULTILINE)
+_TOOL_DESCRIPTION_FIELD_INVENTORY_RE = re.compile(r"\b(?:data\.)?diagnostics\.[A-Za-z_]")
 
 
 @pytest.fixture(scope="module")
@@ -72,6 +107,51 @@ def test_catalog_has_tool_count_line(catalog_tools):
     )
 
 
+def test_catalog_title_is_multi_app_neutral():
+    first_line = CATALOG.read_text(encoding="utf-8").splitlines()[0]
+    assert first_line == "# Omniverse Kit MCP — Tool Catalog"
+
+
+def test_catalog_header_distinguishes_full_from_app_tool_profile():
+    text = CATALOG.read_text(encoding="utf-8")
+
+    assert "`MCP_SERVER_TOOL_PROFILE=full` compatibility surface" in text
+    assert "slim `app` tool profile hides elevated or compatibility-only tools" in text
+    assert "default `app` tool profile hides" not in text
+    assert "`mcp_runtime_info`" in text
+
+
+def test_catalog_toc_singularizes_one_tool():
+    text = CATALOG.read_text(encoding="utf-8")
+    assert not re.search(r"\b1 tools\b", text)
+
+
+def test_catalog_matches_current_rendered_content():
+    rendered, _total, _group_count = render_catalog()
+    assert CATALOG.read_text(encoding="utf-8") == rendered
+
+
+def test_generate_tool_catalog_check_mode_does_not_rewrite_drift(monkeypatch, tmp_path):
+    output = tmp_path / "tool-catalog.md"
+    rendered, _total, _group_count = render_catalog()
+    drifted = rendered + "\n<!-- stale -->\n"
+    output.write_text(drifted, encoding="utf-8")
+    monkeypatch.setattr(generate_tool_catalog, "OUTPUT", output)
+
+    assert generate_tool_catalog.main(["--check"]) == 1
+    assert output.read_text(encoding="utf-8") == drifted
+
+
+def test_generate_tool_catalog_check_mode_passes_when_current(monkeypatch, tmp_path):
+    output = tmp_path / "tool-catalog.md"
+    rendered, _total, _group_count = render_catalog()
+    output.write_text(rendered, encoding="utf-8")
+    monkeypatch.setattr(generate_tool_catalog, "OUTPUT", output)
+
+    assert generate_tool_catalog.main(["--check"]) == 0
+    assert output.read_text(encoding="utf-8") == rendered
+
+
 def test_generated_catalog_config_forces_full_profile(monkeypatch):
     monkeypatch.setenv("MCP_SERVER_TOOL_PROFILE", "core")
 
@@ -94,6 +174,218 @@ def test_verify_mcp_sync_forces_full_profile_env(monkeypatch):
     assert "MCP_SERVER_TOOL_EXCLUDE" not in env
 
 
+def test_registered_tool_descriptions_are_whitespace_clean():
+    mcp = create_mcp_server(_full_catalog_config())
+    offenders = {
+        name: tool.description
+        for name, tool in mcp._tool_manager._tools.items()
+        if tool.description and tool.description != " ".join(tool.description.split())
+    }
+    assert not offenders, (
+        "Registered MCP tool descriptions should be single-paragraph normalized "
+        "text so client UIs do not display raw Python indentation or paragraph "
+        "artifacts: "
+        f"{sorted(offenders)}"
+    )
+
+
 def test_catalog_has_no_unclassified_group():
     text = CATALOG.read_text(encoding="utf-8")
     assert "## Unclassified" not in text
+
+
+def test_catalog_descriptions_do_not_preserve_docstring_indentation():
+    in_fence = False
+    offenders: list[str] = []
+    for lineno, line in enumerate(CATALOG.read_text(encoding="utf-8").splitlines(), start=1):
+        if line.startswith("```"):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        if CATALOG_INDENT_ARTIFACT_RE.search(line):
+            offenders.append(f"{lineno}: {line}")
+
+    assert not offenders, (
+        "Generated catalog text should not preserve raw docstring indentation. "
+        f"Regenerate docs/tool-catalog.md after fixing: {offenders[:10]}"
+    )
+
+
+def _tool_docstrings() -> dict[str, str]:
+    docstrings: dict[str, str] = {}
+    for source_path in TOOL_SOURCE_FILES:
+        tree = ast.parse(source_path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.AsyncFunctionDef):
+                continue
+            if node.name not in EXPECTED_ALL_TOOLS:
+                continue
+            docstring = ast.get_docstring(node)
+            if docstring:
+                docstrings[node.name] = " ".join(docstring.split())
+    return docstrings
+
+
+def test_public_tool_descriptions_stay_concise():
+    docstrings = _tool_docstrings()
+    stale_allowlist = TOOL_DESCRIPTION_LENGTH_ALLOWLIST - frozenset(docstrings)
+    assert not stale_allowlist, (
+        "Tool description length allowlist has stale entries: "
+        f"{sorted(stale_allowlist)}"
+    )
+
+    offenders = {
+        name: len(description)
+        for name, description in docstrings.items()
+        if len(description) > MAX_TOOL_DESCRIPTION_CHARS
+        and name not in TOOL_DESCRIPTION_LENGTH_ALLOWLIST
+    }
+    assert not offenders, (
+        "Public MCP tool descriptions should stay concise because docstrings "
+        "are exposed in tool pickers and docs/tool-catalog.md. Shorten these "
+        "or add an explicit safety-critical allowlist entry: "
+        f"{dict(sorted(offenders.items()))}"
+    )
+
+
+def test_public_tool_descriptions_avoid_misleading_audit_phrases():
+    docstrings = _tool_docstrings()
+    offenders: dict[str, list[str]] = {}
+    for name, description in docstrings.items():
+        lowered = description.lower()
+        matches = [
+            phrase
+            for phrase in MISLEADING_TOOL_DESCRIPTION_PHRASES
+            if phrase in lowered
+        ]
+        if matches:
+            offenders[name] = matches
+
+    assert not offenders, (
+        "Public MCP tool descriptions should avoid audit phrases that make "
+        "tools look debug-only, proof-internal, or less useful to Omniverse "
+        f"App users: {dict(sorted(offenders.items()))}"
+    )
+
+
+def test_public_tool_descriptions_keep_failure_field_inventory_out_of_picker_text():
+    docstrings = _tool_docstrings()
+    offenders: dict[str, list[str]] = {}
+    for name, description in docstrings.items():
+        matches: list[str] = []
+        if _TOOL_DESCRIPTION_FIELD_INVENTORY_RE.search(description):
+            matches.append("diagnostics.* field")
+        if "fallback_tool_order" in description:
+            matches.append("fallback_tool_order")
+        if "error_code" in description:
+            matches.append("error_code")
+        if "step_id" in description:
+            matches.append("step_id")
+        if matches:
+            offenders[name] = matches
+
+    assert not offenders, (
+        "Public MCP tool descriptions are picker text, not diagnostic maps. "
+        "Keep field inventories in docs/tool-diagnostic-map.md instead: "
+        f"{dict(sorted(offenders.items()))}"
+    )
+
+
+def test_asset_search_description_routes_after_official_catalog():
+    docstrings = _tool_docstrings()
+    description = docstrings["asset_search"]
+
+    assert "fallback when official_asset_search is unavailable or misses" in (
+        description
+    )
+    assert "before building a scene" not in description
+
+
+def test_kit_command_execute_description_marks_advanced_bridge():
+    docstrings = _tool_docstrings()
+    description = docstrings["kit_command_execute"]
+
+    assert "Advanced Kit command-registry bridge" in description
+    assert "no first-class MCP tool" in description
+    assert "parseable result, not a tool failure" in description
+    assert "Common names include" not in description
+    assert "CreateConveyorBelt" not in description
+
+
+def test_kit_python_run_description_marks_elevated_bridge():
+    docstrings = _tool_docstrings()
+    description = docstrings["kit_python_run"]
+
+    assert "Advanced full-profile Python bridge" in description
+    assert "trusted local automation" in description
+    assert "no first-class MCP tool" in description
+    assert "Executes unsandboxed" in description
+    assert "ok/stdout/stderr/error/traceback" not in description
+    assert "return_keys values" not in description
+
+
+def test_full_profile_only_helper_descriptions_mark_profile_boundary():
+    docstrings = _tool_docstrings()
+    omitted_from_app = {
+        name
+        for name, meta in TOOL_METADATA.items()
+        if PROFILE_APP not in meta.default_profiles
+    }
+    expected_markers = {
+        "extension_deactivate": "Full-profile extension recovery helper",
+        "extension_list_all": "Full-profile extension inventory helper",
+        "external_asset_convert": "Full-profile compatibility helper",
+        "external_asset_download": "Full-profile compatibility helper",
+        "external_asset_search": "Full-profile compatibility helper",
+        "kit_python_run": "Advanced full-profile Python bridge",
+        "robot_install_franka_pick_place_playback_demo": "low-level Franka-family",
+    }
+
+    assert omitted_from_app == set(expected_markers)
+    for name, marker in expected_markers.items():
+        assert marker in docstrings[name]
+
+    assert "official_asset_search and asset_search miss" in (
+        docstrings["external_asset_search"]
+    )
+    assert "Prepare-only: does not place the asset in the stage" in (
+        docstrings["external_asset_download"]
+    )
+    assert "Prepare-only: no stage_load_usd/file:// placement" in (
+        docstrings["external_asset_convert"]
+    )
+    assert "prefer extension_get_info/extension_reload" in (
+        docstrings["extension_deactivate"]
+    )
+    assert "host-local extension paths" in docstrings["extension_list_all"]
+
+
+def test_official_asset_descriptions_keep_diagnostic_inventory_out_of_picker_text():
+    docstrings = _tool_docstrings()
+    official_descriptions = {
+        name: docstrings[name]
+        for name in (
+            "official_asset_search",
+            "official_asset_resolve",
+            "official_asset_get",
+            "official_asset_verify",
+        )
+    }
+
+    assert "ranked URL ids plus verify_required_before_use" in (
+        official_descriptions["official_asset_search"]
+    )
+    assert "loadable USD/MDL candidates" in (
+        official_descriptions["official_asset_resolve"]
+    )
+    assert "Return one official asset/material catalog entry" in (
+        official_descriptions["official_asset_get"]
+    )
+    assert "Treat success as usable only when verification_status is load_verified" in (
+        official_descriptions["official_asset_verify"]
+    )
+    for description in official_descriptions.values():
+        assert "data.diagnostics" not in description
+        assert "candidate_counts" not in description
+        assert "fallback_tool_order" not in description

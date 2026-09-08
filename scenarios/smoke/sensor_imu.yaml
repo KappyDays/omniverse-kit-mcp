@@ -2,8 +2,8 @@ apiVersion: isaacsim.validation/v1
 kind: Scenario
 metadata:
   id: sensor_imu
-  name: "Phase G: NovaCarter chassis → attach IMUSensor → assert prim exists"
-  tags: [smoke, sensor, phase-g, imu]
+  name: "IMU sensor smoke: NovaCarter chassis → attach IMUSensor → assert prim exists"
+  tags: [smoke, sensor, imu]
 
 spec:
   defaults:

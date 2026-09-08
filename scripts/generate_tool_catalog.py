@@ -9,12 +9,17 @@ Re-run on every tool change:
 
     .venv/Scripts/python.exe scripts/generate_tool_catalog.py
 
+Check without rewriting:
+
+    .venv/Scripts/python.exe scripts/generate_tool_catalog.py --check
+
 `tests/unit/test_tool_catalog_sync.py` then guards against drift between
 the catalog file and the frozenset SoT in test_tools_registration.
 """
 
 from __future__ import annotations
 
+import argparse
 import inspect
 import re
 import sys
@@ -37,7 +42,7 @@ OUTPUT = PROJECT_ROOT / "docs" / "tool-catalog.md"
 
 
 def _render_tool(name: str, tool) -> str:
-    description = (tool.description or "").strip()
+    description = " ".join((tool.description or "").split())
     params = tool.parameters or {}
     props = params.get("properties") or {}
     required = set(params.get("required") or [])
@@ -104,12 +109,16 @@ def _extract_header(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
 
+def _tool_count_label(count: int) -> str:
+    return "tool" if count == 1 else "tools"
+
+
 def _full_catalog_config() -> AppConfig:
-    """Build config for the generated canonical full-mode catalog."""
+    """Build config for the generated canonical full-profile catalog."""
     return AppConfig(mcp_server=MCPServerConfig(tool_profile=PROFILE_FULL))
 
 
-def main() -> int:
+def render_catalog() -> tuple[str, int, int]:
     config = _full_catalog_config()
     mcp = create_mcp_server(config)
     tools = mcp._tool_manager._tools
@@ -120,14 +129,18 @@ def main() -> int:
 
     total = sum(len(v) for v in grouped.values())
     lines: list[str] = []
-    lines.append("# Isaac-sim MCP — Tool Catalog")
+    lines.append("# Omniverse Kit MCP — Tool Catalog")
     lines.append("")
     lines.append(
-        "Auto-generated from the live FastMCP server. Regenerate with "
-        "`.venv/Scripts/python.exe scripts/generate_tool_catalog.py` after "
-        "any tool addition / removal / signature change. "
-        "`tests/unit/test_tool_catalog_sync.py` fails if this file drifts "
-        "out of sync with the `EXPECTED_MODULE_TOOLS` / "
+        "Auto-generated from the live FastMCP server using the canonical "
+        "`MCP_SERVER_TOOL_PROFILE=full` compatibility surface. The slim "
+        "`app` tool profile hides elevated or compatibility-only tools; check "
+        "`mcp_runtime_info` on a running server, or the profile section in "
+        "`docs/mcp-usage-guide.md`, before assuming a listed tool is visible "
+        "in a slim runtime. Regenerate with `.venv/Scripts/python.exe "
+        "scripts/generate_tool_catalog.py` after any tool addition / removal "
+        "/ signature change. `tests/unit/test_tool_catalog_sync.py` fails if "
+        "this file drifts out of sync with the `EXPECTED_MODULE_TOOLS` / "
         "`EXPECTED_SCENARIO_TOOLS` frozenset SoT."
     )
     lines.append("")
@@ -140,9 +153,12 @@ def main() -> int:
         if not bucket:
             continue
         anchor = re.sub(r"[^a-z0-9\- ]", "", title.lower()).replace(" ", "-")
-        lines.append(f"- [{title}](#{anchor}) — {len(bucket)} tools")
+        lines.append(
+            f"- [{title}](#{anchor}) — {len(bucket)} {_tool_count_label(len(bucket))}"
+        )
     if grouped.get("Unclassified"):
-        lines.append(f"- Unclassified ({len(grouped['Unclassified'])})")
+        count = len(grouped["Unclassified"])
+        lines.append(f"- Unclassified ({count} {_tool_count_label(count)})")
     lines.append("")
 
     for title in CATALOG_GROUPS:
@@ -159,9 +175,40 @@ def main() -> int:
         for name, tool in grouped["Unclassified"]:
             lines.append(_render_tool(name, tool))
 
+    group_count = sum(1 for v in grouped.values() if v)
+    return "\n".join(lines).rstrip() + "\n", total, group_count
+
+
+def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="verify docs/tool-catalog.md is current without rewriting it",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parse_args(argv)
+    catalog, total, group_count = render_catalog()
+    if args.check:
+        if not OUTPUT.exists():
+            print(f"Missing {OUTPUT}; run scripts/generate_tool_catalog.py", file=sys.stderr)
+            return 1
+        current = OUTPUT.read_text(encoding="utf-8")
+        if current != catalog:
+            print(
+                f"{OUTPUT} is out of sync; run scripts/generate_tool_catalog.py",
+                file=sys.stderr,
+            )
+            return 1
+        print(f"{OUTPUT} is current — {total} tools across {group_count} groups")
+        return 0
+
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
-    OUTPUT.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
-    print(f"Wrote {OUTPUT} — {total} tools across {sum(1 for v in grouped.values() if v)} groups")
+    OUTPUT.write_text(catalog, encoding="utf-8")
+    print(f"Wrote {OUTPUT} — {total} tools across {group_count} groups")
     return 0
 
 

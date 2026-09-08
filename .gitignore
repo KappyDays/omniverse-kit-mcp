@@ -4,6 +4,23 @@
 !.env.example
 !.env.*.example
 
+# Local credentials and private keys; publish only reviewed placeholder templates.
+*.env
+!*.env.example
+.envrc
+*.pem
+*.key
+*.p12
+*.pfx
+.secrets/
+.codex-local/
+
+# Local research documents, captures and audit/download scratch space.
+/tmp/
+
+# Optional private site bindings for the generic mouse-interaction demo.
+/kkr-extensions/omni.mycompany.usd_mouse_interact_demo/local_scene_defaults.json
+
 # Temporary measurement snapshots (probe_mcp_surface.py)
 tmp_*.json
 

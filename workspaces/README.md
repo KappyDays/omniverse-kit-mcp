@@ -4,12 +4,29 @@ This directory is a workspace for **using** the omniverse-kit-mcp server. For se
 
 ## Usage pattern
 
-Each instance folder = 1 MCP host session (Claude Code or codex) = Kit MCP entry provided for the corresponding app/instance (~150 tool names). If there is a Codex global MCP entry, it can be displayed together. Multi-app scenario operates two host windows simultaneously.
+Each instance folder = 1 MCP host session (Claude Code or codex) = one Kit
+MCP entry for the corresponding app/instance. The committed entries select
+`ISAAC_MCP_APP_PROFILE` and `ISAAC_MCP_INSTANCE_ID`, but they do not set
+`MCP_SERVER_TOOL_PROFILE`, so startup uses the `full` compatibility tool
+profile. To use the slim `app` workflow surface instead, set
+`MCP_SERVER_TOOL_PROFILE=app` in the host environment or matching workspace
+entry, then restart the MCP host and confirm `tool_profile` with
+`mcp_runtime_info`. If there is a Codex global MCP entry, it can be displayed
+together. Multi-app scenario operates two host windows simultaneously.
 
-Root repo thread is parent/coordinator and only actual Kit MCP verification instance
-When delegating to a thread, use `../docs/invariants/live-worker-coordination.md`
-Follow. This rule is a common operating rule, but live thread operation is currently only available in Codex.
-Verified.
+The root repo thread stays as the parent/coordinator. Actual Kit MCP
+verification belongs in the matching workspace worker thread; when delegating,
+follow `../docs/invariants/live-worker-coordination.md`. This coordination rule
+applies to both app profiles, while live thread creation/reuse is currently a
+Codex workflow.
+
+Keep this split for authority and runtime isolation, not merely for prompt
+size. The parent owns source changes and static checks; the worker owns one
+bounded live acceptance contract and returns a compact terminal result. Do not
+copy full worker history back into the parent or create a worker for static-only
+work. The committed `full` profile remains the compatibility default; profile
+reduction is an optional per-host experiment and must not remove tools required
+by the acceptance contract.
 
 When the user says to launch/open/start Isaac Sim, USD Composer, or another
 Omniverse app, create or continue the matching instance thread from this matrix
@@ -29,15 +46,20 @@ codex                             # Codex CLI entry
 
 ## First use
 
-`.mcp.json` and `.codex/config.toml` are committed in 4 instance folders (`uv --directory ../../..` relative path — host working dir = instance folder → repo root). `cd` + `claude` or `codex` is possible immediately after cloning without additional setup. Separate installation of uv / Isaac Sim / USD Composer — `../setup/CLAUDE.md`. Codex CLI self-installation (`npm install -g @openai/codex`) can be found in the `../README.md` Wiring section.
+`.mcp.json` and `.codex/config.toml` are committed in 4 instance folders
+(`uv --directory ../../..` relative path — host working dir = instance folder
+→ repo root). `cd` + `claude` or `codex` is possible immediately after cloning
+without generating per-machine MCP files. Separate installation of uv, Isaac
+Sim, and USD Composer is covered by `../setup/CLAUDE.md`. Codex CLI
+self-installation (`npm install -g @openai/codex`) is covered in the
+`../README.md` Wiring section.
 
-Code navigation MCPs such as CodeGraph are placed in user/global Codex config. This
-Only 1 Kit MCP entry must be maintained in workspace-local `.codex/config.toml`
-And `tests/unit/test_codex_entrypoint_sync.py` is with sibling `.mcp.json`.
-Verify 1:1 mirror. To use CodeGraph, go to the repo root
-Create `.codegraph/` with `codegraph init -i` and in the workspace folder
-`codex mcp list` to global `codegraph` and workspace kit MCP together
-Just check what you can see.
+Code navigation MCPs such as CodeGraph belong in user/global Codex config. Keep
+exactly 1 Kit MCP entry in each workspace-local `.codex/config.toml`;
+`tests/unit/test_codex_entrypoint_sync.py` verifies it mirrors the sibling
+`.mcp.json`. To use CodeGraph, initialize `.codegraph/` at the repo root with
+`codegraph init -i`, then run `codex mcp list` from a workspace folder and
+confirm both global `codegraph` and the workspace Kit MCP are visible.
 
 ## Scenario → Folder Matrix
 
@@ -57,7 +79,9 @@ Just check what you can see.
 - `{profile}/instance-{N}/.mcp.json` — committed. `uv --directory ../../..` relative path. CC (Claude Code) entry point
 - `{profile}/instance-{N}/.codex/config.toml` — committed. Codex CLI entry point (Kit MCP entry by workspace)
 
-## ExpansionThe procedure for adding a new profile is “New App Profile” in `../docs/invariants/multi-app.md`.
+## Expansion
+
+The procedure for adding a new profile is “New App Profile” in `../docs/invariants/multi-app.md`.
 Follow “Additional Procedures”. When you add a new profile, the corresponding profile folder, instance
 `.mcp.json`, `.codex/config.toml`, profile `CLAUDE.md`, setup registration, config/test
 must move together.

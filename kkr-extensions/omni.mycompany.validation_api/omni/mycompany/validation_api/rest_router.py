@@ -1,4 +1,4 @@
-"""FastAPI router for /validation/v1 endpoints (live Isaac Sim Extension).
+"""FastAPI router for /validation/v1 endpoints (live Kit Extension).
 
 All routes delegate to service singletons that use lazy omni.* imports.
 """
@@ -10,6 +10,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
 
+from .models.commands import KitCommandExecuteRequestModel, KitPythonExecRequestModel
 from .models.character import (
     CharacterLoadCrowdRequestModel,
     CharacterLoadRequestModel,
@@ -20,6 +21,7 @@ from .models.character import (
     CharacterSitOnPrimRequestModel,
     CharacterStopAnimationRequestModel,
 )
+from .services.commands_service import get_commands_service
 from .models.asset import ExternalAssetConvertRequestModel
 from .models.extension import (
     ExtensionActivateRequestModel,
@@ -989,6 +991,8 @@ async def extension_state() -> Any:
 async def extension_trigger(body: ExtensionTriggerRequestModel) -> Any:
     try:
         return _extension.trigger(body.operation, body.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         if _extension._busy:
             raise HTTPException(status_code=409, detail="Extension is busy") from exc
@@ -1842,10 +1846,6 @@ async def extension_get_info(body: ExtensionGetInfoRequestModel) -> Any:
 # ---------------------------------------------------------------------------
 # Kit Commands (D25) — common profile lever over omni.kit.commands.execute
 # ---------------------------------------------------------------------------
-
-from .models.commands import KitCommandExecuteRequestModel, KitPythonExecRequestModel
-from .services.commands_service import get_commands_service
-
 
 @router.post("/commands/execute")
 def commands_execute(body: KitCommandExecuteRequestModel) -> dict[str, Any]:

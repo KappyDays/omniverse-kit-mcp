@@ -219,6 +219,17 @@ async def test_search_category_filter_environments():
 
 
 @pytest.mark.asyncio
+async def test_search_skips_non_loadable_environment_marker():
+    module = AssetModule(_ExplodingClient(), catalog_dir=REAL_CATALOG_DIR)
+    result = await module.search(
+        _meta(), query="forklift", category="environments"
+    )
+
+    assert result.ok
+    assert all(h["name"] != "warehouse_with_forklifts.usd" for h in result.data)
+
+
+@pytest.mark.asyncio
 async def test_search_robot_resolves_robots_url():
     module = AssetModule(_ExplodingClient(), catalog_dir=REAL_CATALOG_DIR)
     result = await module.search(_meta(), query="franka")
@@ -267,7 +278,7 @@ async def test_search_ranks_exact_name_first():
     result = await module.search(_meta(), query="forklift")
 
     assert result.ok and result.data
-    # forklift.usd (exact stem) must outrank warehouse_with_forklifts.usd
+    # forklift.usd (exact stem) must outrank broader substring hits.
     assert result.data[0]["name"].lower().startswith("forklift")
 
 

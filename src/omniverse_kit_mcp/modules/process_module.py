@@ -4,7 +4,7 @@ Launching the Kit app (Isaac Sim, USD Composer, or any registered KitAppProfile)
 is the single most fundamental capability of this MCP server: everything else
 (stage / viewport / character / robot / sensor tools) is a no-op until kit.exe
 is up and ``/validation/v1/health`` responds. The start path has to be
-bullet-proof on a cold boot (no residual env, no warm shader cache).
+robust on a cold boot (no residual env, no warm shader cache).
 
 **Isaac-only ROS env mirroring (``ros_env_required=True`` profiles).**
 NVIDIA ships ``isaac-sim.bat`` as the canonical Isaac launcher. That script
@@ -40,7 +40,7 @@ import subprocess
 import tempfile
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, TextIO
 
 import httpx
 
@@ -66,7 +66,7 @@ class ProcessModule:
         self._config = config
         self._process: subprocess.Popen | None = None
         self._stdout_log_path: Path | None = None
-        self._stdout_handle = None
+        self._stdout_handle: TextIO | None = None
 
     async def start(self) -> dict[str, Any]:
         """Launch the Kit application (or attach to an in-progress one) and wait for health.
@@ -88,7 +88,11 @@ class ProcessModule:
 
         # Branch 1: already healthy → idempotent success.
         if await self._is_process_alive() and await self._check_health():
-            pid = self._process.pid if self._process is not None else await self._resolve_instance_pid()
+            pid = (
+                self._process.pid
+                if self._process is not None
+                else await self._resolve_instance_pid()
+            )
             return {
                 "ok": True,
                 "status": "ready",
@@ -103,7 +107,9 @@ class ProcessModule:
             }
 
         port_process = await self._resolve_port_process_info()
-        if port_process is not None and not self._profile_matches_command_line(port_process["command_line"]):
+        if port_process is not None and not self._profile_matches_command_line(
+            port_process["command_line"]
+        ):
             return {
                 "ok": False,
                 "status": "app_profile_mismatch",
@@ -138,12 +144,17 @@ class ProcessModule:
             cmd = [
                 cfg.effective_kit_exe,
                 cfg.effective_kit_file,
-                "--ext-folder", cfg.ext_folder,
-                "--enable", cfg.ext_id,
+                "--ext-folder",
+                cfg.ext_folder,
+                "--enable",
+                cfg.ext_id,
                 # Force Extension REST port — prevents allow_port_range
                 # fallback (8000-8100 random) that would leave MCP client
                 # talking to the wrong kit.exe instance.
                 f"--/exts/omni.services.transport.server.http/port={cfg.ext_port}",
+                # The validation API includes an elevated arbitrary-Python route.
+                # Never expose it on LAN interfaces by default.
+                "--/exts/omni.services.transport.server.http/host=127.0.0.1",
             ]
             for extra_folder in cfg.extra_ext_folders:
                 cmd.extend(["--ext-folder", extra_folder])
@@ -154,7 +165,11 @@ class ProcessModule:
             _STARTUP_LOG_DIR.mkdir(parents=True, exist_ok=True)
             swept = _sweep_old_logs()
             if swept:
-                logger.info("Swept %d old kit startup logs (> %d days)", swept, _STARTUP_LOG_TTL_SECONDS // 86400)
+                logger.info(
+                    "Swept %d old kit startup logs (> %d days)",
+                    swept,
+                    _STARTUP_LOG_TTL_SECONDS // 86400,
+                )
             self._stdout_log_path = _STARTUP_LOG_DIR / f"kit_{int(time.time())}.log"
             self._stdout_handle = self._stdout_log_path.open("w", encoding="utf-8")
 
@@ -165,13 +180,18 @@ class ProcessModule:
                 env.get("ROS_DISTRO"),
                 env.get("RMW_IMPLEMENTATION"),
             )
-            self._process = subprocess.Popen(
+            self._process = await asyncio.to_thread(
+                subprocess.Popen,
                 cmd,
                 stdin=subprocess.DEVNULL,  # CRITICAL: must NOT inherit parent stdin
                 stdout=self._stdout_handle,
                 stderr=subprocess.STDOUT,
                 env=env,
-                creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if hasattr(subprocess, "CREATE_NEW_PROCESS_GROUP") else 0,
+                creationflags=(
+                    subprocess.CREATE_NEW_PROCESS_GROUP
+                    if hasattr(subprocess, "CREATE_NEW_PROCESS_GROUP")
+                    else 0
+                ),
             )
             # Why stdin=DEVNULL: when MCP server (omniverse-kit-mcp) is launched by
             # Claude Code via stdio, its stdin is the bidirectional MCP protocol
@@ -195,7 +215,11 @@ class ProcessModule:
             await asyncio.sleep(2.0)
             if await self._check_health():
                 elapsed = round(time.monotonic() - started_at, 1)
-                pid = self._process.pid if self._process is not None else await self._resolve_instance_pid()
+                pid = (
+                    self._process.pid
+                    if self._process is not None
+                    else await self._resolve_instance_pid()
+                )
                 return {
                     "ok": True,
                     "status": "started" if spawned_now else "ready",
@@ -214,7 +238,7 @@ class ProcessModule:
 
         # Timeout — diagnose process state for the caller.
         process_alive = await self._is_process_alive()
-        log_tail = self._tail_log(20)
+        log_tail = await asyncio.to_thread(self._tail_log, 20)
         elapsed = round(time.monotonic() - started_at, 1)
         if process_alive:
             return {
@@ -268,9 +292,12 @@ class ProcessModule:
 
         if was_running and pid_to_kill is not None:
             try:
-                subprocess.run(
+                await asyncio.to_thread(
+                    subprocess.run,
                     ["cmd", "/c", "taskkill", "/F", "/PID", str(pid_to_kill), "/T"],
-                    capture_output=True, text=True, timeout=10,
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
                 )
             except Exception as e:  # noqa: BLE001
                 return {"ok": False, "status": "error", "message": str(e)}
@@ -346,14 +373,16 @@ class ProcessModule:
             }
 
         try:
-            rows = self._query_kit_process_rows(timeout=10)
+            rows = await asyncio.to_thread(self._query_kit_process_rows, timeout=10)
         except subprocess.TimeoutExpired:
-            return {"ok": False, "status": "timeout",
-                    "message": "PowerShell Win32_Process query exceeded 10s",
-                    "instances": []}
+            return {
+                "ok": False,
+                "status": "timeout",
+                "message": "PowerShell Win32_Process query exceeded 10s",
+                "instances": [],
+            }
         except Exception as e:  # noqa: BLE001
-            return {"ok": False, "status": "error", "message": str(e),
-                    "instances": []}
+            return {"ok": False, "status": "error", "message": str(e), "instances": []}
         my_port = self._config.ext_port
 
         instances: list[dict[str, Any]] = []
@@ -364,16 +393,18 @@ class ProcessModule:
             ext_port = int(port_m.group(1)) if port_m else None
             app_profile = app_m.group(1) if app_m else None
             profile_matches = self._profile_matches_command_line(cmd)
-            instances.append({
-                "pid": int(row.get("ProcessId")) if row.get("ProcessId") is not None else None,
-                "command_line": cmd,
-                "start_time_utc": row.get("StartTimeUtc"),
-                "ext_port": ext_port,
-                "app_profile": app_profile,
-                "kit_file": f"{app_profile}.kit" if app_profile else None,
-                "profile_matches": profile_matches,
-                "is_this_mcp_instance": ext_port == my_port and profile_matches,
-            })
+            instances.append(
+                {
+                    "pid": int(row["ProcessId"]) if row.get("ProcessId") is not None else None,
+                    "command_line": cmd,
+                    "start_time_utc": row.get("StartTimeUtc"),
+                    "ext_port": ext_port,
+                    "app_profile": app_profile,
+                    "kit_file": f"{app_profile}.kit" if app_profile else None,
+                    "profile_matches": profile_matches,
+                    "is_this_mcp_instance": ext_port == my_port and profile_matches,
+                }
+            )
 
         return {
             "ok": True,
@@ -393,10 +424,7 @@ class ProcessModule:
 
         # Clear __pycache__
         ext_dir = Path(self._config.ext_folder)
-        cleared = 0
-        for cache_dir in ext_dir.rglob("__pycache__"):
-            shutil.rmtree(cache_dir, ignore_errors=True)
-            cleared += 1
+        cleared = await asyncio.to_thread(_clear_extension_caches, ext_dir)
         logger.info("Cleared %d __pycache__ directories", cleared)
 
         await asyncio.sleep(2.0)
@@ -430,7 +458,7 @@ class ProcessModule:
 
     async def _resolve_port_process_info(self) -> dict[str, Any] | None:
         try:
-            rows = self._query_kit_process_rows(timeout=5)
+            rows = await asyncio.to_thread(self._query_kit_process_rows, timeout=5)
             for row in rows:
                 cmd = row.get("CommandLine") or ""
                 port_m = _PORT_RE.search(cmd)
@@ -456,7 +484,9 @@ class ProcessModule:
         )
         result = subprocess.run(
             ["powershell.exe", "-NoProfile", "-Command", ps_script],
-            capture_output=True, text=True, timeout=timeout,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
         )
         out = (result.stdout or "").strip()
         if not out:
@@ -480,10 +510,17 @@ class ProcessModule:
         """
         if self._process is not None and self._process.pid is not None:
             try:
-                result = subprocess.run(
-                    ["powershell.exe", "-NoProfile", "-Command",
-                     f"Get-Process -Id {self._process.pid} -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Id"],
-                    capture_output=True, text=True, timeout=5,
+                result = await asyncio.to_thread(
+                    subprocess.run,
+                    [
+                        "powershell.exe",
+                        "-NoProfile",
+                        "-Command",
+                        f"Get-Process -Id {self._process.pid} -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Id",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    timeout=5,
                 )
                 if result.stdout.strip():
                     return True
@@ -495,8 +532,11 @@ class ProcessModule:
     async def _check_health(self) -> bool:
         """Check if the validation API health endpoint responds."""
         try:
+            health_url = self._config.health_url
+            if health_url is None:
+                health_url = f"http://127.0.0.1:{self._config.ext_port}/validation/v1/health"
             async with httpx.AsyncClient(timeout=3.0) as client:
-                resp = await client.get(self._config.health_url)
+                resp = await client.get(health_url)
                 return resp.status_code == 200
         except Exception:
             return False
@@ -553,10 +593,17 @@ class ProcessModule:
         taskkill for it).
         """
         try:
-            result = subprocess.run(
-                ["powershell.exe", "-NoProfile", "-Command",
-                 "Get-Process -Name kit -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id"],
-                capture_output=True, text=True, timeout=5,
+            result = await asyncio.to_thread(
+                subprocess.run,
+                [
+                    "powershell.exe",
+                    "-NoProfile",
+                    "-Command",
+                    "Get-Process -Name kit -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=5,
             )
             alive_pids = [line.strip() for line in result.stdout.splitlines() if line.strip()]
             my_pid = self._process.pid if self._process is not None else None
@@ -564,26 +611,24 @@ class ProcessModule:
             if others:
                 logger.info(
                     "Skipping hub.exe cleanup — %d other kit.exe instance(s) alive: %s",
-                    len(others), others,
+                    len(others),
+                    others,
                 )
                 return
         except Exception as e:  # noqa: BLE001
             logger.warning("Failed to enumerate kit.exe — proceeding with hub cleanup: %s", e)
 
         try:
-            subprocess.run(
+            await asyncio.to_thread(
+                subprocess.run,
                 ["cmd", "/c", "taskkill", "/F", "/IM", "hub.exe", "/T"],
-                capture_output=True, text=True, timeout=10,
+                capture_output=True,
+                text=True,
+                timeout=10,
             )
         except Exception:  # noqa: S110 — best-effort cleanup
             pass
-        temp = Path(tempfile.gettempdir())
-        for pattern in ("hub-*.lock", "hub-*.config.json"):
-            for p in temp.glob(pattern):
-                try:
-                    p.unlink()
-                except Exception:  # noqa: S110
-                    pass
+        await asyncio.to_thread(_cleanup_hub_temp_files)
 
 
 def _sweep_old_logs() -> int:
@@ -600,6 +645,25 @@ def _sweep_old_logs() -> int:
         except Exception:  # noqa: S110 — best-effort cleanup
             pass
     return swept
+
+
+def _clear_extension_caches(ext_dir: Path) -> int:
+    """Remove extension bytecode caches without blocking the MCP event loop."""
+    cleared = 0
+    for cache_dir in ext_dir.rglob("__pycache__"):
+        shutil.rmtree(cache_dir, ignore_errors=True)
+        cleared += 1
+    return cleared
+
+
+def _cleanup_hub_temp_files() -> None:
+    temp = Path(tempfile.gettempdir())
+    for pattern in ("hub-*.lock", "hub-*.config.json"):
+        for path in temp.glob(pattern):
+            try:
+                path.unlink()
+            except Exception:  # noqa: S110 - best-effort stale lock cleanup
+                pass
 
 
 def _prepare_launch_env(cfg: IsaacSimProcessConfig) -> dict[str, str]:

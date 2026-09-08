@@ -43,12 +43,14 @@ class ExtensionModule:
     ) -> ModuleResult[ExtensionState]:
         started = int(time.time() * 1000)
         try:
-            raw = await self._client.extension_trigger({
-                "operation": request.operation,
-                "payload": request.payload,
-                "wait_for_idle": request.wait_for_idle,
-                "idle_timeout_s": request.idle_timeout_s,
-            })
+            raw = await self._client.extension_trigger(
+                {
+                    "operation": request.operation,
+                    "payload": request.payload,
+                    "wait_for_idle": request.wait_for_idle,
+                    "idle_timeout_s": request.idle_timeout_s,
+                }
+            )
 
             if request.wait_for_idle:
                 state = _parse_state(raw)
@@ -72,12 +74,14 @@ class ExtensionModule:
     ) -> ModuleResult[ExtensionState]:
         started = int(time.time() * 1000)
         try:
-            raw = await self._client.extension_reset({
-                "reset_stage_changes": request.reset_stage_changes,
-                "reset_internal_state": request.reset_internal_state,
-                "clear_caches": request.clear_caches,
-                "reload_config": request.reload_config,
-            })
+            raw = await self._client.extension_reset(
+                {
+                    "reset_stage_changes": request.reset_stage_changes,
+                    "reset_internal_state": request.reset_internal_state,
+                    "clear_caches": request.clear_caches,
+                    "reload_config": request.reload_config,
+                }
+            )
             return ok_result(_parse_state(raw), started_ms=started)
         except Exception as exc:
             return error_result(str(exc), started_ms=started, error_code="EXTENSION_RESET_ERROR")
@@ -90,10 +94,9 @@ class ExtensionModule:
         except Exception as exc:
             return error_result(str(exc), started_ms=started, error_code="EXTENSION_STATE_ERROR")
 
-    async def _poll_until_idle(
-        self, timeout_s: float, interval_s: float
-    ) -> ExtensionState:
+    async def _poll_until_idle(self, timeout_s: float, interval_s: float) -> ExtensionState:
         from omniverse_kit_mcp.exceptions import ExtensionTriggerError
+
         deadline = time.monotonic() + timeout_s
         while time.monotonic() < deadline:
             raw = await self._client.extension_state()
@@ -112,7 +115,10 @@ class ExtensionModule:
     # ------------------------------------------------------------------
 
     async def activate(
-        self, meta: OperationMeta, ext_id: str, reload: bool = False,
+        self,
+        meta: OperationMeta,
+        ext_id: str,
+        reload: bool = False,
     ) -> ModuleResult[ExtensionActivateResult]:
         started = int(time.time() * 1000)
         try:
@@ -128,11 +134,15 @@ class ExtensionModule:
             )
         except Exception as exc:  # noqa: BLE001
             return error_result(
-                str(exc), started_ms=started, error_code="EXTENSION_ACTIVATE_ERROR",
+                str(exc),
+                started_ms=started,
+                error_code="EXTENSION_ACTIVATE_ERROR",
             )
 
     async def reload_clean(
-        self, meta: OperationMeta, ext_id: str,
+        self,
+        meta: OperationMeta,
+        ext_id: str,
     ) -> ModuleResult[ExtensionReloadResult]:
         started = int(time.time() * 1000)
         try:
@@ -149,11 +159,14 @@ class ExtensionModule:
             )
         except Exception as exc:  # noqa: BLE001
             return error_result(
-                str(exc), started_ms=started, error_code="EXTENSION_RELOAD_ERROR",
+                str(exc),
+                started_ms=started,
+                error_code="EXTENSION_RELOAD_ERROR",
             )
 
     async def get_ui_tree(
-        self, meta: OperationMeta,
+        self,
+        meta: OperationMeta,
         ext_id: str | None = None,
         window: str | None = None,
         widget_types: list[str] | None = None,
@@ -161,7 +174,9 @@ class ExtensionModule:
         started = int(time.time() * 1000)
         try:
             raw = await self._client.extension_ui_tree(
-                ext_id=ext_id, window=window, widget_types=widget_types,
+                ext_id=ext_id,
+                window=window,
+                widget_types=widget_types,
             )
             result = UiTreeResult(
                 ext_id=raw.get("ext_id"),
@@ -182,17 +197,24 @@ class ExtensionModule:
             return ok_result(result, started_ms=started)
         except Exception as exc:  # noqa: BLE001
             return error_result(
-                str(exc), started_ms=started, error_code="EXTENSION_UI_TREE_ERROR",
+                str(exc),
+                started_ms=started,
+                error_code="EXTENSION_UI_TREE_ERROR",
             )
 
     async def ui_invoke(
-        self, meta: OperationMeta,
-        widget_path: str, action: str, value: Any = None,
+        self,
+        meta: OperationMeta,
+        widget_path: str,
+        action: str,
+        value: Any = None,
     ) -> ModuleResult[UiInvokeResult]:
         started = int(time.time() * 1000)
         try:
             raw = await self._client.extension_ui_invoke(
-                widget_path, action, value=value,
+                widget_path,
+                action,
+                value=value,
             )
             post = raw.get("post_state") or {}
             result = UiInvokeResult(
@@ -204,7 +226,9 @@ class ExtensionModule:
             return ok_result(result, started_ms=started)
         except Exception as exc:  # noqa: BLE001
             return error_result(
-                str(exc), started_ms=started, error_code="EXTENSION_UI_INVOKE_ERROR",
+                str(exc),
+                started_ms=started,
+                error_code="EXTENSION_UI_INVOKE_ERROR",
             )
 
     async def ui_run_and_wait(
@@ -227,7 +251,9 @@ class ExtensionModule:
         clock_start = time.monotonic()
         try:
             invoke_raw = await self._client.extension_ui_invoke(
-                widget_path, action, value=value,
+                widget_path,
+                action,
+                value=value,
             )
             action_performed = str(invoke_raw.get("action_performed", action))
             payload: dict[str, Any] = {
@@ -299,7 +325,8 @@ class ExtensionModule:
             )
 
     async def clear_logs(
-        self, meta: OperationMeta,
+        self,
+        meta: OperationMeta,
     ) -> ModuleResult[dict[str, Any]]:
         started = int(time.time() * 1000)
         try:
@@ -314,11 +341,15 @@ class ExtensionModule:
             )
         except Exception as exc:  # noqa: BLE001
             return error_result(
-                str(exc), started_ms=started, error_code="EXTENSION_LOGS_CLEAR_ERROR",
+                str(exc),
+                started_ms=started,
+                error_code="EXTENSION_LOGS_CLEAR_ERROR",
             )
 
     async def deactivate(
-        self, meta: OperationMeta, ext_id: str,
+        self,
+        meta: OperationMeta,
+        ext_id: str,
     ) -> ModuleResult[ExtensionDeactivateResult]:
         """Disable a Kit Extension by id (Phase H)."""
         started = int(time.time() * 1000)
@@ -335,12 +366,15 @@ class ExtensionModule:
             )
         except Exception as exc:  # noqa: BLE001
             return error_result(
-                str(exc), started_ms=started,
+                str(exc),
+                started_ms=started,
                 error_code="EXTENSION_DEACTIVATE_ERROR",
             )
 
     async def list_all(
-        self, meta: OperationMeta, enabled_only: bool = False,
+        self,
+        meta: OperationMeta,
+        enabled_only: bool = False,
     ) -> ModuleResult[ExtensionListAllResult]:
         """Enumerate Kit extensions (Phase H)."""
         started = int(time.time() * 1000)
@@ -369,12 +403,15 @@ class ExtensionModule:
             )
         except Exception as exc:  # noqa: BLE001
             return error_result(
-                str(exc), started_ms=started,
+                str(exc),
+                started_ms=started,
                 error_code="EXTENSION_LIST_ALL_ERROR",
             )
 
     async def get_info(
-        self, meta: OperationMeta, ext_id: str,
+        self,
+        meta: OperationMeta,
+        ext_id: str,
     ) -> ModuleResult[ExtensionInfoResult]:
         """Read ExtensionManager dict for ext_id (Phase H)."""
         started = int(time.time() * 1000)
@@ -390,18 +427,20 @@ class ExtensionModule:
             )
         except Exception as exc:  # noqa: BLE001
             return error_result(
-                str(exc), started_ms=started,
+                str(exc),
+                started_ms=started,
                 error_code="EXTENSION_GET_INFO_ERROR",
             )
 
     async def capture_logs(
-        self, meta: OperationMeta,
+        self,
+        meta: OperationMeta,
         ext_id: str | None = None,
         since_ms: int | None = None,
         level: str = "INFO",
         limit: int = 1000,
         stop_after_capture: bool = False,
-    ) -> ModuleResult[LogCaptureResult]:
+    ) -> ModuleResult[LogCaptureResult | dict[str, Any]]:
         started = int(time.time() * 1000)
         try:
             raw = await self._client.extension_logs(

@@ -1,6 +1,6 @@
 """Probe the MCP server via stdio JSON-RPC.
 
-By default this lists tools/resources from a fresh local server. Pass
+By default this lists tools/resources/prompts from a fresh local server. Pass
 ``--workspace workspaces/isaac/instance-1`` to spawn the same workspace-local
 stdio entry used by Codex/Claude Code, ``--runtime-info`` to confirm the active
 tool/app profile and import freshness, and ``--scenario-plan`` to verify that a
@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import math
 import os
 import sys
 from pathlib import Path
@@ -23,7 +24,6 @@ if hasattr(sys.stdout, "reconfigure"):
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-PY = str(REPO_ROOT / ".venv" / "Scripts" / "python.exe")
 PLAN_REQUIRED_FIELDS = (
     "preflight_requirements",
     "simulation_state_summary",
@@ -118,6 +118,93 @@ LIVE_DIAGNOSTIC_NEXT_ACTION_FIELDS = (
 _MISSING = object()
 
 
+def _json_semantic_key(value: Any, ancestors: set[int] | None = None) -> tuple[Any, ...]:
+    """Validate JSON data and compare its types without invoking custom equality.
+
+    Tuples represent JSON arrays. JSON numbers compare numerically, but booleans
+    have their own type. Unknown objects, non-string keys, cycles and non-finite
+    numbers are invalid instead of being converted through str/repr.
+    """
+    value_type = type(value)
+    if value is None:
+        return ("null",)
+    if value_type is bool:
+        return ("boolean", value)
+    if value_type in (int, float):
+        if value_type is float and not math.isfinite(value):
+            raise ValueError("JSON numbers must be finite")
+        return ("number", value)
+    if value_type is str:
+        return ("string", value)
+    if value_type not in (dict, list, tuple):
+        raise ValueError(f"Unsupported JSON type: {value_type.__name__}")
+    if ancestors is None:
+        ancestors = set()
+    identity = id(value)
+    if identity in ancestors:
+        raise ValueError("JSON values must not contain cycles")
+    ancestors.add(identity)
+    try:
+        if value_type is dict:
+            if any(type(key) is not str for key in value):
+                raise ValueError("JSON object keys must be strings")
+            return ("object", tuple(
+                (key, _json_semantic_key(value[key], ancestors)) for key in sorted(value)
+            ))
+        return ("array", tuple(_json_semantic_key(item, ancestors) for item in value))
+    finally:
+        ancestors.remove(identity)
+
+
+def _strict_json_loads(raw: str) -> Any:
+    def reject_constant(_value: str) -> Any:
+        raise ValueError("JSON numbers must be finite")
+
+    def unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("JSON object contains duplicate keys")
+            result[key] = value
+        return result
+
+    result = json.loads(raw, parse_constant=reject_constant, object_pairs_hook=unique_object)
+    _json_semantic_key(result)
+    return result
+
+
+def _parse_expected_json_value(raw: str) -> Any:
+    """Keep legacy bare labels, but never reinterpret malformed JSON as a label."""
+    try:
+        return _strict_json_loads(raw)
+    except json.JSONDecodeError as exc:
+        if raw.lstrip().startswith(("{", "[", '"', "(", "<")):
+            raise ValueError("Malformed JSON expectation; quote literal strings as JSON") from exc
+        return raw
+
+
+def _json_expectation_matches(actual: Any, expected: Any) -> bool:
+    """A structured expectation may also check a JSON document in a text field.
+
+    Explicit string expectations remain literal, including their whitespace.
+    Nested string values are not decoded or coerced.
+    """
+    try:
+        if type(actual) is str and type(expected) in (dict, list, tuple):
+            actual = _strict_json_loads(actual)
+        return _json_semantic_key(actual) == _json_semantic_key(expected)
+    except (ValueError, RecursionError):
+        return False
+
+
+def _json_value_repr(value: Any) -> str:
+    try:
+        _json_semantic_key(value)
+    except (ValueError, RecursionError):
+        return "<invalid JSON value>"
+    return repr(value)
+
+
 def _summary_field_value(row: dict[str, Any], field: str) -> Any:
     if field in row:
         return row[field]
@@ -153,7 +240,7 @@ def _load_workspace_stdio_entry(workspace: Path) -> tuple[list[str], Path, dict[
 
 
 def _default_stdio_entry() -> tuple[list[str], Path, dict[str, str]]:
-    return [PY, "-m", "omniverse_kit_mcp.main"], REPO_ROOT, {}
+    return [sys.executable, "-m", "omniverse_kit_mcp.main"], REPO_ROOT, {}
 
 
 def _parse_json_object(raw_json: str | None, *, label: str) -> dict[str, Any] | None:
@@ -371,10 +458,7 @@ def _parse_expected_retry_key_args(
             raise ValueError(
                 "--expect-retry-key-arg requires non-empty step_id and key"
             )
-        try:
-            value: Any = json.loads(raw_value)
-        except json.JSONDecodeError:
-            value = raw_value
+        value = _parse_expected_json_value(raw_value)
         expectations.append((step_id, key, value))
     return tuple(expectations)
 
@@ -407,10 +491,10 @@ def _retry_key_arg_mismatches(
             mismatches.append(f"retry step {step_id!r} key_args[{key!r}] was not found")
             continue
         actual = key_args.get(key)
-        if actual != expected:
+        if not _json_expectation_matches(actual, expected):
             mismatches.append(
                 f"retry step {step_id!r} key_args[{key!r}] expected "
-                f"{expected!r}, got {actual!r}"
+                f"{_json_value_repr(expected)}, got {_json_value_repr(actual)}"
             )
     return mismatches
 
@@ -463,6 +547,8 @@ def _automatic_cleanup_timeout_mismatches(
             continue
         actual = step.get("timeoutSeconds")
         try:
+            if actual is None:
+                raise TypeError("Missing timeout")
             actual_s = float(actual)
         except (TypeError, ValueError):
             mismatches.append(
@@ -519,10 +605,7 @@ def _parse_expected_live_evidence_fields(
             raise ValueError(
                 "--expect-live-evidence-field requires non-empty selector and key"
             )
-        try:
-            value: Any = json.loads(raw_value)
-        except json.JSONDecodeError:
-            value = raw_value
+        value = _parse_expected_json_value(raw_value)
         expectations.append((selector, key, value))
     return tuple(expectations)
 
@@ -560,11 +643,11 @@ def _live_evidence_field_mismatches(
                 f"live evidence row {selector!r} field {key!r} was not found"
             )
             continue
-        if any(actual == expected for actual in actual_values):
+        if any(_json_expectation_matches(actual, expected) for actual in actual_values):
             continue
         mismatches.append(
             f"live evidence row {selector!r} field {key!r} expected "
-            f"{expected!r}, got {actual_values!r}"
+            f"{_json_value_repr(expected)}, got {_json_value_repr(actual_values)}"
         )
     return mismatches
 
@@ -659,6 +742,8 @@ def _live_cleanup_failure_mismatches(
         return []
     actual = summary.get("cleanup_failed_steps")
     try:
+        if actual is None:
+            raise TypeError("Missing cleanup failure count")
         actual_count = int(actual)
     except (TypeError, ValueError):
         return [
@@ -732,6 +817,8 @@ def _live_diagnostic_next_action_mismatches(
         return []
     actual = summary.get("diagnostic_next_action_count")
     try:
+        if actual is None:
+            raise TypeError("Missing diagnostic action count")
         actual_count = int(actual)
     except (TypeError, ValueError):
         return [
@@ -771,10 +858,7 @@ def _parse_expected_live_diagnostic_fields(
                 "--expect-live-diagnostic-field requires non-empty step_id "
                 "and key"
             )
-        try:
-            value: Any = json.loads(raw_value)
-        except json.JSONDecodeError:
-            value = raw_value
+        value = _parse_expected_json_value(raw_value)
         expectations.append((step_id, key, value))
     return tuple(expectations)
 
@@ -808,11 +892,11 @@ def _live_diagnostic_field_mismatches(
                 f"live diagnostic row {step_id!r} field {key!r} was not found"
             )
             continue
-        if any(actual == expected for actual in actual_values):
+        if any(_json_expectation_matches(actual, expected) for actual in actual_values):
             continue
         mismatches.append(
             f"live diagnostic row {step_id!r} field {key!r} expected "
-            f"{expected!r}, got {actual_values!r}"
+            f"{_json_value_repr(expected)}, got {_json_value_repr(actual_values)}"
         )
     return mismatches
 
@@ -1082,6 +1166,7 @@ def _automatic_cleanup_step_summaries(
 async def probe(
     *,
     workspace: Path | None = None,
+    output_dir: Path | None = None,
     runtime_info: bool = False,
     expect_tool_profile: str | None = None,
     expect_app_profile: str | None = None,
@@ -1112,6 +1197,14 @@ async def probe(
     mcp_tool_call_timeout_s: float = 900.0,
 ) -> int:
     runtime_info = runtime_info or live_preflight or scenario_validate_live
+    snapshot_root = REPO_ROOT
+    if output_dir is not None:
+        try:
+            snapshot_root = output_dir.expanduser().resolve()
+            snapshot_root.mkdir(parents=True, exist_ok=False)
+        except (OSError, RuntimeError) as exc:
+            print(f"Invalid probe output directory: {exc}")
+            return 2
     if workspace is None:
         command, cwd, extra_env = _default_stdio_entry()
     else:
@@ -1128,15 +1221,17 @@ async def probe(
         limit=8 * 1024 * 1024,
     )
     assert proc.stdin is not None and proc.stdout is not None
+    stdin, stdout = proc.stdin, proc.stdout
+    next_id = 5
 
     async def send(payload: dict[str, Any]) -> None:
-        proc.stdin.write((json.dumps(payload) + "\n").encode("utf-8"))
-        await proc.stdin.drain()
+        stdin.write((json.dumps(payload) + "\n").encode("utf-8"))
+        await stdin.drain()
 
     async def recv(timeout_s: float) -> dict[str, Any]:
         try:
             line = await asyncio.wait_for(
-                proc.stdout.readline(),
+                stdout.readline(),
                 timeout=timeout_s,
             )
         except asyncio.TimeoutError as exc:
@@ -1192,7 +1287,7 @@ async def probe(
         "scenario_last_report",
         "asset_list",
         "content_browse",
-        "extension_list_all",
+        "extension_get_info",
     ):
         mark = "+" if target in tool_names else "-"
         print(f"  {mark} {target}")
@@ -1209,7 +1304,24 @@ async def probe(
         print(f"  {mark} {uri}")
 
     exit_status = 0
-    next_id = 4
+    prompt_names: list[str] = []
+    if "prompts" in caps:
+        await send({"jsonrpc": "2.0", "id": 4, "method": "prompts/list"})
+        prompts_resp = await recv(mcp_response_timeout_s)
+        if "error" in prompts_resp:
+            print("\nprompts/list error:")
+            print(json.dumps(prompts_resp["error"], indent=2, ensure_ascii=False))
+            exit_status = 1
+        else:
+            prompts = prompts_resp.get("result", {}).get("prompts", [])
+            prompt_names = sorted(
+                p["name"] for p in prompts if isinstance(p, dict) and "name" in p
+            )
+            print(f"\n=== prompts/list: {len(prompt_names)} prompts ===")
+            for name in prompt_names:
+                print(f"  - {name}")
+    else:
+        print("\n=== prompts/list: not advertised ===")
 
     def check_plan_expectations(
         *,
@@ -1574,15 +1686,28 @@ async def probe(
         "tools": tool_names,
         "resource_count": len(res_uris),
         "resources": res_uris,
+        "prompt_count": len(prompt_names),
+        "prompts": prompt_names,
     }
-    snap_path = REPO_ROOT / "tmp_mcp_surface.json"
+    snap_path = snapshot_root / "tmp_mcp_surface.json"
     snap_path.write_text(json.dumps(snapshot, indent=2), encoding="utf-8")
-    print(f"\nsnapshot: {snap_path.relative_to(REPO_ROOT).as_posix()}")
+    display_path = snap_path.relative_to(REPO_ROOT) if snap_path.is_relative_to(REPO_ROOT) else snap_path
+    print(f"\nsnapshot: {display_path.as_posix()}")
     return exit_status
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(
+        description=(
+            "Smoke the MCP stdio surface for tools/resources/prompts, "
+            "runtime profile checks, and scenario validation assertions."
+        ),
+        epilog=(
+            "Non-stage-mutating modes use --runtime-info, --live-preflight, "
+            "or --scenario-validate-dry-run. --scenario-validate-live is a "
+            "workspace-only stage-mutating check and requires the dry-run gate."
+        ),
+    )
     parser.add_argument(
         "--workspace",
         type=Path,
@@ -1595,6 +1720,15 @@ def main(argv: list[str] | None = None) -> int:
         "--runtime-info",
         action="store_true",
         help="Call mcp_runtime_info and print a compact profile/freshness summary.",
+    )
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        help=(
+            "Write the surface snapshot into a new per-run directory. "
+            "The directory must not exist; collisions fail before starting MCP. "
+            "Default: overwrite the legacy repository-root snapshot."
+        ),
     )
     parser.add_argument(
         "--expect-tool-profile",
@@ -1636,7 +1770,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--scenario-plan",
-        help="Call scenario_plan for this scenario path after tools/resources smoke.",
+        help="Call scenario_plan for this scenario path after tools/resources/prompts smoke.",
     )
     parser.add_argument(
         "--scenario-validate-dry-run",
@@ -1650,7 +1784,7 @@ def main(argv: list[str] | None = None) -> int:
         "--scenario-validate-live",
         action="store_true",
         help=(
-            "Mutating smoke: require a workspace entry, call kit_app_start, "
+            "Stage-mutating smoke: require a workspace entry, call kit_app_start, "
             "simulation_get_status, extension_clear_logs, "
             "scenario_validate(report_format=json, redact_local_paths=true), "
             "scenario_last_report(report_format=markdown, redact_local_paths=true), and "
@@ -1958,6 +2092,7 @@ def main(argv: list[str] | None = None) -> int:
     return asyncio.run(
         probe(
             workspace=args.workspace,
+            output_dir=args.output_dir,
             runtime_info=runtime_info,
             expect_tool_profile=args.expect_tool_profile,
             expect_app_profile=args.expect_app_profile,

@@ -1,5 +1,7 @@
 # Workspace MCP Scenario Plan Smoke - 2026-06-24
 
+> Historical baseline: this artifact preserves the tool surface observed when it was written. Do not copy its `152` tool-count probes as current instructions; use `docs/tool-catalog.md`, `tests/unit/test_tools_registration.py`, and `scripts/verify_mcp_sync.py` for the live surface.
+
 ## Scope
 
 Verify that the Isaac workspace-local stdio MCP entry can expose the same

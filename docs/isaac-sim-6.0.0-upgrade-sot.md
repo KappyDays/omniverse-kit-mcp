@@ -183,34 +183,34 @@ Every resumed session starts here:
 
 Minimum pull-docs for this upgrade:
 
--`docs/CLAUDE.md`
--`docs/invariants/multi-app.md`
--`docs/invariants/process-lifecycle.md`
--`docs/invariants/ext-reload.md`
--`docs/invariants/ui-invoke.md`
--`docs/invariants/mcp-tool-add.md`
--`docs/invariants/module-add.md`
--`docs/invariants/asset-discovery.md`
--`docs/invariants/usd-load.md`
--`docs/invariants/scenario-validation.md`
--`docs/invariants/visual-validation.md`
--`docs/references/CLAUDE.md`
--`.claude/skills/omniverse-kit-extension-catalog-sync/SKILL.md`
--`.claude/skills/omniverse-asset-inventory-sync/SKILL.md`
--`.claude/skills/omniverse-docs-sweep/SKILL.md`
+- `docs/CLAUDE.md`
+- `docs/invariants/multi-app.md`
+- `docs/invariants/process-lifecycle.md`
+- `docs/invariants/ext-reload.md`
+- `docs/invariants/ui-invoke.md`
+- `docs/invariants/mcp-tool-add.md`
+- `docs/invariants/module-add.md`
+- `docs/invariants/asset-discovery.md`
+- `docs/invariants/usd-load.md`
+- `docs/invariants/scenario-validation.md`
+- `docs/invariants/visual-validation.md`
+- `docs/references/CLAUDE.md`
+- `.claude/skills/omniverse-kit-extension-catalog-sync/SKILL.md`
+- `.claude/skills/omniverse-asset-inventory-sync/SKILL.md`
+- `.claude/skills/omniverse-docs-sweep/SKILL.md`
 - `.claude/skills/omniverse-mcp-tool-upgrade/SKILL.md` if a missing MCP tool
   blocks live verification.
 
 Read runbooks only when the matching failure appears:
 
--`docs/tool-diagnostic-map.md`
--`docs/runbooks/cold-boot-timeout.md`
--`docs/runbooks/kit-stdin-deadlock.md`
--`docs/runbooks/hub-orphan.md`
--`docs/runbooks/env-sub-config.md`
--`docs/runbooks/kit-dep-solver-fail.md`
--`docs/runbooks/multi-app.md`
--`docs/runbooks/scene-reexport-lock.md`
+- `docs/tool-diagnostic-map.md`
+- `docs/runbooks/cold-boot-timeout.md`
+- `docs/runbooks/kit-stdin-deadlock.md`
+- `docs/runbooks/hub-orphan.md`
+- `docs/runbooks/env-sub-config.md`
+- `docs/runbooks/kit-dep-solver-fail.md`
+- `docs/runbooks/multi-app.md`
+- `docs/runbooks/scene-reexport-lock.md`
 
 ## Upgrade Scope
 
@@ -573,7 +573,8 @@ Then verify in this order:
 
 1. `kit_app_start`.
 2. Health endpoint: `http://127.0.0.1:8111/validation/v1/health`.
-3. `extension_list_all` and `extension_get_info` for required extension IDs.
+3. `extension_get_info` for required extension IDs; use full-profile
+   `extension_list_all` only when extension inventory is needed.
 4. Extension catalog harvest/diff/render against the local 6.0 install.
 5. `content_browse` and `asset_search` for 6.0 assets.
 6. `stage_open` and `stage_load_usd` with 6.0 asset URLs.

@@ -20,6 +20,45 @@ extension_activate(ext_id, reload=True)
   → extension_ui_invoke(widget_path)
 ```
 
+## Bounded UI validation
+
+- Read `extension_get_ui_tree` once after the window settles and reuse the
+  returned widget paths until a real layout transition invalidates them.
+- When a click is expected to author or change a Stage property, use
+  `extension_ui_run_and_wait` so the click and bounded assertion polling happen
+  in one MCP call.
+- Use separate `extension_ui_invoke` plus observation only when the expected
+  result is not expressible as a Stage-property assertion, such as visual-only
+  behavior or extension-local state.
+- If the same ordered interaction is run repeatedly, encode the stable
+  Arrange→Act→Assert→Cleanup flow as a scenario instead of replaying an
+  open-ended tree/click/poll loop.
+
+## Literal text through MCP
+
+For JSON or other literal text, both `extension_ui_invoke` and
+`extension_ui_run_and_wait` accept `action="type", text="<literal text>"`.
+Omit `value` when using nonempty `text`. Nonempty `text` with another action
+or a non-None `value` is rejected before any UI or assertion client call.
+Empty `text` preserves the existing `value` behavior; use `value=""` to clear
+a field, and keep using `value=<integer>` for selection.
+
+The locked MCP Python SDK 1.29.1 pre-parses JSON strings for arguments whose
+annotation is not exactly `str`. An `Any` value containing a JSON object or
+array becomes a Python container; the UI bridge's `str(value)` then produces
+Python text instead of the original JSON. Double JSON quoting does not fix
+this: the SDK retains the outer string when parsing produces a string.
+The new `text: str = ""` boundary preserves the supplied string. Do not change
+it to `str | None` or another union, or convert it with `json.loads/dumps`.
+See the [pinned upstream implementation](https://github.com/modelcontextprotocol/python-sdk/blob/v1.29.1/src/mcp/server/fastmcp/utilities/func_metadata.py)
+and `tests/unit/test_ui_tool_text.py`, which calls the actual FastMCP boundary.
+
+This is an MCP-server change: existing hosts keep their imported tool code.
+Use a fresh MCP host and confirm the advertised `text` argument plus runtime
+freshness before live verification; no Kit bridge reload is needed for this
+argument change. Retain actual post-input/UI action evidence separately from
+the mock client tests.
+
 ## Auto-defense (currently applied)
 
 `kkr-extensions/omni.mycompany.validation_api/omni/mycompany/validation_api/services/ui_service.py::ui_invoke`

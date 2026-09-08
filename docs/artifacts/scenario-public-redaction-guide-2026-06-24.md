@@ -10,7 +10,7 @@ was hardened for public live evidence.
 - Document that `redact_local_paths=true` redacts host-local paths, Kit log
   filenames, process IDs, worker/thread IDs, and unstable Python object repr
   addresses.
-- Keep the Robot + RTX live proof wrapper order unchanged.
+- Keep the Robot + RTX live proof route order unchanged.
 - Add a doc guard so future edits keep this public-evidence guidance visible.
 
 ## Validation

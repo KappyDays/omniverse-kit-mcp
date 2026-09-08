@@ -1,8 +1,8 @@
-# Isaac-sim MCP — Tool Catalog
+# Omniverse Kit MCP — Tool Catalog
 
-Auto-generated from the live FastMCP server. Regenerate with `.venv/Scripts/python.exe scripts/generate_tool_catalog.py` after any tool addition / removal / signature change. `tests/unit/test_tool_catalog_sync.py` fails if this file drifts out of sync with the `EXPECTED_MODULE_TOOLS` / `EXPECTED_SCENARIO_TOOLS` frozenset SoT.
+Auto-generated from the live FastMCP server using the canonical `MCP_SERVER_TOOL_PROFILE=full` compatibility surface. The slim `app` tool profile hides elevated or compatibility-only tools; check `mcp_runtime_info` on a running server, or the profile section in `docs/mcp-usage-guide.md`, before assuming a listed tool is visible in a slim runtime. Regenerate with `.venv/Scripts/python.exe scripts/generate_tool_catalog.py` after any tool addition / removal / signature change. `tests/unit/test_tool_catalog_sync.py` fails if this file drifts out of sync with the `EXPECTED_MODULE_TOOLS` / `EXPECTED_SCENARIO_TOOLS` frozenset SoT.
 
-**Tool count**: 152
+**Tool count**: 151
 
 ## Table of contents
 
@@ -12,8 +12,8 @@ Auto-generated from the live FastMCP server. Regenerate with `.venv/Scripts/pyth
 - [Simulation - timeline](#simulation---timeline) — 8 tools
 - [Viewport - capture / camera / render](#viewport---capture--camera--render) — 14 tools
 - [Window - Kit GUI / menus / omni.ui](#window---kit-gui--menus--omniui) — 7 tools
-- [Extension - lifecycle / UI automation / logs / catalog](#extension---lifecycle--ui-automation--logs--catalog) — 13 tools
-- [Lakehouse - query-only](#lakehouse---query-only) — 1 tools
+- [Extension - lifecycle / UI automation / logs / catalog](#extension---lifecycle--ui-automation--logs--catalog) — 12 tools
+- [Lakehouse - query-only](#lakehouse---query-only) — 1 tool
 - [Asset - catalog browsing / official assets](#asset---catalog-browsing--official-assets) — 10 tools
 - [Content - browser / preview / inspect / resolve](#content---browser--preview--inspect--resolve) — 4 tools
 - [Navigation - NavMesh](#navigation---navmesh) — 5 tools
@@ -67,11 +67,9 @@ profiles are unaffected.
 mcp_runtime_info() -> 'str'
 ```
 
-Report MCP import freshness and active tool profile diagnostics without host-local paths or
-process identifiers: tool/app profile, registered and omitted tool counts, included/omitted
-groups, omitted tools, custom include/exclude tokens, source mtimes, and robot probe result-
-shape/error-fallback fields. If this tool is absent or reports stale source files, restart the
-MCP host before live result-shape validation.
+Report active MCP tool/app profiles, registered/omitted tools, source freshness, and result-
+shape contract checks without host-local paths or process ids. If sources are stale, restart
+the MCP host before live validation.
 
 ### `process_list_kit_instances`
 
@@ -79,11 +77,9 @@ MCP host before live result-shape validation.
 process_list_kit_instances() -> 'str'
 ```
 
-Enumerate ALL running kit.exe processes (read-only). Includes MCP-spawned, other MCP servers,
-and user GUI launches. Per-instance: pid, command_line, start_time_utc, ext_port, app_profile,
-kit_file, profile_matches, is_this_mcp_instance. Use BEFORE destructive ops (Kit
-user.config.json edit, settings reset, force reload) — external instances overwrite settings on
-shutdown. Windows-only.
+Enumerate local Kit app instances for read-only lifecycle coordination. Use before destructive
+recovery/config work; results include host-local diagnostics and should be redacted before
+public notes. Windows-only.
 
 ## Stage - READ / ASSERT
 
@@ -231,8 +227,7 @@ stage_create_prim(prim_path: 'str', prim_type: 'str' = 'Xform', position: 'list[
 ```
 
 Create a USD Prim. Types: Xform (empty transform), Cube, Sphere, Cylinder, Cone, Capsule,
-Plane, etc. Optionally set position [x,y,z]. Failures include
-data.diagnostics.fallback_tool_order.
+Plane, etc.; optional position [x,y,z].
 
 **Parameters**
 
@@ -248,7 +243,7 @@ data.diagnostics.fallback_tool_order.
 stage_delete_prim(prim_path: 'str') -> 'str'
 ```
 
-Delete USD Prim (also removes children). Failures include data.diagnostics.fallback_tool_order.
+Delete a USD Prim and its children.
 
 **Parameters**
 
@@ -271,8 +266,7 @@ stage_load_usd(usd_url: 'str', prim_path: 'str', position: 'list[float] | None' 
 ```
 
 Add USD asset as payload at prim_path (multi-asset composition, not root replace). Optional
-position/rotation. Failures include data.diagnostics.reason, usd_url, prim_path,
-suggested_next, and fallback_tool_order.
+position/rotation; returns structured failure diagnostics.
 
 **Parameters**
 
@@ -289,7 +283,7 @@ suggested_next, and fallback_tool_order.
 stage_new() -> 'str'
 ```
 
-Create empty stage (GUI File → New). Failures include data.diagnostics.fallback_tool_order.
+Create an empty stage using GUI File -> New.
 
 ### `stage_open`
 
@@ -297,8 +291,7 @@ Create empty stage (GUI File → New). Failures include data.diagnostics.fallbac
 stage_open(url: 'str') -> 'str'
 ```
 
-Open (replace root) USD stage from local path or omniverse:// / https://; waits for load.
-Failures include data.diagnostics.reason, path, suggested_next, and fallback_tool_order.
+Open (replace root) a USD stage from local path or omniverse:// / https:// and wait for load.
 
 **Parameters**
 
@@ -312,8 +305,7 @@ Failures include data.diagnostics.reason, path, suggested_next, and fallback_too
 stage_save(path: 'str | None' = None) -> 'str'
 ```
 
-Save the current stage — GUI File → Save / Save As. Omit *path* for in-place save. Failures
-include data.diagnostics.fallback_tool_order.
+Save the current stage using GUI File -> Save / Save As. Omit path for in-place save.
 
 **Parameters**
 
@@ -328,8 +320,7 @@ stage_set_property(prim_path: 'str', property_name: 'str', value: 'Any', type_hi
 ```
 
 Set a USD Prim attribute; type_hint specifies USD type
-(Vec3d/Vec3f/Quatd/float/int/bool/string/asset). Failures include
-data.diagnostics.fallback_tool_order.
+(Vec3d/Vec3f/Quatd/float/int/bool/string/asset).
 
 **Parameters**
 
@@ -362,10 +353,8 @@ tree to reveal selected prims.
 stage_set_semantic_label(prim_path: 'str', label_class: 'str', label_type: 'str' = 'class') -> 'str'
 ```
 
-Apply a semantic label to a prim (inherits to its subtree) so Replicator segmentation / bbox
-annotators classify it. Authors UsdSemantics.LabelsAPI (semantics:labels:<label_type>) + best-
-effort legacy Semantics schema. Fills the gap left by sensor_set_annotator. Failures include
-data.diagnostics.fallback_tool_order.
+Apply a semantic label to a prim subtree so Replicator segmentation / bbox annotators classify
+it. Authors UsdSemantics.LabelsAPI plus best-effort legacy Semantics schema.
 
 **Parameters**
 
@@ -383,8 +372,7 @@ data.diagnostics.fallback_tool_order.
 simulation_get_status() -> 'str'
 ```
 
-Get simulation timeline status: is_playing, current_time, fps, etc.; status failures include
-data.diagnostics.suggested_next and data.diagnostics.fallback_tool_order.
+Get simulation timeline status: is_playing, current_time, fps, and related fields.
 
 ### `simulation_pause`
 
@@ -392,8 +380,7 @@ data.diagnostics.suggested_next and data.diagnostics.fallback_tool_order.
 simulation_pause() -> 'str'
 ```
 
-Pause simulation timeline. Failures include data.diagnostics.action and
-data.diagnostics.fallback_tool_order.
+Pause the simulation timeline.
 
 ### `simulation_play`
 
@@ -401,9 +388,8 @@ data.diagnostics.fallback_tool_order.
 simulation_play() -> 'str'
 ```
 
-Start simulation timeline (play button). Does NOT launch the Kit application — use
-kit_app_start for that. Failures include data.diagnostics.action and
-data.diagnostics.fallback_tool_order.
+Start simulation timeline (play button). Does NOT launch the Kit application; use kit_app_start
+for that.
 
 ### `simulation_set_time`
 
@@ -411,8 +397,7 @@ data.diagnostics.fallback_tool_order.
 simulation_set_time(time_seconds: 'float') -> 'str'
 ```
 
-Seek timeline to time_seconds; preserves current play/stop state. Failures include
-data.diagnostics.time_seconds and data.diagnostics.fallback_tool_order.
+Seek timeline to time_seconds while preserving the current play/stop state.
 
 **Parameters**
 
@@ -426,9 +411,8 @@ data.diagnostics.time_seconds and data.diagnostics.fallback_tool_order.
 simulation_step(frames: 'int' = 1) -> 'str'
 ```
 
-Advance timeline by N frames with Isaac Sim 6.0 play-burst semantics; preserves prior play
-state. Failures include data.diagnostics.suggested_next and
-data.diagnostics.fallback_tool_order.
+Advance timeline by N frames with Kit timeline play-burst semantics; preserves prior play
+state.
 
 **Parameters**
 
@@ -442,9 +426,8 @@ data.diagnostics.fallback_tool_order.
 simulation_step_observe(frames: 'int' = 1, observe_prims: 'list[str] | None' = None, observe_joints: 'list[str] | None' = None, observe_ee: 'list[dict[str, Any]] | None' = None) -> 'str'
 ```
 
-Advance N frames, then return synchronized prim/joint/end-effector observations. Use this for
-deterministic ScriptNode/controller debugging instead of sleep+separate polling; failures
-include data.diagnostics.suggested_next and data.diagnostics.fallback_tool_order.
+Advance N frames, then return synchronized prim/joint/end-effector observations for controller
+validation.
 
 **Parameters**
 
@@ -462,8 +445,7 @@ simulation_stop() -> 'str'
 ```
 
 Stop simulation timeline and reset time to 0 (stop button). Does NOT terminate the Kit
-application — use kit_app_stop for that. Failures include data.diagnostics.action and
-data.diagnostics.fallback_tool_order.
+application; use kit_app_stop for that.
 
 ### `simulation_wait_until`
 
@@ -471,12 +453,9 @@ data.diagnostics.fallback_tool_order.
 simulation_wait_until(until_time: 'float', timeout_s: 'float' = 30.0) -> 'str'
 ```
 
-Tick the timeline until current_time >= until_time (or timeout_s wall-clock elapses), then
-return final status + reached/timed_out/elapsed_s/frames_waited. Ticks via next_update_async on
-the Kit loop (deadlock-safe, non-blocking). Replaces sleep+poll loops for sim_time-precise
-timing (e.g. trigger an event at t=12s). Requires the timeline PLAYING to advance — otherwise
-it times out; failures include data.diagnostics.suggested_next and
-data.diagnostics.fallback_tool_order.
+Tick the Kit timeline until current_time >= until_time or timeout_s elapses. Returns
+reached/timed_out, elapsed time, frames waited, and final status. Requires the timeline to be
+playing; use instead of sleep+poll loops for simulation-time timing.
 
 **Parameters**
 
@@ -493,11 +472,9 @@ data.diagnostics.fallback_tool_order.
 viewport_capture(viewport_name: 'str' = 'Viewport', camera_prim_path: 'str | None' = None, renderer: 'str' = 'rtx', width: 'int' = 1280, height: 'int' = 720, output_format: 'str' = 'png', warmup_frames: 'int' = 0, return_stats: 'bool' = False) -> 'str'
 ```
 
-Capture the 3D RTX render only (no Kit chrome) to PNG; returns artifact path. For the whole app
-window (menus + panels + viewport) use window_capture instead. warmup_frames=N ticks extra
-frames before grab (cold-RTX black fix); return_stats=True adds pixel_mean/pixel_variance per
-channel so you can auto-detect a blank/black frame without reading the PNG. Failures include
-data.diagnostics.reason=viewport_capture_error and data.diagnostics.fallback_tool_order.
+Capture the 3D RTX render only (no Kit chrome) to PNG; use window_capture for menus and panels.
+warmup_frames ticks extra frames before grab; return_stats adds pixel_mean/pixel_variance so
+callers can detect blank frames without reading the PNG.
 
 **Parameters**
 
@@ -542,8 +519,8 @@ before visual Read.
 viewport_compare_ssim(baseline_artifact_path: 'str', candidate_artifact_path: 'str', min_ssim: 'float' = 0.99, crop: 'list[int] | None' = None) -> 'str'
 ```
 
-Compare two viewport images via SSIM (score + pass/fail). Failures include
-data.diagnostics.reason=viewport_compare_ssim_error and data.diagnostics.fallback_tool_order.
+Compare two viewport images via SSIM (score + pass/fail); returns structured failure
+diagnostics.
 
 **Parameters**
 
@@ -560,9 +537,8 @@ data.diagnostics.reason=viewport_compare_ssim_error and data.diagnostics.fallbac
 viewport_create(viewport_name: 'str', camera_path: 'str | None' = None, width: 'int' = 1280, height: 'int' = 720, docked: 'bool' = False) -> 'str'
 ```
 
-Create secondary omni.kit.viewport.window; bind to camera_path if provided. Reuses existing
-viewport with same name (response.existed=true). Failures include
-data.diagnostics.reason=viewport_create_error and data.diagnostics.fallback_tool_order.
+Create secondary omni.kit.viewport.window; bind to camera_path if provided and reuse an
+existing viewport with the same name.
 
 **Parameters**
 
@@ -580,9 +556,7 @@ data.diagnostics.reason=viewport_create_error and data.diagnostics.fallback_tool
 viewport_destroy(viewport_name: 'str') -> 'str'
 ```
 
-Destroy secondary viewport window by name. Idempotent — destroyed=False if not found. Failures
-include data.diagnostics.reason=viewport_destroy_error and
-data.diagnostics.fallback_tool_order.
+Destroy secondary viewport window by name; idempotent, with destroyed=false when not found.
 
 **Parameters**
 
@@ -596,9 +570,8 @@ data.diagnostics.fallback_tool_order.
 viewport_focus_prim(prim_path: 'str', viewport_name: 'str' = 'Viewport', camera_path: 'str | None' = None, padding: 'float' = 1.35, select: 'bool' = True) -> 'str'
 ```
 
-Frame a prim in the viewport, matching the F-key workflow. Selects the prim by default and
-falls back to authored camera look-at when Kit viewport utility is unavailable. Failures
-include data.diagnostics.prim_path and fallback_tool_order.
+Frame a prim in the viewport, matching the F-key workflow; selects by default and falls back to
+authored camera look-at.
 
 **Parameters**
 
@@ -616,9 +589,8 @@ include data.diagnostics.prim_path and fallback_tool_order.
 viewport_frame_prims(prim_paths: 'list[str]', viewport_name: 'str' = 'Viewport', camera_path: 'str | None' = None, include_purposes: 'list[str] | None' = None, margin: 'float' = 0.15, fov_deg: 'float' = 60.0, view_direction: 'list[float] | None' = None, up: 'list[float] | None' = None, set_camera: 'bool' = True) -> 'str'
 ```
 
-Compute a camera eye/target/up that frames the given prim bboxes and optionally author it to
-the active camera. Reduces camera-placement trial-and-error before viewport_capture; failures
-include diagnostics.suggested_next and diagnostics.fallback_tool_order.
+Compute a camera eye/target/up that frames given prim bboxes and optionally author it to the
+active camera before viewport_capture.
 
 **Parameters**
 
@@ -641,8 +613,7 @@ viewport_project_points(points: 'list[list[float]]', viewport_name: 'str' = 'Vie
 ```
 
 Project world-space XYZ points through the active camera into normalized and pixel viewport
-coordinates. Use to check whether important prim corners should appear in frame before capture.
-Failures include data.diagnostics.point_count and fallback_tool_order.
+coordinates before capture.
 
 **Parameters**
 
@@ -675,9 +646,8 @@ Switch the viewport's active camera — GUI viewport toolbar camera selector.
 viewport_set_camera_lookat(eye: 'list[float]', target: 'list[float]', up: 'list[float] | None' = None, viewport_name: 'str' = 'Viewport', camera_path: 'str | None' = None) -> 'str'
 ```
 
-Aim a camera at a target via eye/target/up (deadlock-safe USD xformOp author on the REST path;
-default up=+Z). Moves the active viewport camera unless camera_path is given. Failures include
-data.diagnostics.suggested_next and fallback_tool_order.
+Aim a camera at a target via eye/target/up (deadlock-safe USD xformOp author on the REST path);
+moves active camera unless camera_path is given.
 
 **Parameters**
 
@@ -696,8 +666,7 @@ viewport_set_fov(viewport_name: 'str' = 'Viewport', fov_deg: 'float' = 60.0) -> 
 ```
 
 Set viewport camera horizontal FOV in degrees (converts to focalLength). Writes to active
-camera prim (fallback: /OmniverseKit_Persp). Failures include
-data.diagnostics.reason=viewport_set_fov_error and data.diagnostics.fallback_tool_order.
+camera prim or /OmniverseKit_Persp fallback.
 
 **Parameters**
 
@@ -712,9 +681,8 @@ data.diagnostics.reason=viewport_set_fov_error and data.diagnostics.fallback_too
 viewport_set_render_mode(viewport_name: 'str' = 'Viewport', mode: 'str' = 'RealTime') -> 'str'
 ```
 
-Switch RTX renderer mode. mode ∈ {RealTime, PathTracing}; PathTracing is more accurate but
-slower. Failures include data.diagnostics.reason=viewport_set_render_mode_error and
-data.diagnostics.fallback_tool_order.
+Switch RTX renderer mode. mode in {RealTime, PathTracing}; PathTracing is more accurate but
+slower.
 
 **Parameters**
 
@@ -729,10 +697,8 @@ data.diagnostics.fallback_tool_order.
 viewport_set_render_quality(samples: 'int' = 1, denoiser: 'str' = 'auto') -> 'str'
 ```
 
-Tune RTX path-tracing render quality. *samples* = path-tracing samples per pixel (higher = less
-noise, slower). *denoiser* ∈ {auto, DLSS, NRD, off}. Failures include
-data.diagnostics.reason=viewport_set_render_quality_error and
-data.diagnostics.fallback_tool_order.
+Tune RTX path-tracing render quality. samples = path-tracing samples per pixel (higher = less
+noise, slower); denoiser in {auto, DLSS, NRD, off}.
 
 **Parameters**
 
@@ -747,9 +713,7 @@ data.diagnostics.fallback_tool_order.
 viewport_toggle_overlay(viewport_name: 'str' = 'Viewport', overlay: 'str' = 'gridlines', visible: 'bool' = True) -> 'str'
 ```
 
-Toggle viewport overlay. overlay ∈ {gridlines, axis, stats}; stats toggles RTX FPS overlay.
-Failures include data.diagnostics.reason=viewport_toggle_overlay_error and
-data.diagnostics.fallback_tool_order.
+Toggle viewport overlay. overlay in {gridlines, axis, stats}; stats toggles RTX FPS overlay.
 
 **Parameters**
 
@@ -792,11 +756,11 @@ alone (use viewport_capture). wait_stable polls pixel diffs for async UI.
 window_capture_sequence(num_frames: 'int' = 10, interval_s: 'float' = 0.5, hwnd: 'int | None' = None, bring_to_front: 'bool' = False, use_client_rect: 'bool' = False, settle_frames: 'int' = 3) -> 'str'
 ```
 
-Capture N full-window frames at `interval_s` spacing for motion verification.          Wraps
-window_capture in a fixed-rate loop — used to record dynamic         scenes (robot pick
-sequence, conveyor cube transit, hover highlight         on/off) where a single PNG is
-insufficient. Works on both Isaac Sim         and USD Composer (window_capture's GLFW30 auto-
-detect).          Returns JSON: {frames: [{frame, path, sha256, ok, error?}], ...}.
+Capture N full-window frames at `interval_s` spacing for motion verification. Wraps
+window_capture in a fixed-rate loop — used to record dynamic scenes (robot pick sequence,
+conveyor cube transit, hover highlight on/off) where a single PNG is insufficient. Works on
+both Isaac Sim and USD Composer (window_capture's GLFW30 auto-detect). Returns JSON: {frames:
+[{frame, path, sha256, ok, error?}], ...}.
 
 **Parameters**
 
@@ -815,8 +779,8 @@ detect).          Returns JSON: {frames: [{frame, path, sha256, ok, error?}], ..
 window_list() -> 'str'
 ```
 
-List top-level kit.exe OS windows (Win32 EnumWindows) with HWND — for debugging window_capture
-auto-detection.
+List top-level Kit OS windows for window_capture targeting and recovery checks. Results include
+host-local window diagnostics; redact them before public notes.
 
 ### `window_menu_list`
 
@@ -906,12 +870,9 @@ ext_id unknown.
 extension_capture_logs(ext_id: 'str | None' = None, since_ms: 'int | None' = None, level: 'str' = 'INFO', limit: 'int' = 1000, stop_after_capture: 'bool' = False) -> 'str'
 ```
 
-Peek Extension carb.log ring buffer (maxlen 10000, does not drain). Filters: ext_id substring,
-since_ms, level ∈ VERBOSE|INFO|WARN|ERROR|FATAL|ALL. Use extension_clear_logs before risky live
-work to start a request-scoped capture window; set stop_after_capture=True after collecting
-failure logs. For stop_after_capture=True, inspect data.capture_stop_requested,
-data.capture_stop_completed, data.capture_stop_timed_out, and data.capture_running before
-assuming the hook closed.
+Peek the Extension carb.log ring buffer without draining it. Filter by ext_id substring,
+since_ms, and level. Use extension_clear_logs before risky live work to start a request-scoped
+capture window; set stop_after_capture=True after collecting failure logs.
 
 **Parameters**
 
@@ -938,9 +899,8 @@ extension_capture_logs calls only see entries logged after this point.
 extension_deactivate(ext_id: 'str') -> 'str'
 ```
 
-Disable Kit Extension by id. Python module imports survive; for .py reimport rely on
-omni.ext.plugin fswatcher auto-reload on file save (extension_activate(reload=True) only re-
-toggles, does not clear sys.modules).
+Full-profile extension recovery helper. Disable a Kit Extension by id; prefer
+extension_get_info/extension_reload for normal verification. Python module imports survive.
 
 **Parameters**
 
@@ -995,8 +955,9 @@ extension_ui_invoke. widget_types overrides default allow-list.
 extension_list_all(enabled_only: 'bool' = False) -> 'str'
 ```
 
-Enumerate all Kit extensions known to ExtensionManager. enabled_only=True filters to active.
-Item: {id, full_id, name, version, enabled, path, title}.
+Full-profile extension inventory helper. Enumerate all Kit extensions known to
+ExtensionManager; enabled_only=True filters to active. Results include host-local extension
+paths, so redact before public notes.
 
 **Parameters**
 
@@ -1027,16 +988,10 @@ kit_app_restart) and unknown ext_id.
 extension_search(keyword: 'str', app: 'str | None' = None, category: 'str | None' = None, limit: 'int' = 20) -> 'str'
 ```
 
-Search the optional local Kit extension catalog for candidates.          Matches `keyword`
-(case-insensitive substring) against ext name / title /         summary / mcp_research_hint /
-raw_description / keywords. Empty keyword         returns all entries matching optional
-filters.          Filters:           - app: "isaacsim" or "usd_composer" (include entries where
-that app key exists)           - category: exact match on entry.category (case-insensitive)
-- limit: max results (default 20)          Returns list of {name, title, summary, category,
-apps, key_symbols,         mcp_research_hint}. Use this when choosing a Kit Extension to wrap
-for a         new MCP tool or to answer "which extension handles X?" questions. Public
-clones do not ship the generated catalog; when it is absent the tool         returns
-EXTENSION_CATALOG_UNAVAILABLE with regeneration guidance.
+Search the optional local Kit extension catalog offline. Use keyword plus optional app/category
+filters to find extension candidates for MCP research; no Kit process is required. Public
+clones without the generated catalog return EXTENSION_CATALOG_UNAVAILABLE with regeneration
+guidance.
 
 **Parameters**
 
@@ -1047,32 +1002,16 @@ EXTENSION_CATALOG_UNAVAILABLE with regeneration guidance.
 | `category` | `string \| None` | `None` |  |
 | `limit` | `integer` | `20` |  |
 
-### `extension_trigger`
-
-```python
-extension_trigger(operation: 'str', payload: 'dict[str, Any] | None' = None, wait_for_idle: 'bool' = True, idle_timeout_s: 'float' = 30.0) -> 'str'
-```
-
-Trigger an operation on the validation_api Extension (this MCP server's in-Kit companion), e.g.
-sync_from_lakehouse. Optionally waits for idle.
-
-**Parameters**
-
-| name | type | default | required |
-|------|------|---------|----------|
-| `operation` | `string` | `'—'` | ✓ |
-| `payload` | `object \| None` | `None` |  |
-| `wait_for_idle` | `boolean` | `True` |  |
-| `idle_timeout_s` | `number` | `30.0` |  |
-
 ### `extension_ui_invoke`
 
 ```python
-extension_ui_invoke(widget_path: 'str', action: 'str' = 'click', value: 'Any' = None) -> 'str'
+extension_ui_invoke(widget_path: 'str', action: 'str' = 'click', value: 'Any' = None, text: 'str' = '') -> 'str'
 ```
 
-Invoke widget by path. action ∈ {click, double_click, type, select, check, uncheck};
-type/select take value. Returns post-action widget state.
+Invoke widget by path. action ∈ {click, double_click, type, select, check, uncheck}. For
+literal text including JSON, use action='type' with nonempty text and omit value; text bypasses
+MCP JSON coercion. Empty text keeps legacy value behavior; use value='' to clear. select takes
+value. Returns post-action widget state.
 
 **Parameters**
 
@@ -1081,14 +1020,17 @@ type/select take value. Returns post-action widget state.
 | `widget_path` | `string` | `'—'` | ✓ |
 | `action` | `string` | `'click'` |  |
 | `value` | `Any` | `None` |  |
+| `text` | `string` | `''` |  |
 
 ### `extension_ui_run_and_wait`
 
 ```python
-extension_ui_run_and_wait(widget_path: 'str', action: 'str' = 'click', value: 'Any' = None, wait_prim_path: 'str' = '', wait_property_name: 'str' = '', wait_expected_value: 'Any' = None, wait_comparator: 'str' = 'equals', wait_expected_type_name: 'str | None' = None, wait_property_kind: 'str' = 'attribute', wait_tolerance: 'float | None' = None, timeout_s: 'float' = 45.0, poll_interval_s: 'float' = 0.5) -> 'str'
+extension_ui_run_and_wait(widget_path: 'str', action: 'str' = 'click', value: 'Any' = None, wait_prim_path: 'str' = '', wait_property_name: 'str' = '', wait_expected_value: 'Any' = None, wait_comparator: 'str' = 'equals', wait_expected_type_name: 'str | None' = None, wait_property_kind: 'str' = 'attribute', wait_tolerance: 'float | None' = None, timeout_s: 'float' = 45.0, poll_interval_s: 'float' = 0.5, text: 'str' = '') -> 'str'
 ```
 
 Invoke an omni.ui widget, then poll a Stage property assertion until it passes or times out.
+For literal text including JSON, use action='type' with nonempty text and omit value; text
+bypasses MCP JSON coercion. Empty text keeps legacy value behavior; use value='' to clear.
 
 **Parameters**
 
@@ -1106,6 +1048,7 @@ Invoke an omni.ui widget, then poll a Stage property assertion until it passes o
 | `wait_tolerance` | `number \| None` | `None` |  |
 | `timeout_s` | `number` | `45.0` |  |
 | `poll_interval_s` | `number` | `0.5` |  |
+| `text` | `string` | `''` |  |
 
 ## Lakehouse - query-only
 
@@ -1155,18 +1098,10 @@ is_folder=false entries have spawnable url.
 asset_search(query: 'str', category: 'str | None' = None, limit: 'int' = 20) -> 'str'
 ```
 
-Search the curated NVIDIA / Isaac Sim 6.0 asset catalog OFFLINE — no Isaac Sim required.
-Maps a natural-language need (e.g. "forklift", "warehouse", "franka",         "police
-character", "pallet") to concrete spawnable USD URLs by ranking         the curated markdown
-catalog under docs/assets/isaac/ (robots 90+,         environments, people/animations, props,
-SimReady 1000+). Use this at         planning time / before building a scene to pick a real
-asset (Validation         Rule R1 — actual outputs use actual assets; controlled test/demo
-fixtures may be primitives); complements the live asset_list (which         needs Isaac up) and
-content_browse.          Args:           query: free-text terms matched against asset name /
-catalog text.           category: optional filter — one of robots / environments / people /
-props / simready / other.           limit: max results (default 20).          Returns a ranked
-list of {name, url, category, source_file}. Load a         chosen url with stage_load_usd /
-robot_load / character_load per         docs/invariants/usd-load.md.
+Search the curated Isaac asset catalog offline as the fallback when official_asset_search is
+unavailable or misses. Natural-language queries like forklift, warehouse, or franka return
+ranked {name, url, category, source_file} rows to load via stage_load_usd, robot_load, or
+character_load.
 
 **Parameters**
 
@@ -1182,8 +1117,8 @@ robot_load / character_load per         docs/invariants/usd-load.md.
 external_asset_convert(manifest_path: 'str', output_format: 'str' = 'usd', timeout_s: 'float' = 180.0) -> 'str'
 ```
 
-Convert a downloaded external asset manifest to local USD through live Kit's
-omni.kit.asset_converter. Prepare-only: no stage_load_usd/file:// placement.
+Full-profile compatibility helper. Convert a downloaded external asset manifest to local USD
+through live Kit's omni.kit.asset_converter. Prepare-only: no stage_load_usd/file:// placement.
 
 **Parameters**
 
@@ -1199,8 +1134,9 @@ omni.kit.asset_converter. Prepare-only: no stage_load_usd/file:// placement.
 external_asset_download(provider: 'str', asset_id: 'str', format_preference: 'list[str] | None' = None) -> 'str'
 ```
 
-Download one selected external free asset into ignored .omniverse-kit-mcp/external_assets and
-write manifest.json. Does not place the asset in the stage.
+Full-profile compatibility helper. Download one selected external free asset into ignored
+.omniverse-kit-mcp/external_assets and write manifest.json. Prepare-only: does not place the
+asset in the stage.
 
 **Parameters**
 
@@ -1216,8 +1152,9 @@ write manifest.json. Does not place the asset in the stage.
 external_asset_search(query: 'str', providers: 'list[str] | None' = None, limit: 'int' = 10) -> 'str'
 ```
 
-Search external free asset providers after asset_search misses. Default provider order is Poly
-Haven then token-gated Sketchfab; returns normalized candidates and provider_status.
+Full-profile compatibility helper for third-party free assets after official_asset_search and
+asset_search miss. Poly Haven is default; Sketchfab requires a token. Returns normalized
+candidates and provider_status.
 
 **Parameters**
 
@@ -1233,14 +1170,8 @@ Haven then token-gated Sketchfab; returns normalized candidates and provider_sta
 official_asset_get(asset_id: 'str', app_profile: 'str | None' = None) -> 'str'
 ```
 
-Return the full generated official asset/material catalog entry by URL-based id. Pass the same
-app_profile used for search/resolve so profile-specific latest pointers and diagnostics are
-used. OFFICIAL_ASSET_NOT_FOUND and catalog-read errors include data.diagnostics.reason,
-data.diagnostics.candidate_counts, data.diagnostics.available_profiles,
-data.diagnostics.available_providers, data.diagnostics.available_kinds,
-data.diagnostics.status_counts, data.diagnostics.sample_names, data.diagnostics.suggested_next,
-and data.diagnostics.fallback_tool_order before retrying another profile or falling back to
-asset_search.
+Return one official asset/material catalog entry by URL id using the same app_profile as
+search/resolve. Inspect diagnostics before falling back to asset_search when the id is missing.
 
 **Parameters**
 
@@ -1255,15 +1186,9 @@ asset_search.
 official_asset_resolve(name_or_id: 'str', kind: 'str | None' = None, app_profile: 'str | None' = None, prefer_loadable: 'bool' = True) -> 'str'
 ```
 
-Resolve an official catalog name/url/id to a concrete USD or MDL target plus evidence. Prefer
-current app/profile loadability; if stale or not load/assign verified,
-verify_required_before_use is true. OFFICIAL_ASSET_NOT_FOUND and catalog-read errors include
-data.diagnostics.reason, data.diagnostics.candidate_counts,
-data.diagnostics.available_profiles, data.diagnostics.available_providers,
-data.diagnostics.available_kinds, data.diagnostics.status_counts,
-data.diagnostics.sample_names, data.diagnostics.suggested_next, and
-data.diagnostics.fallback_tool_order before changing kind/app_profile/prefer_loadable or
-falling back to asset_search.
+Resolve an official asset/material name, URL id, or URL to loadable USD/MDL candidates.
+prefer_loadable=True favors directly usable targets; verify stale or unverified results before
+use.
 
 **Parameters**
 
@@ -1280,15 +1205,9 @@ falling back to asset_search.
 official_asset_search(query: 'str', kind: 'str | None' = None, app_profile: 'str | None' = None, provider: 'str | None' = None, min_status: 'str' = 'url_validated', allow_stale: 'bool' = True, limit: 'int' = 20) -> 'str'
 ```
 
-Search generated NVIDIA official browser-extension asset/material snapshots OFFLINE. Returns
-URL-based ids, provider/app evidence, stale warnings, and verify_required_before_use; verify
-stale/unverified hits with official_asset_verify before use. Zero-result responses include
-data.diagnostics.reason, data.diagnostics.candidate_counts,
-data.diagnostics.available_profiles, data.diagnostics.available_providers,
-data.diagnostics.available_kinds, data.diagnostics.status_counts,
-data.diagnostics.sample_names, data.diagnostics.suggested_next, and
-data.diagnostics.fallback_tool_order before changing filters or falling back to asset_search.
-Catalog-read errors use the same diagnostics boundary.
+Search generated NVIDIA official asset/material snapshots offline. Returns ranked URL ids plus
+verify_required_before_use; verify stale or unverified hits before loading, then fall back to
+asset_search only when no useful match remains.
 
 **Parameters**
 
@@ -1323,13 +1242,9 @@ failure counts, and catalog-unavailable/catalog-read diagnostics. No Kit launch 
 official_asset_verify(asset_id: 'str', app_profile: 'str | None' = None, timeout_s: 'float | None' = None) -> 'str'
 ```
 
-On-demand live verification for one official catalog item. Assets use
-stage_load_usd+bbox+inspect+cleanup; materials create a test prim, assign MDL, read binding,
-and cleanup. Success evidence must check data.verification_status=load_verified, data.kind,
-data.app_profile, and data.load_quality (content_verified_with_bbox/content_verified_no_bbox
-for assets). Failed records include data.diagnostics.reason, asset_checks/material_checks,
-error_type, suggested_next, and fallback_tool_order. verification-on-demand.jsonl records are
-ignored; copy only redacted stable fields into public artifacts.
+Live-verify one official catalog item in the target app. Assets load, inspect bbox, and clean
+up; materials test-assign MDL and clean up. Treat success as usable only when
+verification_status is load_verified and load_quality is content_verified_*.
 
 **Parameters**
 
@@ -1430,8 +1345,8 @@ re-bake (navigation_bake) to take effect.
 navigation_bake(volume_scale: 'float' = 40.0, timeout_s: 'float' = 300.0) -> 'str'
 ```
 
-Bake Stage NavMesh (creates NavMeshVolume if absent). Requires timeline stopped — playing
-returns ok=True but get_navmesh()=None (false positive).
+Bake the Stage NavMesh, creating NavMeshVolume if absent. Stop the timeline first; baking while
+playing may report ok=True but leave get_navmesh() unavailable.
 
 **Parameters**
 
@@ -1465,11 +1380,11 @@ Query shortest NavMesh path between two world-space points. Auto-bakes if needed
 navigation_sample_walkable_points(count: 'int', bounds_min: 'list[float] | None' = None, bounds_max: 'list[float] | None' = None, seed: 'int | None' = None) -> 'str'
 ```
 
-Sample N random walkable points on the baked NavMesh (area-weighted barycentric, spec §8.1).
-count ∈ [1, 1000]. Optional [x,y,z] bounds_min/max restrict to AABB         (both must be set
-or both null). When triangle iteration API is         unavailable on this Kit build, falls back
-to bbox-rejection         (random-in-bbox + reachability via query_shortest_path) — response
-``method`` field reports which path won. Requires prior navigation_bake.
+Sample N random walkable points on the baked NavMesh (area-weighted barycentric). count ∈ [1,
+1000]. Optional [x,y,z] bounds_min/max restrict to AABB (both must be set or both null). When
+triangle iteration API is unavailable on this Kit build, falls back to bbox-rejection (random-
+in-bbox + reachability via query_shortest_path) — response ``method`` field reports which path
+won. Requires prior navigation_bake.
 
 **Parameters**
 
@@ -1503,13 +1418,9 @@ surface; obstacles shows excluded regions; off hides overlay.
 robot_drive_physics(prim_path: 'str', waypoints: 'list[list[float]]', max_linear: 'float' = 1.0, max_angular: 'float' = 1.2, wheel_radius: 'float' = 0.14, wheel_base: 'float' = 0.413, arrival_tolerance: 'float' = 0.3, timeout_s: 'float' = 60.0, lookahead: 'float' = 0.8) -> 'str'
 ```
 
-Drive a wheel-based articulation along ``waypoints`` using DifferentialController + Pure
-Pursuit (physics-based, writes joint_velocities, spec §8.2).          ASYNC Job — returns
-``{job_id}``; poll ``job_status``. Requires         timeline playing (R2). Wheel DOFs auto-
-resolved by name substring         scan (wheel_left/right or joint_wheel_*). Always zeros
-wheels on         exit (cancel/timeout/exception). Defaults are Nova Carter spec
-(wheel_radius=0.14, wheel_base=0.413). Failures include
-data.diagnostics.fallback_tool_order.
+Drive a wheel-based articulation through waypoints with DifferentialController + Pure Pursuit.
+Returns an async job_id to poll via job_status; requires the timeline playing. Auto-resolves
+wheel DOFs by common wheel-name substrings and zeroes wheels on cancel, timeout, or error.
 
 **Parameters**
 
@@ -1531,9 +1442,8 @@ data.diagnostics.fallback_tool_order.
 robot_get_ee_pose(prim_path: 'str', end_effector_frame: 'str | None' = None) -> 'str'
 ```
 
-Read the current end-effector world pose [position + qw,qx,qy,qz]. Prefer this for checking
-whether a Franka controller is approaching the object before grasp. Failures include
-data.diagnostics.fallback_tool_order.
+Read the current end-effector world pose [position + qw,qx,qy,qz], useful for checking Franka
+approach before grasp.
 
 **Parameters**
 
@@ -1548,10 +1458,8 @@ data.diagnostics.fallback_tool_order.
 robot_get_joint_config(prim_path: 'str') -> 'str'
 ```
 
-Read drive stiffness/damping/max_force + position lower/upper limits + max joint velocity per
-DOF. Symmetric readback for set_joint_positions — diagnose IK / drive_physics anomalies (drive
-too soft, target outside limits, velocity capped). Source field reports backend (dof_properties
-/ usd_drive_api fallback). Failures include data.diagnostics.fallback_tool_order.
+Read drive stiffness/damping/max_force, joint limits, and max velocity per DOF; source reports
+backend (dof_properties or usd_drive_api fallback).
 
 **Parameters**
 
@@ -1565,9 +1473,8 @@ too soft, target outside limits, velocity capped). Source field reports backend 
 robot_get_joint_config_static(prim_path: 'str') -> 'str'
 ```
 
-Read static UsdPhysics joint metadata without simulation_play. Diagnostic only: USD prim
-traversal order is not write-order proof for set_joint_positions. Failures include
-data.diagnostics.fallback_tool_order.
+Read static UsdPhysics joint metadata without simulation_play; use for setup/troubleshooting,
+not set_joint_positions execution confirmation.
 
 **Parameters**
 
@@ -1581,8 +1488,7 @@ data.diagnostics.fallback_tool_order.
 robot_get_joint_positions(prim_path: 'str') -> 'str'
 ```
 
-Get joint positions of an articulation (via SingleArticulation). Failures include
-data.diagnostics.fallback_tool_order.
+Get joint positions of an articulation via SingleArticulation.
 
 **Parameters**
 
@@ -1596,10 +1502,8 @@ data.diagnostics.fallback_tool_order.
 robot_get_pick_place_demo_status(timeout_s: 'float | None' = 10.0) -> 'str'
 ```
 
-Return installed Franka pick/place playback demo status with a caller-side timeout; includes
-idle/resetting/picking/placing/done/failed plus timeout/error diagnostics, bbox, lift/place
-metrics, controller event, diagnostics.playback_progress with approach/contact windows, bounded
-next-offset recommendations, and last_error.
+Return Franka pick/place playback status with caller-side timeout, bbox/lift/place metrics,
+controller event, progress windows, and last_error.
 
 **Parameters**
 
@@ -1614,8 +1518,7 @@ robot_gripper_control(prim_path: 'str', action: 'str', target: 'float | None' = 
 ```
 
 Open/close/set gripper joints. action ∈ {open, close, set}; auto-detects finger/gripper DOF
-names. Requires simulation playing. Failures include
-data.diagnostics.reason=robot_gripper_control_error and data.diagnostics.fallback_tool_order.
+names and requires simulation playing.
 
 **Parameters**
 
@@ -1631,10 +1534,8 @@ data.diagnostics.reason=robot_gripper_control_error and data.diagnostics.fallbac
 robot_install_franka_pick_place_playback_demo(robot_prim_path: 'str' = '/World/Franka', object_prim_path: 'str' = '/World/PickCube', target_position: 'list[float] | None' = None, object_initial_position: 'list[float] | None' = None, object_size: 'float' = 0.04, object_asset_url: 'str | None' = None, grid_asset_url: 'str | None' = None, max_grasp_width_m: 'float | None' = 0.08, fit_clearance_m: 'float' = 0.005, robot_description: 'str' = 'Franka', max_steps: 'int' = 1800, position_tolerance: 'float' = 0.05, lift_height_tolerance: 'float' = 0.03, picking_position: 'list[float] | None' = None, end_effector_initial_height: 'float | None' = None, end_effector_offset: 'list[float] | None' = None, end_effector_orientation: 'list[float] | None' = None, events_dt: 'list[float] | None' = None, create_demo_scene: 'bool' = True, reset_on_play: 'bool' = True) -> 'str'
 ```
 
-Install a low-level Franka-family pick/place playback demo for intentional proof diagnostics.
-The robot must already be loaded; this bypasses profile support-status routing, uses official
-PickPlaceController/RMPflow/ParallelGripper, and never promotes a profile by itself. Stop and
-recover the live host if playback step/status/log calls time out.
+Install a low-level Franka-family pick/place playback demo. Prefer
+robot_install_pick_place_playback_demo(profile_name=...) for normal use.
 
 **Parameters**
 
@@ -1668,10 +1569,7 @@ robot_install_pick_place_playback_demo(profile_name: 'str' = 'franka_fr3', robot
 ```
 
 Install a profile-selected pick/place playback demo. Only validated_pick_place profiles route
-to playback; candidate/IK/profile-only arms return status='unsupported' with blocker
-diagnostics, diagnostics.suggested_next, and diagnostics.fallback_tool_order until durable live
-proof exists. Installer failures include data.diagnostics.reason=pick_place_demo_install_error
-and data.diagnostics.fallback_tool_order.
+to playback; other arms return status='unsupported' with next-step diagnostics.
 
 **Parameters**
 
@@ -1714,8 +1612,7 @@ robot_load(usd_url: 'str', prim_path: 'str', position: 'list[float] | None' = No
 ```
 
 Load robot USD at prim_path; detects PhysX ArticulationAPI for joint control. Optional initial
-position/rotation. Failures include diagnostics.suggested_next and
-diagnostics.fallback_tool_order.
+position/rotation.
 
 **Parameters**
 
@@ -1732,9 +1629,8 @@ diagnostics.fallback_tool_order.
 robot_navigate_path(prim_path: 'str', waypoints: 'list[list[float]]', duration_s: 'float' = 5.0) -> 'str'
 ```
 
-Dispatch multi-waypoint navigate as async Job; returns job_id. Each waypoint [x,y,z];
-duration_s total (weighted by segment length). Requires timeline playing. Failures include
-data.diagnostics.fallback_tool_order.
+Dispatch multi-waypoint navigate as async Job; each waypoint is [x,y,z], duration_s is total
+weighted by segment length.
 
 **Parameters**
 
@@ -1750,8 +1646,8 @@ data.diagnostics.fallback_tool_order.
 robot_navigate_to(prim_path: 'str', target: 'list[float]', duration_s: 'float' = 1.0) -> 'str'
 ```
 
-Dispatch a linear-interpolation navigate-to as an async Job. Returns a job_id — poll
-job_status(job_id) until status='done'. Failures include data.diagnostics.fallback_tool_order.
+Dispatch a linear-interpolation navigate-to as an async Job. Returns a job_id; poll
+job_status(job_id) until status='done'.
 
 **Parameters**
 
@@ -1767,17 +1663,10 @@ job_status(job_id) until status='done'. Failures include data.diagnostics.fallba
 robot_probe_arm_profile(profile_name: 'str', prim_path: 'str | None' = None, reset_stage: 'bool' = True, safe_nudge: 'bool' = True, cleanup: 'bool' = True, dynamic_checks: 'bool' = True, static_only_for_known_dynamic_timeouts: 'bool' = False, timeout_s: 'float | None' = 90.0) -> 'str'
 ```
 
-Probe one built-in arm profile for MCP manipulation readiness: load, articulation, joint
-config/read, safe joint nudge, gripper, IK, and EE pose. Returns mcp_controllability plus
-probe_capability_level/probe_capability_level_name so callers can distinguish dynamic joint-
-control proof from read-only, static-metadata, or blocked evidence. Probe rows also return
-probe_proves_pick_place=false plus pick_place_validation_status/reason; probe levels are capped
-below pick/place validation. Unknown profiles return error_code=ROBOT_PROBE_UNKNOWN_PROFILE
-with typed data.checks.probe.evidence.fallback_tool_order. timeout_s defaults to 90 seconds to
-record slow profiles instead of hanging the MCP caller; pass null only for deliberate unbounded
-diagnostics. Set dynamic_checks=false for load/articulation/static-metadata hazard triage. Set
-static_only_for_known_dynamic_timeouts=true to route profiles with durable live dynamic-timeout
-evidence to static-only hazard rows; this does not prove joint control or pick/place.
+Probe one built-in arm profile for manipulation readiness. Returns controllability/probe level,
+timeout/error evidence, and pick_place_validation_status; probe success does not validate
+pick/place playback. Defaults to a bounded 90s timeout; use
+static_only_for_known_dynamic_timeouts for known hazardous profiles.
 
 **Parameters**
 
@@ -1798,24 +1687,10 @@ evidence to static-only hazard rows; this does not prove joint control or pick/p
 robot_probe_arm_profiles(profile_names: 'list[str] | None' = None, status_filter: 'list[str] | None' = None, family_filter: 'list[str] | None' = None, limit: 'int | None' = None, reset_stage_per_profile: 'bool' = True, safe_nudge: 'bool' = True, cleanup: 'bool' = True, dynamic_checks: 'bool' = True, static_only_for_known_dynamic_timeouts: 'bool' = False, per_profile_timeout_s: 'float | None' = 90.0, batch_timeout_s: 'float | None' = 105.0) -> 'str'
 ```
 
-Probe multiple built-in arm profiles sequentially to build a capability matrix. Omit
-profile_names to probe the catalog; pass profile_names to probe exact profiles in order, where
-an explicit empty list selects no profiles and unknown names are recorded as row-level hard
-errors instead of failing the whole batch. Each row returns mcp_controllability plus
-probe_capability_level/probe_capability_level_name so callers can distinguish dynamic joint-
-control proof from read-only, static-metadata, timeout, or batch-aborted evidence; each row
-also returns probe_proves_pick_place=false plus pick_place_validation_status/reason. The batch
-result includes triage summary counts/profile lists, including mcp_controllability_counts,
-mcp_controllability_profiles, probe_capability_level_name_counts,
-probe_capability_level_name_profiles, pick_place_validation_status_counts,
-pick_place_validation_status_profiles, unsupported_capability_counts,
-ik_target_failure_profiles, batch_timeout_profiles, batch_aborted_profiles, and
-lifecycle_recovery_profiles for rows that require host recovery before more live probes. Probe
-levels are capped below pick/place validation. Filters accept support_status and family values;
-dynamic_checks=false records load/articulation/static-metadata rows.
-static_only_for_known_dynamic_timeouts routes profiles with durable live dynamic-timeout
-evidence to static-only rows and reports them in known_dynamic_timeout_routed_profiles; full
-dynamic probes remain bounded per profile/batch.
+Probe multiple built-in arm profiles to build a bounded capability matrix. Pass profile_names
+for exact rows; unknown names become row-level errors. Returns per-row controllability/probe
+levels plus summary counts for timeout, blocked, unsupported, IK, lifecycle, and pick/place
+validation status.
 
 **Parameters**
 
@@ -1840,8 +1715,7 @@ robot_reset_pick_place_demo() -> 'str'
 ```
 
 Reset the installed Franka pick/place playback demo object pose, robot joints/gripper,
-controller state, and status. Failures include
-data.diagnostics.reason=pick_place_demo_reset_error and data.diagnostics.fallback_tool_order.
+controller state, and status.
 
 ### `robot_run_franka_pick_place`
 
@@ -1849,10 +1723,8 @@ data.diagnostics.reason=pick_place_demo_reset_error and data.diagnostics.fallbac
 robot_run_franka_pick_place(robot_prim_path: 'str', object_prim_path: 'str', target_position: 'list[float]', max_steps: 'int' = 1800, position_tolerance: 'float' = 0.05, lift_height_tolerance: 'float' = 0.03, picking_position: 'list[float] | None' = None, end_effector_initial_height: 'float | None' = None, end_effector_offset: 'list[float] | None' = None, end_effector_orientation: 'list[float] | None' = None, events_dt: 'list[float] | None' = None) -> 'str'
 ```
 
-Run Isaac Sim's official Franka PickPlaceController/RMPflow/ParallelGripper against an existing
-object prim. Explicit picking/orientation inputs allow official-example-style grasps; success
-requires physical lift plus final bbox/position validation. Failures include
-data.diagnostics.fallback_tool_order.
+Run Isaac Sim's official Franka PickPlaceController/RMPflow/ParallelGripper against an object;
+success requires lift plus final bbox/position validation.
 
 **Parameters**
 
@@ -1876,10 +1748,8 @@ data.diagnostics.fallback_tool_order.
 robot_set_ee_target(prim_path: 'str', target_pose: 'list[float]', robot_description: 'str' = 'Franka', end_effector_frame: 'str | None' = None) -> 'str'
 ```
 
-Solve Lula IK for a shipped robot description and end-effector pose [x,y,z,qw,qx,qy,qz]; write
-joint positions. Use robot_list_arm_profiles for supported robot_description values and frame
-hints. Failures include data.diagnostics.reason=robot_set_ee_target_error and
-data.diagnostics.fallback_tool_order.
+Solve Lula IK for a shipped robot description and end-effector pose [x,y,z,qw,qx,qy,qz], then
+write joint positions.
 
 **Parameters**
 
@@ -1896,9 +1766,8 @@ data.diagnostics.fallback_tool_order.
 robot_set_joint_positions(prim_path: 'str', positions: 'list[float]') -> 'str'
 ```
 
-Set articulation joint positions (SingleArticulation). Raises 400 if no PhysX articulation;
-wrap in continueOnFailure for optional calls. Failures include
-data.diagnostics.fallback_tool_order.
+Set articulation joint positions via SingleArticulation. Raises 400 if no PhysX articulation;
+wrap optional calls in continueOnFailure.
 
 **Parameters**
 
@@ -2033,9 +1902,8 @@ target_position [x,y,z] for path-following.
 character_play_animation_variant(prim_path: 'str', variant: 'str', speed: 'float' = 1.0, target_position: 'list[float] | None' = None, dispatch_mode: 'str' = 'auto') -> 'str'
 ```
 
-Play a BehaviorAgent/legacy-compatible variant. dispatch_mode auto/task prefers BehaviorAgent
-task APIs, graph forces Action variable writes, skel directly binds a built-in SkelAnimation
-clip.
+Play a character animation variant. dispatch_mode auto/task prefers BehaviorAgent task APIs,
+graph forces Action variable writes, skel binds a built-in SkelAnimation clip.
 
 **Parameters**
 
@@ -2089,9 +1957,8 @@ already Idle.
 sensor_attach_contact(prim_path: 'str', sensor_name: 'str' = 'ContactSensor', frequency: 'int' = 60, translation: 'list[float] | None' = None, radius: 'float' = -1.0) -> 'str'
 ```
 
-Attach PhysX ContactSensor child prim; reports contact forces/collisions once playing. Xform
-fallback when module unavailable (response.backend). Failures include data.diagnostics with
-fallback_tool_order.
+Attach PhysX ContactSensor child prim; reports contact forces/collisions once playing, with
+Xform fallback when unavailable.
 
 **Parameters**
 
@@ -2109,9 +1976,8 @@ fallback_tool_order.
 sensor_attach_imu(prim_path: 'str', sensor_name: 'str' = 'IMUSensor', frequency: 'int' = 200, mount_offset: 'list[float] | None' = None, mount_orientation: 'list[float] | None' = None) -> 'str'
 ```
 
-Attach IMU sensor (accel+gyro+orient) at frequency. mount_offset/mount_orientation in parent
-frame. Same Xform fallback as sensor_attach_contact. Failures include data.diagnostics with
-fallback_tool_order.
+Attach IMU sensor (accel+gyro+orient) at frequency. mount_offset/mount_orientation use the
+parent frame.
 
 **Parameters**
 
@@ -2129,9 +1995,8 @@ fallback_tool_order.
 sensor_attach_rtx_camera(robot_prim: 'str', mount_offset: 'list[float]', mount_rotation: 'list[float]', resolution: 'list[int] | None' = None, sensor_name: 'str' = 'RtxCamera') -> 'str'
 ```
 
-Attach RTX Camera (RGB) as child xform under robot. mount_offset/mount_rotation relative to
-parent. Returns sensor prim path; attach failures include data.diagnostics.suggested_next plus
-data.diagnostics.fallback_tool_order.
+Attach RTX Camera (RGB) as child xform under robot. mount_offset/mount_rotation are relative to
+parent; returns sensor prim path.
 
 **Parameters**
 
@@ -2150,8 +2015,7 @@ sensor_attach_rtx_depth_camera(robot_prim: 'str', mount_offset: 'list[float]', m
 ```
 
 Attach RTX Camera with depth annotator (distance_to_camera); output is grayscale distance map,
-not RGB. Same mount convention as sensor_attach_rtx_camera; attach failures include
-data.diagnostics.suggested_next plus data.diagnostics.fallback_tool_order.
+not RGB.
 
 **Parameters**
 
@@ -2170,8 +2034,7 @@ sensor_attach_rtx_lidar(robot_prim: 'str', mount_offset: 'list[float]', mount_ro
 ```
 
 Attach RTX Lidar for point-cloud capture; config_preset selects profile
-(Example_Rotary/Velodyne_VLS128/…). Returns sensor prim path and annotator id, and attach
-failures include data.diagnostics.suggested_next plus data.diagnostics.fallback_tool_order.
+(Example_Rotary/Velodyne_VLS128/...). Returns sensor prim path and annotator id.
 
 **Parameters**
 
@@ -2189,14 +2052,9 @@ failures include data.diagnostics.suggested_next plus data.diagnostics.fallback_
 sensor_lidar_get_point_cloud(sensor_prim: 'str', max_points: 'int' = 1000, frames_to_wait: 'int' = 2, min_points: 'int' = 0, fail_on_warning: 'bool' = False) -> 'str'
 ```
 
-Read one frame of RTX Lidar XYZ point cloud (symmetric readback for sensor_attach_rtx_lidar).
-Reuses annotator stamped on sensor prim. Empty/short/warned reads and hard read errors return
-diagnostics.suggested_next and diagnostics.fallback_tool_order; scenario reports promote these
-to diagnostic_next_actions. Set min_points>0 or fail_on_warning=True to fail live proof loops
-instead of silently accepting empty/warned data. Short reads expose
-diagnostics.reason=point_count_below_minimum plus diagnostics.num_points/min_points; warning
-failures use SENSOR_LIDAR_POINT_CLOUD_WARNING with diagnostics.reason=lidar_warning; hard read
-errors use diagnostics.reason=lidar_read_error. Truncates to max_points (<=100000).
+Read one RTX Lidar XYZ point-cloud frame from a sensor prim. Empty, short, warned, and hard
+read failures return diagnostics and suggested next actions. Set min_points or fail_on_warning
+for validation loops that must reject empty or warned scans. Truncates to max_points.
 
 **Parameters**
 
@@ -2214,10 +2072,8 @@ errors use diagnostics.reason=lidar_read_error. Truncates to max_points (<=10000
 sensor_set_annotator(sensor_prim: 'str', annotators: 'list[str]', resolution: 'list[int] | None' = None) -> 'str'
 ```
 
-Attach replicator annotators to camera prim. Valid: rgb, depth, normals, motion_vectors,
-semantic/instance_segmentation, distance_to_camera/image_plane. response.skipped lists
-failures; hard failures include data.diagnostics.reason=sensor_set_annotator_error and
-data.diagnostics.fallback_tool_order.
+Attach Replicator annotators to camera prim. Valid: rgb, depth, normals, motion_vectors,
+semantic/instance segmentation, distance_to_camera/image_plane.
 
 **Parameters**
 
@@ -2233,9 +2089,8 @@ data.diagnostics.fallback_tool_order.
 sensor_set_visualization(sensor_prim: 'str', mode: 'str' = 'on') -> 'str'
 ```
 
-Toggle debug draw overlay for a sensor. mode ∈ {on, off}. Lidar → point cloud; Camera/Depth →
-frustum+preview. Response includes sensor_type; failures include data.diagnostics with
-fallback_tool_order.
+Toggle sensor visualization overlay. mode in {on, off}; Lidar -> point cloud and Camera/Depth
+-> frustum+preview.
 
 **Parameters**
 
@@ -2384,7 +2239,7 @@ iterations. Required once before gravity acts on rigid bodies.
 physics_visualize(mode: 'str') -> 'str'
 ```
 
-Toggle PhysX debug visualization. mode ∈ {collision, joint, mass, off}; clears all carb
+Toggle PhysX visualization overlay. mode ∈ {collision, joint, mass, off}; clears all carb
 /physics/visualization* keys then enables requested channel.
 
 **Parameters**
@@ -2709,10 +2564,9 @@ is unavailable.
 scenario_last_report(scenario_id: 'str | None' = None, report_format: 'str' = 'json', redact_local_paths: 'bool' = False) -> 'str'
 ```
 
-Get the latest scenario_validate report, or a specific report by scenario_id.          Defaults
-to JSON; pass report_format='markdown' for a human-readable         report with data summary
-highlights. Set redact_local_paths=true before         copying live evidence into public
-artifacts.
+Get the latest scenario_validate report, or a specific report by scenario_id. Defaults to JSON;
+pass report_format='markdown' for a human-readable report with data summary highlights. Set
+redact_local_paths=true before copying live evidence into public artifacts.
 
 **Parameters**
 
@@ -2728,8 +2582,8 @@ artifacts.
 scenario_plan(scenario_path: 'str', input_overrides: 'dict[str, Any] | None' = None) -> 'str'
 ```
 
-Compile scenario YAML and show execution plan without running it.          input_overrides
-substitutes scenario variables.
+Compile scenario YAML and show execution plan without running it. input_overrides substitutes
+scenario variables.
 
 **Parameters**
 
@@ -2744,10 +2598,10 @@ substitutes scenario variables.
 scenario_validate(scenario_path: 'str', dry_run: 'bool' = False, fail_fast: 'bool | None' = None, input_overrides: 'dict[str, Any] | None' = None, report_format: 'str' = 'json', redact_local_paths: 'bool' = False) -> 'str'
 ```
 
-Execute YAML validation scenario (Arrange→Act→Assert→Cleanup).          Returns JSON by
-default; pass report_format='markdown' for a         human-readable report with data summary
-highlights. Set         redact_local_paths=true before copying a live report into public
-artifacts. input_overrides substitutes scenario variables.
+Execute YAML validation scenario (Arrange→Act→Assert→Cleanup). Returns JSON by default; pass
+report_format='markdown' for a human-readable report with data summary highlights. Set
+redact_local_paths=true before copying a live report into public artifacts. input_overrides
+substitutes scenario variables.
 
 **Parameters**
 
@@ -2768,11 +2622,9 @@ artifacts. input_overrides substitutes scenario variables.
 kit_command_execute(name: 'str', payload: 'dict | None' = None, expect_undo: 'bool' = False) -> 'str'
 ```
 
-Execute an omni.kit.commands registered command.          Dispatches to the currently-active
-Kit app's command registry.         Common examples:           - CreateConveyorBelt (Isaac,
-isaacsim.asset.gen.conveyor)           - CreatePrimWithDefaultXform (common)           -
-ChangeProperty (common)          Unknown command names on the current app return ok=false with
-error=command_exception (not a tool failure — parseable result).
+Advanced Kit command-registry bridge for known omni.kit.commands operations in the active Kit
+app. Use when a task has no first-class MCP tool; unknown command names return ok=false with
+error=command_exception as a parseable result, not a tool failure.
 
 **Parameters**
 
@@ -2788,21 +2640,9 @@ error=command_exception (not a tool failure — parseable result).
 kit_python_run(code: 'str', return_keys: 'list[str] | None' = None) -> 'str'
 ```
 
-Run arbitrary Python source in the Kit main thread.          Fills the gap the Kit command
-registry leaves — when the operation         you need isn't a registered Kit command (USD
-relationship edits,         ``Usd.EditContext`` walks, ``omni.client`` direct calls, bulk
-attribute author patterns), use this instead of pasting code into         the GUI Script
-Editor.          Args:           code: Python source. Statements run in a fresh
-``__main__``-style                 namespace, so ``import omni.usd`` / ``from pxr import ...``
-work without setup.           return_keys: Optional list of namespace variable names whose
-final values are returned in the response. Empty =                        stdout-only
-communication. Non-JSON-safe values are                        coerced via str() fallback.
-Returns: dict with ``ok`` / ``stdout`` / ``stderr`` / ``error`` /         ``traceback`` /
-``returned``. Script exceptions become an ``error``         + ``traceback`` payload (the MCP
-call still succeeds — caller         inspects ``ok`` to decide).          Tool naming note:
-REST/internal names use ``python_run`` to avoid         the project's pre-tool security hook
-(which flags the literal         substring ``exec`` followed by ``(``); the user-facing tool
-name         is also ``kit_python_run`` for consistency.
+Advanced full-profile Python bridge for trusted local automation when no first-class MCP tool
+or registered Kit command covers the operation. Executes unsandboxed on the local Kit main
+thread; inspect the returned payload before continuing.
 
 **Parameters**
 

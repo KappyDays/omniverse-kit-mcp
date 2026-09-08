@@ -31,7 +31,7 @@ src/omniverse_kit_mcp/
 uv run omniverse-kit-mcp
   → main.py                        (CLI bootstrap)
   → mcp/server.py
-      ├─ AppConfig.load_from_env() (config.py)
+      ├─ load_config() -> AppConfig() (config.py)
       ├─ SYSTEM_PROMPT inject      (mcp/prompts.py)
       ├─ clients initialization             (clients/*)
       ├─ modules initialization             (modules/*)
@@ -49,22 +49,29 @@ uv run omniverse-kit-mcp
 
 | Client | Target | environment variables |
 |--------|--------|-----------|
-| `isaac_rest_client.py` | Extension REST `/validation/v1` | `ISAAC_SIM_BASE_URL` (default `http://127.0.0.1:8111`) |
+| `isaac_rest_client.py` | Extension REST `/validation/v1` for the selected Kit app | `ISAAC_SIM_BASE_URL` optional override; default derives from `ISAAC_MCP_APP_PROFILE` + instance port |
 | `lakehouse_client.py` | Lakehouse REST | `LAKEHOUSE_BASE_URL` (default `http://localhost:9000`) |
 
 - All async (httpx based)
 - The client is only responsible for raising exceptions in case of a network error — `error_result()` of `modules/base.py` is responsible for wrapping it in ModuleResult.
-- Health polling is performed directly by `process_module.py` (MCP server startup itself is independent of Isaac Sim status)
+- Health polling is performed directly by `process_module.py` (MCP server startup itself is independent of selected Kit app status)
 
 ## MCP server import cache (must read during development)
 
-MCP host (Claude Code / Codex CLI) spawns the `omniverse-kit-mcp` server once in stdio when the session starts and caches the Python import. Modifications inside this package (`src/omniverse_kit_mcp/`) **will not be reflected in MCP tool calls until host restart**. Use standalone script for in-session verification:- `scripts/run_scenario_standalone.py <scenario_path>` — Run compiler/runner/modules with the latest code. Relative paths are resolved in the following order: `config.scenario.scenarios_dir` → project root.
+MCP host (Claude Code / Codex CLI) spawns the `omniverse-kit-mcp` server once in stdio when the session starts and caches the Python import. Modifications inside this package (`src/omniverse_kit_mcp/`) **will not be reflected in MCP tool calls until host restart**. Use standalone script for in-session verification:
+
+- `scripts/run_scenario_standalone.py <scenario_path>` — Run compiler/runner/modules with the latest code. Relative paths are resolved in the following order: `config.scenario.scenarios_dir` → project root.
 - `scripts/run_process_module_standalone.py <start|stop|restart>` — Only ProcessModule runs separately
 - `mcp_runtime_info` — In-band read-only MCP freshness check. If the tool is absent,
   expected result fields are absent, or source files are newer than the reported
   import time, restart the MCP host before live result-shape validation.
 
-Since the extension code (`kkr-extensions/`) is a separate process from the MCP server, it is immediately reflected by deleting `kit_app_restart` / `__pycache__`.
+Kit Extension code (`kkr-extensions/`) has a separate reload boundary. For user
+Extension `.py` changes use explicit `extension_reload` and verify the new code;
+restart Kit for validation_api self-changes, dependencies/native changes or a
+failed reload. See `../../docs/invariants/ext-reload.md` and
+`../../docs/invariants/process-lifecycle.md`. Deleting `__pycache__` alone does
+not establish that a running Extension uses the new source.
 
 ## Related Boundaries
 

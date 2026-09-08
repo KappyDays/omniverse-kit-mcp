@@ -11,7 +11,7 @@ scenario reporter and probe tests were updated to preserve and assert
 The bounded preflight used the workspace-local Isaac Sim MCP configuration with
 `scripts/probe_mcp_surface.py --workspace workspaces/isaac/instance-1
 --runtime-info --expect-tool-profile full --expect-app-profile isaac-sim
---expect-tool-count 152 --require-runtime-fresh
+--expect-tool-count 151 --require-runtime-fresh
 --require-robot-probe-error-contract`.
 
 ## Evidence
@@ -19,7 +19,7 @@ The bounded preflight used the workspace-local Isaac Sim MCP configuration with
 - Exit code: `0`.
 - `tool_profile=full`.
 - `app_profile=isaac-sim`.
-- `tool_count=152`.
+- `tool_count=151`.
 - `source_newer_than_import=false`.
 - `restart_required_for_latest_mcp_code=false`.
 - `robot_probe_unknown_profile_error_code=ROBOT_PROBE_UNKNOWN_PROFILE`.

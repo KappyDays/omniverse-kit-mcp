@@ -2,8 +2,8 @@ apiVersion: isaacsim.validation/v1
 kind: Scenario
 metadata:
   id: replicator_randomizer
-  name: "Phase H: register position + lighting randomizers on 5 cubes"
-  tags: [smoke, replicator, phase-h, sdg, randomizer]
+  name: "Replicator randomizer smoke: register position + lighting randomizers on 5 cubes"
+  tags: [smoke, replicator, sdg, randomizer]
 
 spec:
   defaults:

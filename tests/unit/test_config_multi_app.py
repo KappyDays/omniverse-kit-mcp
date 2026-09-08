@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from omniverse_kit_mcp.config import AppConfig
+from omniverse_kit_mcp.config import AppConfig, IsaacSimConfig, MCPServerConfig
 
 
 @pytest.fixture(autouse=True)
@@ -33,6 +33,7 @@ def _clear_env(monkeypatch, tmp_path):
 
 # --- Default profile (isaac-sim, instance 1) ------------------------------
 
+
 def test_default_profile_is_isaac_sim():
     cfg = AppConfig()
     assert cfg.isaac_sim_process.app_profile.name == "isaac-sim"
@@ -40,6 +41,7 @@ def test_default_profile_is_isaac_sim():
     assert cfg.isaac_sim_process.ext_port == 8111
     assert cfg.isaac_sim_process.health_url == "http://127.0.0.1:8111/validation/v1/health"
     assert cfg.isaac_sim.base_url == "http://127.0.0.1:8111"
+    assert cfg.mcp_server.host == "127.0.0.1"
     assert cfg.mcp_server.tool_profile == "full"
 
 
@@ -70,6 +72,7 @@ def test_isaac_instance_3_rejected(monkeypatch):
 
 # --- USD Composer profile (isolated port range) --------------------------
 
+
 def test_usd_composer_profile_instance_1_port_8114(monkeypatch):
     monkeypatch.setenv("ISAAC_MCP_APP_PROFILE", "usd-composer")
     monkeypatch.setenv("ISAAC_MCP_INSTANCE_ID", "1")
@@ -95,14 +98,14 @@ def test_usd_composer_instance_3_rejected(monkeypatch):
 
 # --- Profile-specific kit binary paths -----------------------------------
 
+
 def test_isaac_profile_uses_isaac_kit_exe():
     cfg = AppConfig()
     assert cfg.isaac_sim_process.app_profile.kit_exe == "C:/IsaacSim/kit/kit.exe"
-    assert cfg.isaac_sim_process.app_profile.kit_file == (
-        "C:/IsaacSim/apps/isaacsim.exp.full.kit"
-    )
-    assert cfg.isaac_sim_process.app_profile.kit_exe.endswith("/kit/kit.exe") or \
-           cfg.isaac_sim_process.app_profile.kit_exe.endswith("\\kit\\kit.exe")
+    assert cfg.isaac_sim_process.app_profile.kit_file == ("C:/IsaacSim/apps/isaacsim.exp.full.kit")
+    assert cfg.isaac_sim_process.app_profile.kit_exe.endswith(
+        "/kit/kit.exe"
+    ) or cfg.isaac_sim_process.app_profile.kit_exe.endswith("\\kit\\kit.exe")
 
 
 def test_usd_composer_profile_uses_composer_kit_exe(monkeypatch):
@@ -120,9 +123,7 @@ def test_usd_composer_ignores_legacy_isaac_kit_overrides(monkeypatch):
     cfg = AppConfig()
 
     assert cfg.isaac_sim_process.effective_kit_exe == "C:/USDComposer/kit/kit.exe"
-    assert cfg.isaac_sim_process.effective_kit_file == (
-        "C:/USDComposer/apps/kkr_usd_composer.kit"
-    )
+    assert cfg.isaac_sim_process.effective_kit_file == ("C:/USDComposer/apps/kkr_usd_composer.kit")
 
 
 def test_usd_composer_uses_composer_specific_kit_overrides(monkeypatch):
@@ -133,12 +134,11 @@ def test_usd_composer_uses_composer_specific_kit_overrides(monkeypatch):
     cfg = AppConfig()
 
     assert cfg.isaac_sim_process.effective_kit_exe == "D:/Composer/kit/kit.exe"
-    assert cfg.isaac_sim_process.effective_kit_file == (
-        "D:/Composer/apps/kkr_usd_composer.kit"
-    )
+    assert cfg.isaac_sim_process.effective_kit_file == ("D:/Composer/apps/kkr_usd_composer.kit")
 
 
 # --- ROS env requirement differs per profile -----------------------------
+
 
 def test_isaac_profile_requires_ros_env():
     cfg = AppConfig()
@@ -152,6 +152,7 @@ def test_usd_composer_profile_no_ros_env(monkeypatch):
 
 
 # --- Supported module groups differ per profile --------------------------
+
 
 def test_isaac_profile_supports_all_module_groups():
     cfg = AppConfig()
@@ -170,6 +171,7 @@ def test_usd_composer_profile_supports_only_common(monkeypatch):
 
 
 # --- Override resilience --------------------------------------------------
+
 
 def test_explicit_base_url_overrides_derivation(monkeypatch):
     monkeypatch.setenv("ISAAC_MCP_INSTANCE_ID", "2")
@@ -190,10 +192,32 @@ def test_invalid_instance_id_rejects(monkeypatch):
         AppConfig()
 
 
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("timeout", 0),
+        ("connect_timeout", 0),
+        ("max_retries", 0),
+        ("retry_backoff", -0.1),
+    ],
+)
+def test_rest_client_config_rejects_non_positive_bounds(field, value):
+    with pytest.raises(Exception):
+        IsaacSimConfig(**{field: value})
+
+
+@pytest.mark.parametrize("port", [0, 65536])
+def test_mcp_server_config_rejects_invalid_port(port):
+    with pytest.raises(Exception):
+        MCPServerConfig(port=port)
+
+
 # --- Profile module smoke tests ------------------------------------------
+
 
 def test_profile_module_exports_isaac_and_usd_composer():
     from omniverse_kit_mcp.types.profile import get_profile, list_profile_names
+
     assert set(list_profile_names()) == {"isaac-sim", "usd-composer"}
     assert get_profile("isaac-sim").default_ext_port == 8111
     assert get_profile("usd-composer").default_ext_port == 8114
@@ -210,11 +234,13 @@ def test_isaac_profile_enables_isaac_6_extensions():
 
 def test_get_profile_raises_on_unknown():
     from omniverse_kit_mcp.types.profile import get_profile
+
     with pytest.raises(ValueError, match="Unknown app profile"):
         get_profile("kaolin")
 
 
 def test_profile_is_frozen_dataclass():
     from omniverse_kit_mcp.types.profile import ISAAC_SIM_PROFILE
+
     with pytest.raises(Exception):  # FrozenInstanceError
         ISAAC_SIM_PROFILE.name = "mutated"

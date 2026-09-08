@@ -2,7 +2,7 @@
 
 ## Change
 
-The canonical Robot + RTX live proof wrapper now uses
+The canonical Robot + RTX live proof route now uses
 `scenario_last_report(report_format="markdown", redact_local_paths=true)` for
 public evidence. The usage-guide test also pins both the quick Markdown report
 token and the redacted public-evidence token before log capture.
@@ -15,7 +15,7 @@ without copying local paths into tracked docs.
 
 ## Evidence Plan
 
-- `tests/unit/test_doc_references.py` pins the wrapper order and redaction
+- `tests/unit/test_doc_references.py` pins the route order and redaction
   guidance.
 - Doc integrity/reference checks guard the artifact and docs hierarchy.
 - Public hygiene checks guard against path leakage before commit/push.

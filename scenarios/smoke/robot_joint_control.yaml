@@ -2,8 +2,8 @@ apiVersion: isaacsim.validation/v1
 kind: Scenario
 metadata:
   id: robot_joint_control
-  name: "Phase B smoke: browse catalog → load Franka → joints → navigate → job"
-  tags: [smoke, robot, phase-b, asset-browser]
+  name: "Robot joint-control smoke: browse catalog → load Franka → joints → navigate → job"
+  tags: [smoke, robot, asset-browser]
 
 spec:
   defaults:

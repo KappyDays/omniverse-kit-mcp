@@ -96,6 +96,7 @@ async def test_show_ui_window(window_module, mock_client, meta):
     assert result.ok is True
     assert result.data.found is True
     assert result.data.resolved_via == "exact"
+    assert result.data.visibility_method == "already_set"
     name, payload = mock_client.calls[-1]
     assert name == "window_ui_show"
     assert payload == {

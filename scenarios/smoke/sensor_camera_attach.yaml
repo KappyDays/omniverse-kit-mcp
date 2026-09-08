@@ -2,8 +2,8 @@ apiVersion: isaacsim.validation/v1
 kind: Scenario
 metadata:
   id: sensor_camera_attach
-  name: "Phase E smoke: RTX Camera attach under a Nova Carter chassis"
-  tags: [smoke, sensor, phase-e, rtx-camera]
+  name: "RTX camera smoke: attach under a Nova Carter chassis"
+  tags: [smoke, sensor, rtx-camera]
 
 spec:
   defaults:

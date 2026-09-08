@@ -38,11 +38,13 @@ Support would directly improve:
 
 ## Maintenance Signals
 
-- 133 MCP tools and 5 on-demand MCP resources are documented in
+- The generated MCP tool catalog and on-demand MCP resources are documented in
   `docs/tool-catalog.md`.
 - The test suite is mock-based and can run without launching Isaac Sim.
-- Generated local research artifacts, screenshots, runtime state, and secrets
-  are ignored so public clones stay lightweight.
+- Generated local research artifacts, raw screenshots/captures, runtime state,
+  and secrets are ignored so public clones stay lightweight. Public-safe
+  Markdown evidence may be tracked when it contains only stable, redacted
+  fields.
 - The repository includes `LICENSE`, `SECURITY.md`, `CONTRIBUTING.md`, and
   explicit public repo hygiene notes.
 
@@ -51,8 +53,10 @@ Support would directly improve:
 The public repository should contain source code, tests, scenario YAML, setup
 scripts, and curated project documentation. It should not publish local
 generated extension catalogs, copied reference snapshots, workshop screenshots,
-`.env`, virtual environments, live validation artifacts, or machine-specific
-runtime output.
+`.env`, virtual environments, raw/binary live validation artifacts, or
+machine-specific runtime output. Public-safe Markdown evidence under
+`docs/artifacts/` may be tracked when local paths, process IDs, worker/thread
+IDs, secrets, and raw generated outputs are excluded or redacted.
 
 Before making the existing private repository public, either rewrite history to
 remove prior local/generated artifacts or publish from a clean public snapshot.
@@ -75,9 +79,10 @@ Known public fields:
 Suggested answer for "Why is this repository a good fit?":
 
 > omniverse-kit-mcp gives Codex and other MCP clients a structured bridge into
-> NVIDIA Isaac Sim and USD Composer. It exposes 133 tools plus 5 resources for
-> robotics, simulation, USD scene work, SDG, sensors, physics, and reproducible
-> scenarios. The project is MIT-licensed, actively tested, and aims to make
+> NVIDIA Isaac Sim and USD Composer. It exposes a generated tool catalog and
+> on-demand resources for robotics, simulation, USD scene work, SDG, sensors,
+> physics, and reproducible scenarios. The project is MIT-licensed, actively
+> tested, and aims to make
 > agent-driven simulation workflows maintainable for the wider MCP ecosystem.
 
 Suggested answer for "How will you use API credits?":
@@ -91,7 +96,8 @@ Suggested answer for "How will you use API credits?":
 Suggested optional context:
 
 > The repository has been cleaned for public release: generated catalogs,
-> copied reference snapshots, screenshots, runtime state, and secrets are
-> ignored or removed from the current tree. The remaining open question is
+> copied reference snapshots, raw screenshots/captures, runtime state, and
+> secrets are ignored or removed from the current tree; redacted Markdown
+> evidence may remain in `docs/artifacts/`. The remaining open question is
 > whether to publish from a clean snapshot or rewrite old private history before
 > switching the existing repository to public.

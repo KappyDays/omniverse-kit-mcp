@@ -12,18 +12,10 @@ from .preview_capture import CaptureResult, PreviewCapture
 
 _SOURCE = "omni.mycompany.usd_mouse_interact_demo.button_mode_controller"
 _TOUR_KEYS = ("b", "a")
-_RACKS_F_PRIM = "/World/Environment/A_DataCenter/Imagine_AI/Racks_F"
-_RACKS_E_PRIM = "/World/Environment/A_DataCenter/Imagine_AI/Racks_E"
-_BUTTON_B_CAMERA_HIDE_PRIMS = {
-    4: _RACKS_F_PRIM,
-    5: _RACKS_E_PRIM,
-}
-_BUTTON_A_CAMERA_5_HIDE_PRIMS = (
-    "/World/AI_Grad_ext/AX_living_lab_building/AI_graduate_extension/windows/frame_003",
-    "/World/AI_Grad_ext/AX_living_lab_building/AI_graduate_extension/building/innerwall",
-    "/World/AI_Grad_ext/assembly_table_01",
-    "/World/AI_Grad_ext/AX_living_lab_building/AI_graduate_extension/windows/window",
-)
+
+
+
+
 
 
 def _log_warn(message: str) -> None:
@@ -308,29 +300,24 @@ class ButtonModeController:
 
     def _apply_camera_visibility_override(self, key: str, result_index: int) -> None:
         clean_key = str(key).strip().lower()
-        if clean_key == "a":
-            if int(result_index) == 4:
-                self._hide_button_a_prims()
-            return
-        if clean_key != "b":
-            return
-        if int(result_index) == 5:
-            _set_prim_visibility(_RACKS_F_PRIM, visible=True)
-        prim_path = _BUTTON_B_CAMERA_HIDE_PRIMS.get(int(result_index))
-        if not prim_path:
-            return
-        _set_prim_visibility(prim_path, visible=False)
-
-    def _unhide_button_b_prims(self) -> None:
-        for prim_path in _BUTTON_B_CAMERA_HIDE_PRIMS.values():
+        actions = self.config.visibility_overrides.get(f"{clean_key}:{int(result_index)}", {})
+        for prim_path in actions.get("show", []):
             _set_prim_visibility(prim_path, visible=True)
-
-    def _hide_button_a_prims(self) -> None:
-        for prim_path in _BUTTON_A_CAMERA_5_HIDE_PRIMS:
+        for prim_path in actions.get("hide", []):
             _set_prim_visibility(prim_path, visible=False)
 
+    def _unhide_button_b_prims(self) -> None:
+        self._unhide_button_prims("b")
+
     def _unhide_button_a_prims(self) -> None:
-        for prim_path in _BUTTON_A_CAMERA_5_HIDE_PRIMS:
+        self._unhide_button_prims("a")
+
+    def _unhide_button_prims(self, key: str) -> None:
+        paths = dict.fromkeys(
+            path for selector, actions in self.config.visibility_overrides.items()
+            if selector.startswith(f"{key}:") for path in actions.get("hide", [])
+        )
+        for prim_path in paths:
             _set_prim_visibility(prim_path, visible=True)
 
     def _save_tour_camera(self) -> None:

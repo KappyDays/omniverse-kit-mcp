@@ -88,7 +88,7 @@ def builtin_robot_arm_profiles() -> tuple[RobotArmProfile, ...]:
             (
                 "Franka Panda has the official Franka PickPlaceController, "
                 "ParallelGripper, and bbox-check path, but 2026-06-16 live "
-                "MCP repeatability proof did not complete three Stop -> Play "
+                "MCP repeatability validation did not complete three Stop -> Play "
                 "cycles: the cache-fix rerun avoided the prior ParallelGripper "
                 "NoneType crash, then failed cycle 2 with insufficient lift."
             ),
@@ -97,7 +97,7 @@ def builtin_robot_arm_profiles() -> tuple[RobotArmProfile, ...]:
                 "robot_run_franka_pick_place",
                 "robot_install_franka_pick_place_playback_demo",
                 "isaacsim.robot.manipulators.examples.franka.controllers.pick_place_controller",
-                "docs/artifacts/robot-pickplace/franka-panda-pickplace-nonproof-2026-06-16.md",
+                "2026-06-16 live repeatability blocker: cycle 2 insufficient lift",
             ),
             max_grasp_width_m=0.08,
             end_effector_frame_candidates=_FRANKA_EE_FRAME_CANDIDATES,
@@ -138,7 +138,7 @@ def builtin_robot_arm_profiles() -> tuple[RobotArmProfile, ...]:
             "candidate_pick_place",
             (
                 "The asset is a Franka-family manipulator with compatible "
-                "motion-policy data, but 2026-06-15 live proof attempts showed "
+                "motion-policy data, but 2026-06-15 live validation attempts showed "
                 "the same-family playback path can time out and degrade Kit, "
                 "including a deeper combined-Z offset trial that wedged "
                 "simulation/status/log calls before progress metrics could be read; "
@@ -165,7 +165,7 @@ def builtin_robot_arm_profiles() -> tuple[RobotArmProfile, ...]:
             False,
             "motion_policy_only",
             "ik_only",
-            "UR3 has shipped RMPflow/Lula support, but no repo-validated gripper or pick/place controller path.",
+            "UR3 has shipped RMPflow/Lula support, but no live-validated gripper or pick/place controller path.",
             ("live asset_list", "policy_map.json"),
             end_effector_frame_candidates=_UR_EE_FRAME_CANDIDATES,
         ),
@@ -328,7 +328,7 @@ def builtin_robot_arm_profiles() -> tuple[RobotArmProfile, ...]:
             True,
             "motion_policy_and_gripper_candidate",
             "candidate_pick_place",
-            "RS007N includes an RG2 gripper and a shipped motion-policy config, but lacks repo-validated pick/place proof.",
+            "RS007N includes an RG2 gripper and a shipped motion-policy config, but lacks live-validated pick/place behavior.",
             ("docs asset inventory", "policy_map.json"),
             end_effector_frame_candidates=_KAWASAKI_EE_FRAME_CANDIDATES,
         ),
@@ -344,7 +344,7 @@ def builtin_robot_arm_profiles() -> tuple[RobotArmProfile, ...]:
             True,
             "motion_policy_and_gripper_candidate",
             "candidate_pick_place",
-            "RS013N includes an RG2 gripper and a shipped motion-policy config, but lacks repo-validated pick/place proof.",
+            "RS013N includes an RG2 gripper and a shipped motion-policy config, but lacks live-validated pick/place behavior.",
             ("docs asset inventory", "policy_map.json"),
             end_effector_frame_candidates=_KAWASAKI_EE_FRAME_CANDIDATES,
         ),
@@ -360,7 +360,7 @@ def builtin_robot_arm_profiles() -> tuple[RobotArmProfile, ...]:
             True,
             "motion_policy_and_gripper_candidate",
             "candidate_pick_place",
-            "RS025N includes an RG2 gripper and a shipped motion-policy config, but lacks repo-validated pick/place proof.",
+            "RS025N includes an RG2 gripper and a shipped motion-policy config, but lacks live-validated pick/place behavior.",
             ("docs asset inventory", "policy_map.json"),
             end_effector_frame_candidates=_KAWASAKI_EE_FRAME_CANDIDATES,
         ),
@@ -376,7 +376,7 @@ def builtin_robot_arm_profiles() -> tuple[RobotArmProfile, ...]:
             True,
             "motion_policy_and_gripper_candidate",
             "candidate_pick_place",
-            "RS080N includes an RG2 gripper and a shipped motion-policy config, but lacks repo-validated pick/place proof.",
+            "RS080N includes an RG2 gripper and a shipped motion-policy config, but lacks live-validated pick/place behavior.",
             ("docs asset inventory", "policy_map.json"),
             end_effector_frame_candidates=_KAWASAKI_EE_FRAME_CANDIDATES,
         ),

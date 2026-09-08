@@ -2,8 +2,8 @@ apiVersion: isaacsim.validation/v1
 kind: Scenario
 metadata:
   id: lighting_five_types
-  name: "Phase F smoke: all 5 UsdLux types + exposure toggle"
-  tags: [smoke, lighting, phase-f]
+  name: "Lighting smoke: all 5 UsdLux types + exposure toggle"
+  tags: [smoke, lighting]
 
 spec:
   defaults:

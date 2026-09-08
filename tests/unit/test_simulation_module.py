@@ -265,8 +265,6 @@ async def test_stage_new_no_stop_when_idle(meta):
 
 @pytest.mark.asyncio
 async def test_wait_until_reached(meta):
-    from omniverse_kit_mcp.types.simulation import SimulationWaitUntilRequest
-
     client = MockIsaacRestClient()
     mod = SimulationModule(client)
     result = await mod.wait_until(meta, SimulationWaitUntilRequest(until_time=12.0, timeout_s=30.0))
@@ -282,8 +280,6 @@ async def test_wait_until_reached(meta):
 
 @pytest.mark.asyncio
 async def test_wait_until_timeout(meta):
-    from omniverse_kit_mcp.types.simulation import SimulationWaitUntilRequest
-
     client = MockIsaacRestClient()
     client.responses["simulation_wait_until"] = {
         "ok": True, "is_playing": False, "is_stopped": True, "current_time": 3.0,

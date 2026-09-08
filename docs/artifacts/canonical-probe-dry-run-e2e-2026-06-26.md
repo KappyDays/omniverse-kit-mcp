@@ -16,7 +16,7 @@ They called `tools/list`, `resources/list`, `mcp_runtime_info`,
 - MCP server: `isaacsim-validation-mcp v1.27.0`
 - Tool profile: `full`
 - App profile: `isaac-sim`
-- Tool count: 152
+- Tool count: 151
 - Resource count: 5
 - `source_newer_than_import=false`
 - `restart_required_for_latest_mcp_code=false`

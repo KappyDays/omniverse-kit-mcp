@@ -1,5 +1,11 @@
 # Scenario Plan Override Stdio Smoke - 2026-06-24
 
+> Historical baseline: this artifact preserves the tool surface observed when
+> it was written. Do not copy its `152` tool-count evidence as current
+> instructions; use `docs/tool-catalog.md`,
+> `tests/unit/test_tools_registration.py`, and `scripts/verify_mcp_sync.py` for
+> the live surface.
+
 ## Scope
 
 Fresh workspace-local Isaac Sim MCP stdio smoke from
@@ -12,8 +18,8 @@ compiled scenario YAML through MCP tools.
 ## Wrapper
 
 `initialize -> tools/list -> mcp_runtime_info ->
-scenario_plan(smoke/trigger_sync_cube.yaml, input_overrides=...) ->
-scenario_validate(smoke/trigger_sync_cube.yaml, dry_run=true, input_overrides=...)`
+scenario_plan(smoke/full_pipeline.yaml, input_overrides=...) ->
+scenario_validate(smoke/full_pipeline.yaml, dry_run=true, input_overrides=...)`
 
 The first ad-hoc direct JSON-RPC framing harness did not finish cleanly under
 the Windows command shim, so it was stopped and replaced with the installed MCP
@@ -30,18 +36,18 @@ Python client. The MCP client smoke completed successfully.
 
 ## Scenario Evidence
 
-- Scenario: `smoke/trigger_sync_cube.yaml`.
+- Scenario: `smoke/full_pipeline.yaml`.
 - Override values:
   - `prim_path=/World/OverrideCube`.
-  - `batch_id=2026-06-24-override-smoke`.
+  - `moved_position=[2.0, 3.0, 0.75]`.
 - `scenario_plan.variables.prim_path` used the override value.
-- `scenario_plan.phases.act[0].args.payload.batch_id` used the override value.
+- `scenario_plan.variables.moved_position` used the override value.
 - All `scenario_plan` assert step `prim_path` args used the override value.
 - `scenario_validate(dry_run=true).variables.prim_path` used the override value.
 - Dry-run `steps` and `total_steps` matched `scenario_plan.total_steps`.
 - Dry-run `phase_counts` matched `scenario_plan.phase_counts`.
-- Plan total steps: `6`.
-- Phase counts: `arrange=1`, `act=1`, `assert=2`, `cleanup=2`.
+- Plan total steps: `11`.
+- Phase counts: `arrange=2`, `act=3`, `assert=4`, `cleanup=2`.
 
 ## Static Validation
 

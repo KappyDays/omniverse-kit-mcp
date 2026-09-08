@@ -11,9 +11,9 @@ Event loop stop → 92 s timeout for all MCP tools (actual baseline after resolu
 ### 1. S3 URL required
 
 Allowed prefix:
--`https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/...`
--`https://omniverse-content-staging.s3.us-west-2.amazonaws.com/Assets/simready_content/...`
--`https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/{ArchVis,DigitalTwin,Vegetation}/...`
+- `https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/...`
+- `https://omniverse-content-staging.s3.us-west-2.amazonaws.com/Assets/simready_content/...`
+- `https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/{ArchVis,DigitalTwin,Vegetation}/...`
 
 `file:///` Local cache **prohibited** (stale cache causes silent miss when re-querying S3).
 
@@ -27,18 +27,31 @@ Catalog SoT: `docs/assets/isaac/asset_inventory.md` entry point + `docs/assets/i
 
 - Maintain `self._log_capture = None` in Extension `on_startup`
 - Verified symptom that MDL loader loop caused carb thread and GIL contention
-- Right before live verification, open the request-scoped capture window with `extension_clear_logs`,
-  Only patterns that close immediately after failure with `extension_capture_logs(..., stop_after_capture=True)` are allowed.
+- Before any USD/asset-loading action, close capture with
+  `extension_capture_logs(..., stop_after_capture=True)`. This includes an
+  extension's UI Spawn/Bind button or asset loading scheduled by `kit_python_run`.
+  `extension_clear_logs` opens the carb hook; clearing its buffer does not disable it.
 - For stop-after-capture calls, `ok=true` is not enough: also verify
   `data.capture_stop_requested=true`, `data.capture_stop_completed=true`,
   `data.capture_stop_timed_out=false`, and `data.capture_running=false`. If the
   hook did not close, follow `docs/tool-diagnostic-map.md` log-capture
   fallback before running another MDL-heavy load.
+- Keep capture closed until asset loading completes and the station is ready.
+  Do not call `extension_clear_logs` between verified closure and load readiness.
+- For execution diagnostics, open a request-scoped window with
+  `extension_clear_logs` only after assets are ready, then close and verify it
+  immediately after the bounded operation, whether it succeeds or fails.
+  Use the selected Kit instance's native log file for asset-loading failures.
+- An open capture during loading is a guard violation, but it does not by itself
+  establish the cause of a later crash. GPU pagefault / `ERROR_DEVICE_LOST`
+  evidence requires separate diagnosis; do not label it an MDL deadlock without
+  the corresponding MDL signature and supporting evidence.
 
-### 3. Zombie recovery only works with `cmd //c "taskkill /F /IM kit.exe /T"`
+### 3. Zombie recovery must stay instance-scoped
 
-- `powershell Stop-Process` is confirmed to be Access Denied
-- Convenience script: `scripts/kill_kit_zombie.sh`
+- Inspect `process_list_kit_instances` before recovery when other Kit apps may be alive.
+- Prefer `kit_app_stop` + `kit_app_start` for the selected MCP instance.
+- If MCP is unavailable, run `.venv/Scripts/python.exe scripts/run_process_module_standalone.py stop` from the matching workspace/config. Do not kill by `kit.exe` image name.
 
 ## `stage_open` vs `stage_load_usd`
 
@@ -77,9 +90,9 @@ Code recipe (defense code to copy when loading S3 MDL-heavy asset from independe
 ## Actual measurement (after hang resolution on 2026-04-20)
 
 - Simple_Warehouse 2.4 s
--NovaCarter 3.1s
+- NovaCarter 3.1s
 - F_Business_02 character skin 2.6 s
--SimReady cold 10~57 s
+- SimReady cold 10~57 s
 - Multi-asset composition OK
 
 ## Diagnosis order in case of recurrence
@@ -88,9 +101,11 @@ Code recipe (defense code to copy when loading S3 MDL-heavy asset from independe
    After the last entry repeats `"Disabling base URL to resolve MDL identifier"`, silent =
    deadlock confirmed
 2. `simulation_get_status` blocks 92 s timeout → Kit main loop
-3. `cmd //c "taskkill /F /IM kit.exe /T"` (PowerShell `Stop-Process` is Access Denied)
-4. To `.venv/Scripts/python.exe scripts/run_process_module_standalone.py start`
-   fresh restart
+3. Stop the selected instance with `kit_app_stop`; if MCP is unavailable, use
+   `.venv/Scripts/python.exe scripts/run_process_module_standalone.py stop`
+   from the matching workspace/config.
+4. Restart with `kit_app_start` or
+   `.venv/Scripts/python.exe scripts/run_process_module_standalone.py start`
 
 ## Do not (trigger relapse)
 
@@ -100,7 +115,9 @@ Code recipe (defense code to copy when loading S3 MDL-heavy asset from independe
 
 > The past “browser ext prohibited” item (diagnosed on 2026-04-20) is invalidated by automatic verification on 2026-04-25. With USD Composer `.kit` default, warehouse MDL-heavy load succeeded in 17.5s with `omni.kit.window.content_browser` active. The cause of deadlock is carb log hook registration (currently disabled in `extension.py:36`), and the browser ext itself is harmless. Preserve lessons-learned.
 
-## Related Boundaries- Low-level code location (Stage / USD load protocol): `src/omniverse_kit_mcp/modules/integration-facts.md`
+## Related Boundaries
+
+- Low-level code location (Stage / USD load protocol): `src/omniverse_kit_mcp/modules/integration-facts.md`
 - Asset URL catalog entry point: `docs/assets/isaac/asset_inventory.md`
 - Independent Extension Defense Recipe: `kkr-extensions/docs/usd-load-deadlock-recipe.md`
 - LogCapture Inactive Decision Incident: `kkr-extensions/docs/lessons-learned.md`

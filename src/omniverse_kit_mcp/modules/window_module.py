@@ -132,6 +132,7 @@ class WindowModule:
                 resolved_name=str(raw.get("resolved_name", name)),
                 resolved_via=raw.get("resolved_via"),
                 requested_visible=bool(raw.get("requested_visible", visible)),
+                visibility_method=raw.get("visibility_method"),
                 found=bool(raw.get("found", False)),
                 focused=raw.get("focused"),
                 visible_after=raw.get("visible_after"),

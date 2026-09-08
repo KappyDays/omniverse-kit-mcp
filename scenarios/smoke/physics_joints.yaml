@@ -2,8 +2,8 @@ apiVersion: isaacsim.validation/v1
 kind: Scenario
 metadata:
   id: physics_joints
-  name: "Phase F smoke: revolute + prismatic joint between two cubes"
-  tags: [smoke, physics, phase-f, joint]
+  name: "Physics joints smoke: revolute + prismatic joint between two cubes"
+  tags: [smoke, physics, joint]
 
 spec:
   defaults:

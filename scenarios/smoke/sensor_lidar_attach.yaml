@@ -2,8 +2,8 @@ apiVersion: isaacsim.validation/v1
 kind: Scenario
 metadata:
   id: sensor_lidar_attach
-  name: "Phase E smoke: RTX Lidar attach + Debug Draw toggle"
-  tags: [smoke, sensor, phase-e, rtx-lidar]
+  name: "RTX lidar smoke: attach + Debug Draw toggle"
+  tags: [smoke, sensor, rtx-lidar]
 
 spec:
   defaults:

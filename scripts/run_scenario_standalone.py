@@ -65,17 +65,28 @@ async def run(
     resolved_path = _resolve_scenario_path(scenario_path, config)
     raw = load_scenario(resolved_path)
     _apply_input_overrides(raw, input_overrides)
-    scenario = compile_scenario(raw)
+    scenario = compile_scenario(
+        raw,
+        default_step_timeout_s=config.scenario.default_step_timeout,
+        default_scenario_timeout_s=config.scenario.default_timeout,
+        default_fail_fast=config.scenario.default_fail_fast,
+    )
     normalized_report_format = _normalize_report_format(report_format)
     if dry_run:
         plan = _scenario_plan_payload(scenario)
         print("===== DRY RUN PLAN =====")
-        print(json.dumps({
-            **plan,
-            "dry_run": True,
-            "steps": plan["total_steps"],
-            "compiled": True,
-        }, indent=2, ensure_ascii=False))
+        print(
+            json.dumps(
+                {
+                    **plan,
+                    "dry_run": True,
+                    "steps": plan["total_steps"],
+                    "compiled": True,
+                },
+                indent=2,
+                ensure_ascii=False,
+            )
+        )
         return 0
 
     isaac_client = IsaacRestClient(config.isaac_sim)
@@ -101,10 +112,24 @@ async def run(
         content = ContentModule(isaac_client)
 
         runner = ScenarioRunner(
-            stage, viewport, lakehouse, extension, simulation,
-            robot, job, asset, character,
-            window, navigation, sensor, physics, lighting,
-            material, replicator, omnigraph, content,
+            stage,
+            viewport,
+            lakehouse,
+            extension,
+            simulation,
+            robot,
+            job,
+            asset,
+            character,
+            window,
+            navigation,
+            sensor,
+            physics,
+            lighting,
+            material,
+            replicator,
+            omnigraph,
+            content,
         )
 
         summary = await runner.run(scenario)

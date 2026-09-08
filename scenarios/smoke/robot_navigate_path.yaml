@@ -2,8 +2,8 @@ apiVersion: isaacsim.validation/v1
 kind: Scenario
 metadata:
   id: robot_navigate_path
-  name: "Phase G: NavMesh path → robot_navigate_path async Job"
-  tags: [smoke, robot, phase-g, navigate-path]
+  name: "Robot navigation smoke: NavMesh path → robot_navigate_path async job"
+  tags: [smoke, robot, navigate-path]
 
 spec:
   defaults:

@@ -5,17 +5,17 @@
 ## Symptom 1 — `crashed` returns immediately when USD Composer instance starts
 
 **Diagnosis**:
-```bash
-ls "/c/path/to/usd-composer-root/kit/kit.exe"
-ls "/c/path/to/usd-composer-root/apps/kkr_usd_composer.kit"
+```powershell
+Test-Path "C:\path\to\usd-composer-root\kit\kit.exe"
+Test-Path "C:\path\to\usd-composer-root\apps\kkr_usd_composer.kit"
 ```
 
 Without either: broken USD Composer build.
 
 **Recovery**:
-```bash
-cd /c/path/to/kit-app-template-root
-./repo.bat build --release
+```powershell
+Set-Location "C:\path\to\kit-app-template-root"
+cmd /c repo.bat build --release
 ```
 Retry after build completion.
 
@@ -28,7 +28,7 @@ satisfies` or similar Isaac-specific extension name.
 Occurs when profile=isaac-sim check is missing in validator.
 
 **Diagnosis**:
-```bash
+```powershell
 .venv/Scripts/python.exe -c "
 from omniverse_kit_mcp.config import AppConfig
 import os
@@ -44,12 +44,12 @@ Check the validator regression of section.
 
 ## Symptom 2 — `/robot/load` is 404 instead of 503 in USD Composer
 
-**Cause**: validation_api extension is not loaded in USD Composer. kit lunch
+**Cause**: validation_api extension is not loaded in USD Composer. Kit launch
 The `--ext-folder` / `--enable omni.mycompany.validation_api` flag is in the command.
 It is missing or the extension path is incorrect.
 
 **Diagnosis**:
-```bash
+```powershell
 # check the CommandLine of the USD Composer instance just started
 powershell.exe -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='kit.exe'\" | Where-Object { \$_.CommandLine -like '*port=8114*' } | Select-Object -ExpandProperty CommandLine"
 ```
@@ -65,20 +65,25 @@ Must have both. If not, `src/omniverse_kit_mcp/modules/process_module.py::Proces
 Not possible (kit without `port=8112` in CommandLine — e.g. manual GUI launch kit).
 
 **Diagnosis**:
-```bash
-netstat -ano | findstr ":8112"
+```powershell
+Get-NetTCPConnection -LocalPort 8112 -State Listen -ErrorAction SilentlyContinue |
+    Select-Object LocalAddress, LocalPort, OwningProcess
 ```
 
 Check PID → What is that PID:
-```bash
-powershell.exe -NoProfile -Command "Get-Process -Id <PID> | Select-Object Id, ProcessName, StartTime, Path"
+```powershell
+Get-CimInstance Win32_Process -Filter "ProcessId=<PID>" |
+    Select-Object ProcessId, Name, CommandLine
 ```
 
 **Recovery**:
 - If it is an external kit that is not launched by our MCP → Manually stop or give up
-- If ours is correct but identification fails → Manually run `taskkill /F /PID <PID>` and retry
+- If the command line matches the intended app profile and instance port but
+  identification fails → run `taskkill /F /PID <PID>` and retry
 
-## Symptom 4 — GPU OOM when Isaac + USD Composer are started simultaneously**Symptom**: Second start repeats `still_loading` + log_tail
+## Symptom 4 — GPU OOM when Isaac + USD Composer are started simultaneously
+
+**Symptom**: Second start repeats `still_loading` + log_tail
 `CUDA out of memory` / `Failed to allocate` / `Vulkan device lost`.
 
 **Recovery**:
@@ -94,9 +99,9 @@ This `ClientLibraryError` / connection refused.
 **Cause**: “Skip if other kit alive” guard regression in `_cleanup_orphan_hub`.
 
 **Diagnosis**:
-```bash
+```powershell
 Get-Process -Name hub -ErrorAction SilentlyContinue
-netstat -ano | findstr :14090
+Get-NetTCPConnection -LocalPort 14090 -State Listen -ErrorAction SilentlyContinue
 ```
 
 If hub.exe disappears, regression is confirmed.
@@ -118,11 +123,11 @@ Afterwards, verify `~/.claude.json` (refer to Phase 5.2 Step 2).
 ## Related Boundaries
 
 - Invariants: `docs/invariants/multi-app.md`
--Code SoT:
-  -`src/omniverse_kit_mcp/modules/process_module.py`
-  -`kkr-extensions/omni.mycompany.validation_api/omni/mycompany/validation_api/_app_features.py`
--Live smoke:
-  -`scripts/verify_multi_instance.py`
-  -`scripts/verify_multi_app.py`
+- Code SoT:
+  - `src/omniverse_kit_mcp/modules/process_module.py`
+  - `kkr-extensions/omni.mycompany.validation_api/omni/mycompany/validation_api/_app_features.py`
+- Live smoke:
+  - `scripts/verify_multi_instance.py`
+  - `scripts/verify_multi_app.py`
 - Existing faults: `docs/runbooks/kit-stdin-deadlock.md`, `cold-boot-timeout.md`,
   `hub-orphan.md`, `env-sub-config.md`

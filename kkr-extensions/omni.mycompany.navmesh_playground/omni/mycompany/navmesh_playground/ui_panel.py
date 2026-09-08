@@ -570,9 +570,12 @@ class NavMeshPlaygroundPanel:
                 # "reset" — the exact bug the user reported 2026-04-23.
                 with ui.HStack(height=24):
                     ui.Label("Start", width=40)
-                    sx = ui.FloatField(name="start_x"); sx.model.set_value(a.start[0])
-                    sy = ui.FloatField(name="start_y"); sy.model.set_value(a.start[1])
-                    sz = ui.FloatField(name="start_z"); sz.model.set_value(a.start[2])
+                    sx = ui.FloatField(name="start_x")
+                    sx.model.set_value(a.start[0])
+                    sy = ui.FloatField(name="start_y")
+                    sy.model.set_value(a.start[1])
+                    sz = ui.FloatField(name="start_z")
+                    sz.model.set_value(a.start[2])
                     self._bind_xyz_to_record(a, "start", sx, sy, sz)
                     ui.Button(
                         "Set Cur", name="set_start_cur",
@@ -582,9 +585,12 @@ class NavMeshPlaygroundPanel:
                 # Goal — same callback wiring so multi-agent Goal entry survives.
                 with ui.HStack(height=24):
                     ui.Label("Goal", width=40)
-                    gx = ui.FloatField(name="goal_x"); gx.model.set_value(a.goal[0])
-                    gy = ui.FloatField(name="goal_y"); gy.model.set_value(a.goal[1])
-                    gz = ui.FloatField(name="goal_z"); gz.model.set_value(a.goal[2])
+                    gx = ui.FloatField(name="goal_x")
+                    gx.model.set_value(a.goal[0])
+                    gy = ui.FloatField(name="goal_y")
+                    gy.model.set_value(a.goal[1])
+                    gz = ui.FloatField(name="goal_z")
+                    gz.model.set_value(a.goal[2])
                     self._bind_xyz_to_record(a, "goal", gx, gy, gz)
                     ui.Button(
                         "Set Cur", name="set_goal_cur",
@@ -598,15 +604,19 @@ class NavMeshPlaygroundPanel:
                         ui.Label(f"{a.sit_variant}")
                         ui.Spacer(width=20)
                         ui.Label("Tol", width=30)
-                        tol = ui.FloatField(name="tol"); tol.model.set_value(a.arrival_tol)
+                        tol = ui.FloatField(name="tol")
+                        tol.model.set_value(a.arrival_tol)
                 else:
                     with ui.HStack(height=24):
                         ui.Label("v_max", width=50)
-                        vf = ui.FloatField(name="v_max"); vf.model.set_value(a.v_max)
+                        vf = ui.FloatField(name="v_max")
+                        vf.model.set_value(a.v_max)
                         ui.Label("w_max", width=50)
-                        wf = ui.FloatField(name="w_max"); wf.model.set_value(a.w_max)
+                        wf = ui.FloatField(name="w_max")
+                        wf.model.set_value(a.w_max)
                         ui.Label("Tol", width=30)
-                        tol = ui.FloatField(name="tol"); tol.model.set_value(a.arrival_tol)
+                        tol = ui.FloatField(name="tol")
+                        tol.model.set_value(a.arrival_tol)
                 # Action row
                 with ui.HStack(height=24):
                     ui.Button(
@@ -709,7 +719,7 @@ class NavMeshPlaygroundPanel:
         """
         try:
             import omni.usd
-            from pxr import UsdGeom, Usd, Gf
+            from pxr import UsdGeom, Usd
             stage = omni.usd.get_context().get_stage()
             pos = None
             # Try the parent payload's xformOp:translate first (set by spawn).

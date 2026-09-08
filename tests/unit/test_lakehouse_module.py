@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from omniverse_kit_mcp.modules.lakehouse_module import LakehouseModule
-from omniverse_kit_mcp.types.common import ExecutionStatus, ModuleName, OperationMeta
+from omniverse_kit_mcp.types.common import ModuleName, OperationMeta
 from omniverse_kit_mcp.types.lakehouse import LakehouseDatasetRef, LakehouseQueryRequest
 from tests.conftest import MockLakehouseClient
 

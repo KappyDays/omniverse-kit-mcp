@@ -100,7 +100,7 @@ silent leak.
 ## Related Boundaries
 
 - L17 accident record original text: `kkr-extensions/docs/lessons-learned.md`
--Code location SoT: `src/omniverse_kit_mcp/modules/process_module.py::start`
+- Code location SoT: `src/omniverse_kit_mcp/modules/process_module.py::start`
 - ProcessModule decision tree / hang recovery 4 types of traps: `src/omniverse_kit_mcp/modules/process-ops.md`
 - Process life cycle invariants: `docs/invariants/process-lifecycle.md`
 - Cold boot timeout response branch (still_loading vs crashed): `docs/runbooks/cold-boot-timeout.md`

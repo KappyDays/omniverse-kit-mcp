@@ -298,7 +298,7 @@ def _capture_hwnd_to_pil(hwnd: int, use_client_rect: bool = False) -> tuple[Any,
 # ---------------------------------------------------------------------------
 
 class WindowService:
-    """Full Isaac Sim application window capture (GUI panels + viewport + menus)."""
+    """Full Kit application window capture (GUI panels + viewport + menus)."""
 
     async def list_ui_windows(self, name_filter: str | None = None) -> dict[str, Any]:
         """Enumerate all registered omni.ui.Window instances (Asset Browser,
@@ -577,18 +577,7 @@ class WindowService:
         import omni.kit.app  # lazy
         import omni.ui as ui  # lazy
 
-        # Toggle visibility via Workspace — matches Window-menu checkbox behaviour
-        try:
-            ui.Workspace.show_window(name, show=visible)
-        except TypeError:
-            # older signature: show_window(name)
-            ui.Workspace.show_window(name)
-
-        # Let the UI actually mount the window before we try to focus it
         app = omni.kit.app.get_app()
-        for _ in range(max(1, settle_frames // 2)):
-            await app.next_update_async()
-
         win = ui.Workspace.get_window(name)
         resolved_name = name
         resolved_via = "exact" if win is not None else None
@@ -601,11 +590,48 @@ class WindowService:
                     win = w
                     resolved_name = title
                     resolved_via = "substring"
-                    try:
-                        ui.Workspace.show_window(title, show=visible)
-                    except TypeError:
-                        ui.Workspace.show_window(title)
                     break
+
+        visibility_method = "not_found"
+        if win is not None:
+            try:
+                visible_now = bool(getattr(win, "visible", False))
+            except Exception:  # noqa: BLE001
+                visible_now = None
+            if visible_now is visible:
+                visibility_method = "already_set"
+            else:
+                try:
+                    win.visible = visible
+                    visibility_method = "window_property"
+                except Exception as exc:  # noqa: BLE001
+                    visibility_method = f"window_property_failed:{type(exc).__name__}"
+        else:
+            # Fallback for registered windows that are not yet mounted.
+            try:
+                ui.Workspace.show_window(name, show=visible)
+                visibility_method = "workspace_show_window"
+            except TypeError:
+                ui.Workspace.show_window(name)
+                visibility_method = "workspace_show_window_legacy"
+
+        # Let the UI mount or apply visibility before we try to focus it.
+        for _ in range(max(1, settle_frames // 2)):
+            await app.next_update_async()
+
+        if win is None:
+            win = ui.Workspace.get_window(name)
+            resolved_name = name
+            resolved_via = "exact" if win is not None else resolved_via
+            if win is None:
+                needle = name.lower()
+                for w in ui.Workspace.get_windows() or []:
+                    title = getattr(w, "title", "") or ""
+                    if title and needle in title.lower():
+                        win = w
+                        resolved_name = title
+                        resolved_via = "substring"
+                        break
 
         info: dict[str, Any] = {
             "ok": True,
@@ -613,6 +639,7 @@ class WindowService:
             "resolved_name": resolved_name,
             "resolved_via": resolved_via,
             "requested_visible": visible,
+            "visibility_method": visibility_method,
             "found": win is not None,
         }
 
@@ -667,7 +694,7 @@ class WindowService:
         return {"ok": True, "pid": my_pid, "count": len(found), "windows": found}
 
     async def capture(self, request: dict[str, Any]) -> dict[str, Any]:
-        """Capture the full Isaac Sim application window."""
+        """Capture the full Kit application window."""
         import asyncio
         import omni.kit.app  # lazy
 
@@ -699,7 +726,7 @@ class WindowService:
                 raise RuntimeError("No foreground window")
             title = _get_window_title(hwnd)
             class_name = _get_window_class(hwnd)
-        else:  # "kit" — auto-detect main Isaac Sim / Kit window
+        else:  # "kit" — auto-detect main Kit app window
             found = _find_kit_main_window()
             if not found:
                 raise RuntimeError(

@@ -403,7 +403,9 @@ def _seg_dist(p: tuple[float, float],
               a: tuple[float, float],
               b: tuple[float, float]) -> float:
     """Distance from point p to segment ab."""
-    ax, ay = a; bx, by = b; px, py = p
+    ax, ay = a
+    bx, by = b
+    px, py = p
     abx, aby = bx - ax, by - ay
     ab_sq = abx * abx + aby * aby
     if ab_sq < 1e-12:

@@ -127,6 +127,15 @@ async def test_robot_list_arm_profiles_returns_curated_support_matrix():
     )
     profiles_by_name = {profile.profile_name: profile for profile in result.data.profiles}
     profile_names = set(profiles_by_name)
+    profile_evidence = [
+        evidence.lower()
+        for profile in result.data.profiles
+        for evidence in profile.evidence
+    ]
+    assert not any(
+        "nonproof" in evidence or "non-proof" in evidence
+        for evidence in profile_evidence
+    )
     assert set(result.data.known_dynamic_timeout_profiles) <= profile_names
     assert result.data.static_only_probe_recommended_profiles == (
         result.data.known_dynamic_timeout_profiles

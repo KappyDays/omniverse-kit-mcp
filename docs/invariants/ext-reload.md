@@ -1,19 +1,22 @@
 <!-- Parent: ../../CLAUDE.md -->
 <!-- Scope: Required knowledge before starting code reflection work after modifying Extension .py -->
-#ExtensionReload—Invariants
+# Extension Reload — Invariants
 
-No matter what reload path is used after modifying Extension `.py`, `sys.modules` cleanup is not guaranteed.
-When modifying the `kkr-extensions/` code, read this file.
+Saving files or toggling an Extension alone does not guarantee `sys.modules`
+cleanup. The explicit user-Extension reload below purges its module tree.
+Read this file when modifying `kkr-extensions/` code.
 
 ## Key conclusions (updated 2026-05-26 — `extension_reload` newly created)
 
 - **Reflect modifications to Demo/User Extension `.py`**: Use `extension_reload(ext_id)` MCP tool
 (No need to restart Kit). This tool disable → **Purge ext_id tree in `sys.modules`** →
 Perform `importlib.invalidate_caches()` → enable to make sure to remove the stale module/singleton.
-- **If you still need to restart the Kit** (only two):
+- **Changes that require a Kit restart**:
   1. `omni.mycompany.validation_api` Changing **your own** code — disabling the REST server
 Self-reload is prohibited because `extension_reload` response is not possible (HTTP 400). Use `kit_app_restart`.
   2. Change extension.toml `[dependencies]` — Dependency graph resolving is not a hot path.
+- Failed explicit reload and confirmed process crash/hang use the owned-process
+  recovery conditions in `process-lifecycle.md`; routine setup does not.
 - The past conclusion ("restart is required for all `.py` modifications") was based on the time when there was no `sys.modules` purge.
 Resolved with `extension_reload`. fswatcher auto reload still says `_reload_enabled=False`
 Untrustworthy — call `extension_reload` explicitly. MCP `extension_activate(reload=True)` degrees
@@ -24,10 +27,11 @@ Without cleanup, zombies remain (see zombie cleanup pattern below).
 
 ## Verification pattern (check whether reload is successful)
 
-Add a hard-coded marker to your code (e.g. add a temporary field to the response dict) → call the tool → marker
-Make sure you see:
-- Visible → reload success
-- Not visible → reload failed → Kit process restart required
+Verify the changed behavior or an available runtime source/version fingerprint
+after explicit reload. An unchanged module path or package version alone does
+not prove that edited Python was imported. Use a temporary diagnostic marker
+only when no existing observation can establish freshness, then remove it.
+If the new code is still absent, follow the restart recovery conditions above.
 
 ## ui.Window zombie cleanup pattern (L16)
 
@@ -50,7 +54,10 @@ if self._window is not None:
 existing = ui.Workspace.get_window("<name>")
 if existing is not None:
     existing.visible = False
-    existing.destroy()
+    # Kit 110 Workspace may return WindowHandle (no destroy method).
+    destroy = getattr(existing, "destroy", None)
+    if callable(destroy):
+        destroy()
 self._window = ui.Window("<name>", ...)
 ```Both layers must be applied to be effective — if destroy is deferred, build() sweep is backup.
 If you need a completely zero zombie, yield `next_update_async()` twice in build() and then sweep —

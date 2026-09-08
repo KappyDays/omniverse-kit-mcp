@@ -2,8 +2,8 @@ apiVersion: isaacsim.validation/v1
 kind: Scenario
 metadata:
   id: content_browse
-  name: "Phase H: browse Isaac Sim S3 asset root + resolve URL + preview a USD"
-  tags: [smoke, content, phase-h]
+  name: "Content browse smoke: browse Isaac Sim S3 asset root + resolve URL + preview a USD"
+  tags: [smoke, content]
 
 spec:
   defaults:

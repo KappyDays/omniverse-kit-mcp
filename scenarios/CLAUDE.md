@@ -3,16 +3,14 @@
 
 # scenarios — YAML scenario authoring
 
-YAML scenarios to verify Isaac Sim + Extension operation end-to-end. Even without knowing the engine internals, you can create a new scenario using just these directory instructions.
+YAML scenarios to verify selected Kit app + validation Extension operation end-to-end. Even without knowing the engine internals, you can create a new scenario using just these directory instructions.
 
 ## ⚠️ Must read before writing
-
 - R1/R1a/R2/R3 Validation Rules: `../docs/invariants/scenario-validation.md`
 - Domain-specific runtime trap: `../src/omniverse_kit_mcp/modules/integration-facts.md`
 - MCP tool signature: `../src/omniverse_kit_mcp/tools/CLAUDE.md`
 
 ## Source of truth
-
 - **Schema**: `schema/scenario.schema.json` — Source of all field definitions. Also check with MCP resource `isaacsim://scenario-schema`
 - Based on YAML path: environment variable `SCENARIOS_DIR` (default `scenarios/`). Root escape route is rejected by `_resolve_safe_path()`
 
@@ -24,9 +22,8 @@ scenarios/
 └── smoke/                             # canonical examples
     ├── full_pipeline.yaml             # Cube lifecycle (create → move → play/stop → assert → diff → cleanup)
     ├── state_check_property.yaml      # state-check mode example
-    ├── trigger_sync_cube.yaml         # Trigger mode (Extension sync)
     ├── usd_load_robot.yaml            # local USD load → prim/position validation
-    ├── robot_joint_control.yaml       # Phase B+: asset_list → load → warm-up → joints → navigate → viewport
+    ├── robot_joint_control.yaml       # Robot joint-control smoke: asset_list → load → warm-up → joints → navigate → viewport
     ├── robot_rtx_sensor_golden_workflow.yaml # NovaCarter + RTX camera/lidar + capture_assert
     ├── official_asset_catalog_diagnostics.yaml # official_asset_* status/search/resolve/get diagnostics, read-only
     ├── official_asset_verify_live.yaml # official_asset_verify load-quality + cleanup smoke
@@ -46,7 +43,7 @@ metadata:
   tags: [<tag>, ...]
 
 spec:
-  defaults: { stepTimeoutSeconds: 60, failFast: true }
+  defaults: { stepTimeoutSeconds: 60, scenarioTimeoutSeconds: 600, failFast: true }
   variables: { prim_path: "/World/Cube" }
   arrange: [<step>, ...]
   act: [<step>, ...]
@@ -68,18 +65,19 @@ spec:
 - `args` schema: Definition of `schema/scenario.schema.json` by action
 - **Cleanup is always executed regardless of whether assert fails** (finally)
 
-## Action guide for each module| module | Role | Details |
+## Action guide for each module
+| module | Role | Details |
 |--------|------|------|
 | `stage` | READ / ASSERT / DIFF (capture_snapshot, assert_*, diff_snapshots) | context-aware diff → bottom |
 | `simulation` | WRITE + timeline (stage_load_usd, create/set/delete_prim, play/pause/stop, stage_save/open/new) | **Stage WRITE is simulation routing** (not StageModule) |
 | `viewport` | capture / capture_assert / frame_prims / compare_ssim / set_active_camera | Requires GUI mode; use `capture_assert` for nonblank smoke evidence |
 | `robot` / `character` | Domain tool (load / navigate / joints / play_animation, etc.) | R2 (playing required) + detailed caveat: `../src/omniverse_kit_mcp/tools/CLAUDE.md` |
 | `sensor` | RTX camera/lidar attach, annotators, point-cloud readback | Use `sensor.lidar_get_point_cloud` for lidar data; do not use lidar prims as viewport cameras. For robot+RTX timing/retry caveats, follow `../docs/invariants/scenario-validation.md` |
-| `asset` / `extension` / `job` / `lakehouse` | list/search/external_* prepare / trigger / status / query | `lakehouse` is query only; `asset.external_*` prepares ignored-cache files and is not stage placement proof |
+| `asset` / `extension` / `job` / `lakehouse` | list/search/external_* prepare / state/activation/UI/logs / status / query | `lakehouse` is query only; scenario schema is not slimmed by `MCP_SERVER_TOOL_PROFILE`, so `asset.external_*` remains advanced prepare-only compatibility even when direct `external_asset_*` MCP tools are hidden from `app`; it prepares ignored-cache files and is not stage placement proof. Extension scenarios should use concrete state, activation, UI, log, or domain actions rather than a generic trigger hook |
 
 **GUI equivalent tools**: File menu (`stage_save/open/new`), Stage panel (`stage_get/set_selection`), Viewport toolbar (`viewport_set_active_camera`). `stage_create_prim(prim_type=...)` also accepts Camera / DistantLight / DomeLight / SphereLight / RectLight in addition to Cube/Sphere.
 
-**Franka pick/place**: When dealing with Franka and object prim of the existing stage, use `robot.run_franka_pick_place` first. This action is the official Isaac Sim PickPlaceController/RMPflow/ParallelGripper route and does not use kinematic carry. The official controller's default hover height is absolute world Z=0.3, so it may be low for table-top objects, so check the wrapper's `end_effector_initial_height_source`. If the bbox center is not the actual grasp point, specify `picking_position` / `end_effector_orientation`. In the Assert step, use `stage_compute_world_bbox` and viewport capture together to check lift/final placement.
+**Franka pick/place**: For ordinary pick/place validation outside YAML, prefer MCP `robot_install_pick_place_playback_demo(profile_name=...)` after `robot_list_arm_profiles` reports `support_status=validated_pick_place`. In YAML, use `robot.run_franka_pick_place` only for deliberate direct-controller runs against an already prepared Franka robot/object stage. This action is the official Isaac Sim PickPlaceController/RMPflow/ParallelGripper route and does not use kinematic carry; check `end_effector_initial_height_source`, specify `picking_position` / `end_effector_orientation` when the bbox center is not the grasp point, and Assert with `stage_compute_world_bbox` plus viewport capture.
 
 ## Character scenario — YAML authoring specialization
 
@@ -92,7 +90,8 @@ BehaviorAgent/IRA / NavMesh / shutdown hang Details: `../src/omniverse_kit_mcp/m
 
 ## Context-aware action: `stage.diff_snapshots`
 
-Calculate diff by pulling the results of the preceding two `capture_snapshot` steps from ctx:```yaml
+Calculate diff by pulling the results of the preceding two `capture_snapshot` steps from ctx:
+```yaml
 - id: diff_move
   module: stage
   action: diff_snapshots
@@ -120,16 +119,14 @@ ASYNC Job polling. After resolving `job_id` in the preceding job-creation step (
 
 If `expected_status` is not specified, only `error` termination is FAIL. terminal state: `done` / `error` / `canceled`.
 
-##Other rules
-
+## Other rules
 - **`continueOnFailure: true`** — Optional step; non-passed results do not poison the scenario terminal status, and Markdown labels them as `error (continued)` / `failed (continued)`. Not related to `failFast`
 - **Float Comparison** — Default tolerance `0.001`. action star `args.tolerance` override
 - **Lakehouse** — `lakehouse_query` is only for pulling expected values (no inject/cleanup possible)
 
 ## run
-
 ```
-scenario_validate(scenario_path="smoke/trigger_sync_cube.yaml")  # actual execution
+scenario_validate(scenario_path="smoke/full_pipeline.yaml")      # actual execution
 scenario_plan(scenario_path="smoke/state_check_property.yaml")   # plan preview
 Read resource isaacsim://scenarios                               # available scenario list
 scenario_last_report(report_format="markdown")                   # quick triage; omit arg for JSON
@@ -144,7 +141,8 @@ Current post-assertion proof anchors are `docs/artifacts/robot-rtx-success-live-
 2. Action / args check with `scenario.schema.json` or MCP resource `isaacsim://scenario-schema`
 3. If you need a new action, use `../src/omniverse_kit_mcp/scenario/CLAUDE.md §"new action addition flow"` + `../docs/invariants/module-add.md`
 4. Check compilation with `scenario_plan` → Run with `scenario_validate`
-## Related Boundaries- Validation Rules (R1/R1a/R2/R3): `../docs/invariants/scenario-validation.md`
+## Related Boundaries
+- Validation Rules (R1/R1a/R2/R3): `../docs/invariants/scenario-validation.md`
 - Inside the engine (state_machine, action_registry, schema synchronization): `../src/omniverse_kit_mcp/scenario/CLAUDE.md`
 - MCP tool catalog + domain caveat: `../src/omniverse_kit_mcp/tools/CLAUDE.md`, `../src/omniverse_kit_mcp/modules/integration-facts.md`
 - Character constraints + Asset URL catalog: `../src/omniverse_kit_mcp/modules/CLAUDE.md`, `../docs/assets/isaac/asset_inventory.md`

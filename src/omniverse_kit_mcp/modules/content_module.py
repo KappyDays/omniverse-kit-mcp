@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
+from typing import Any
 
 from omniverse_kit_mcp.clients.isaac_rest_client import IsaacRestClient
 from omniverse_kit_mcp.modules.base import error_result, ok_result
@@ -28,16 +29,20 @@ class ContentModule:
         self._client = client
 
     async def browse(
-        self, meta: OperationMeta, request: ContentBrowseRequest,
+        self,
+        meta: OperationMeta,
+        request: ContentBrowseRequest,
     ) -> ModuleResult[ContentBrowseResult]:
         started = int(time.time() * 1000)
         try:
-            raw = await self._client.content_browse({
-                "url": request.url,
-                "recursive": request.recursive,
-                "max_depth": request.max_depth,
-                "max_entries": request.max_entries,
-            })
+            raw = await self._client.content_browse(
+                {
+                    "url": request.url,
+                    "recursive": request.recursive,
+                    "max_depth": request.max_depth,
+                    "max_entries": request.max_entries,
+                }
+            )
             entries = tuple(
                 ContentEntry(
                     url=str(e.get("url", "")),
@@ -61,12 +66,15 @@ class ContentModule:
             return ok_result(result, started_ms=started)
         except Exception as exc:  # noqa: BLE001
             return error_result(
-                str(exc), started_ms=started,
+                str(exc),
+                started_ms=started,
                 error_code="CONTENT_BROWSE_ERROR",
             )
 
     async def preview(
-        self, meta: OperationMeta, request: ContentPreviewRequest,
+        self,
+        meta: OperationMeta,
+        request: ContentPreviewRequest,
     ) -> ModuleResult[ContentPreviewResult]:
         started = int(time.time() * 1000)
         try:
@@ -80,24 +88,29 @@ class ContentModule:
             return ok_result(result, started_ms=started)
         except Exception as exc:  # noqa: BLE001
             return error_result(
-                str(exc), started_ms=started,
+                str(exc),
+                started_ms=started,
                 error_code="CONTENT_PREVIEW_ERROR",
             )
 
     async def inspect(
-        self, meta: OperationMeta, request: ContentInspectRequest,
+        self,
+        meta: OperationMeta,
+        request: ContentInspectRequest,
     ) -> ModuleResult[ContentInspectResult]:
         started = int(time.time() * 1000)
         try:
             raw = await self._client.content_inspect({"url": request.url})
             bmin = raw.get("bbox_min")
             bmax = raw.get("bbox_max")
+            bbox_min = _optional_vec3(bmin, field_name="bbox_min")
+            bbox_max = _optional_vec3(bmax, field_name="bbox_max")
             result = ContentInspectResult(
                 ok=bool(raw.get("ok", True)),
                 url=str(raw.get("url", request.url)),
                 default_prim=str(raw.get("default_prim", "")),
-                bbox_min=tuple(float(v) for v in bmin) if bmin else None,
-                bbox_max=tuple(float(v) for v in bmax) if bmax else None,
+                bbox_min=bbox_min,
+                bbox_max=bbox_max,
                 meters_per_unit=float(raw.get("meters_per_unit", 0.0)),
                 up_axis=str(raw.get("up_axis", "")),
                 prim_count=int(raw.get("prim_count", 0)),
@@ -106,12 +119,15 @@ class ContentModule:
             return ok_result(result, started_ms=started)
         except Exception as exc:  # noqa: BLE001
             return error_result(
-                str(exc), started_ms=started,
+                str(exc),
+                started_ms=started,
                 error_code="CONTENT_INSPECT_ERROR",
             )
 
     async def resolve(
-        self, meta: OperationMeta, request: ContentResolveRequest,
+        self,
+        meta: OperationMeta,
+        request: ContentResolveRequest,
     ) -> ModuleResult[ContentResolveResult]:
         started = int(time.time() * 1000)
         try:
@@ -125,6 +141,15 @@ class ContentModule:
             return ok_result(result, started_ms=started)
         except Exception as exc:  # noqa: BLE001
             return error_result(
-                str(exc), started_ms=started,
+                str(exc),
+                started_ms=started,
                 error_code="CONTENT_RESOLVE_ERROR",
             )
+
+
+def _optional_vec3(value: Any, *, field_name: str) -> tuple[float, float, float] | None:
+    if value is None:
+        return None
+    if not isinstance(value, (list, tuple)) or len(value) != 3:
+        raise ValueError(f"{field_name} must contain exactly three numeric values")
+    return (float(value[0]), float(value[1]), float(value[2]))

@@ -627,8 +627,6 @@ class ButtonModeOverlayManager:
                 height=ui.Pixel(pixel_height),
                 content_clipping=True,
             ):
-                body = None
-                ring = None
                 if shadow_color is not None and int(shadow_offset_y) > 0:
                     with ui.Placer(offset_y=ui.Pixel(max(1, int(shadow_offset_y)))):
                         _circle_or_ellipse(
@@ -639,7 +637,7 @@ class ButtonModeOverlayManager:
                             radius=max(1, int(radius)),
                         )
                 if border_width > 0 and border_color is not None:
-                    ring = _circle_or_ellipse(
+                    _circle_or_ellipse(
                         ui,
                         width=ui.Pixel(pixel_width),
                         height=ui.Pixel(pixel_height),
@@ -647,9 +645,8 @@ class ButtonModeOverlayManager:
                         radius=max(1, int(radius)),
                     )
                     inset = max(1, border_width)
-                    body = None
                     with ui.Placer(offset_x=ui.Pixel(inset), offset_y=ui.Pixel(inset)):
-                        body = _circle_or_ellipse(
+                        _circle_or_ellipse(
                             ui,
                             width=ui.Pixel(max(1, pixel_width - inset * 2)),
                             height=ui.Pixel(max(1, pixel_height - inset * 2)),
@@ -657,7 +654,7 @@ class ButtonModeOverlayManager:
                             radius=max(1, int(radius) - inset),
                         )
                 else:
-                    body = _circle_or_ellipse(
+                    _circle_or_ellipse(
                         ui,
                         width=ui.Pixel(pixel_width),
                         height=ui.Pixel(pixel_height),

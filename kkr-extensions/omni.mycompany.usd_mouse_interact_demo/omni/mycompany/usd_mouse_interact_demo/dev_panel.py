@@ -349,7 +349,7 @@ class DevPanel:
 
     def _build_dream_ai_button_config_rows(self, ui) -> None:
         self._dream_ai_button_models = {}
-        with ui.CollapsableFrame("Dream-AI Space Button", height=0):
+        with ui.CollapsableFrame("Secondary View Button", height=0):
             with ui.VStack(spacing=1):
                 self._build_button_label_row(ui, self._dream_ai_button_models)
                 self._build_button_shape_row(ui, self._dream_ai_button_models)
@@ -1175,6 +1175,7 @@ class DevPanel:
             button_mode = ButtonModeConfig(
                 buttons=buttons,
                 camera_sets=camera_sets,
+                visibility_overrides=cfg.button_mode.visibility_overrides,
                 exploring_button=ButtonConfig(
                     label=self._model_string(
                         self._exploring_button_models.get("label"),

@@ -1,0 +1,431 @@
+"""Task chooser and execution panel, backed by the public TaskSession API."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from pathlib import Path
+import tempfile
+import time
+
+import carb
+import omni.kit.app
+import omni.kit.async_engine
+import omni.ui as ui
+
+from .catalog import TASKS
+from .runtime import TaskSession
+
+
+WINDOW_TITLE = "Robot Workcell Tasks"
+_STYLE = {
+    "Window": {"background_color": 0xFF211D19},
+    "Label": {"color": 0xFFE7E7E7, "font_size": 13},
+    "Label::heading": {"color": 0xFFF7DFBB, "font_size": 23},
+    "Label::caption": {"color": 0xFFADA69C, "font_size": 12},
+    "Label::section": {"color": 0xFFE9C388, "font_size": 14},
+    "Button": {"background_color": 0xFF41362B, "border_radius": 4},
+    "Button:hovered": {"background_color": 0xFF5A4837},
+    "Button:pressed": {"background_color": 0xFF776044},
+    "Button::primary": {"background_color": 0xFF69513A},
+    "Field": {"background_color": 0xFF161411, "color": 0xFFF1E5D7, "padding": 6},
+}
+
+
+def close_window(window) -> None:
+    """Workspace can return a WindowHandle without a destroy method."""
+    if window is None:
+        return
+    window.visible = False
+    destroy = getattr(window, "destroy", None)
+    if callable(destroy):
+        destroy()
+
+
+class WorkcellTasksPanel:
+    """Retain one independently selectable station for each catalog task."""
+
+    def __init__(self) -> None:
+        self._window = None
+        self._update_sub = None
+        self._selection_callback = None
+        self._choice = None
+        self._operation = None
+        self._pending_task_id = None
+        self._closing = False
+        self._busy = False
+        self._task_ids = tuple(TASKS)
+        self._selected_id = self._task_ids[0]
+        self._sessions: dict[str, TaskSession] = {}
+        self._configs: dict[str, str] = {}
+        self._notices: dict[str, str] = {}
+        self._buttons = []
+        self._stop_button = None
+        self._config = None
+        self._config_field = None
+        self._export_dir = None
+        self._description = self._criterion = self._robot = None
+        self._status = self._evidence = self._stations = self._notice = None
+        self._last_refresh = 0.0
+
+    def build(self) -> None:
+        close_window(ui.Workspace.get_window(WINDOW_TITLE))
+        self._window = ui.Window(WINDOW_TITLE, width=490, height=800, style=_STYLE)
+        with self._window.frame:
+            # Use explicit outer spacers. A style-level margin is inherited by
+            # descendant widgets in Kit and multiplies every row's whitespace.
+            with ui.VStack(spacing=0):
+                ui.Spacer(height=8)
+                with ui.HStack(spacing=0):
+                    ui.Spacer(width=8)
+                    with ui.VStack(spacing=5):
+                        # Controls have fixed, compact heights and never belong
+                        # to a scrolling region. Only measured details scroll.
+                        with ui.VStack(spacing=4, height=0):
+                            ui.Label(
+                                "ROBOT WORKCELL TASKS",
+                                name="heading",
+                                height=26,
+                                style={"font_size": 19, "color": 0xFFF7DFBB},
+                            )
+                            ui.Label(
+                                f"{len(TASKS)} stations / manufacturing, logistics and indoor service",
+                                name="caption",
+                                height=18,
+                            )
+                            self._choice = ui.ComboBox(
+                                0,
+                                *(TASKS[key].title for key in self._task_ids),
+                                name="task_selector",
+                                height=28,
+                                tooltip="Select a task to create or return to its retained station.",
+                            )
+                            self._description = ui.Label(
+                                "",
+                                name="task_description",
+                                word_wrap=True,
+                                height=30,
+                            )
+                            self._robot = ui.Label("", name="task_robot", height=18)
+                            self._criterion = ui.Label(
+                                "",
+                                name="task_success",
+                                word_wrap=True,
+                                height=34,
+                            )
+                            ui.Label(
+                                "Configuration JSON / {} uses task defaults",
+                                name="section",
+                                height=18,
+                            )
+                            self._config = ui.SimpleStringModel("{}")
+                            self._config_field = ui.StringField(
+                                self._config,
+                                multiline=True,
+                                height=56,
+                                name="task_config",
+                                tooltip="A JSON object. Finish multiline editing with Ctrl+Enter.",
+                            )
+                            ui.Label(
+                                "STOP > Spawn / Bind   |   PLAY > Start\n"
+                                "Stop Task halts this controller. STOP before Cleanup.",
+                                name="caption",
+                                word_wrap=True,
+                                height=32,
+                            )
+                            with ui.HStack(height=32, spacing=6):
+                                self._button(
+                                    "Spawn / Bind", self._on_spawn, "spawn_task", primary=True
+                                )
+                                self._button("Start", self._on_start, "start_task", primary=True)
+                                self._button("Stop Task", self._on_stop, "stop_task")
+                            with ui.HStack(height=32, spacing=6):
+                                self._button("Cleanup", self._on_cleanup, "cleanup_task")
+                                self._button("Frame Scene", self._on_frame, "frame_scene")
+                            self._status = ui.Label("NOT SPAWNED", name="task_status", height=24)
+                            self._notice = ui.Label(
+                                "",
+                                name="action_status",
+                                word_wrap=True,
+                                height=42,
+                                alignment=ui.Alignment.LEFT_TOP,
+                            )
+                        ui.Separator(height=1)
+                        self._stations = ui.Label(
+                            "No stations spawned.",
+                            name="station_status",
+                            height=20,
+                        )
+                        ui.Label("MEASURED RESULT", name="section", height=20)
+                        with ui.Frame(name="result_section", height=ui.Fraction(1)):
+                            with ui.ScrollingFrame(
+                                horizontal_scrollbar_policy=ui.ScrollBarPolicy.SCROLLBAR_ALWAYS_OFF,
+                                vertical_scrollbar_policy=ui.ScrollBarPolicy.SCROLLBAR_AS_NEEDED,
+                            ):
+                                with ui.VStack(height=0):
+                                    self._evidence = ui.Label(
+                                        "Spawn a task to see its measured state.",
+                                        name="task_evidence",
+                                        alignment=ui.Alignment.LEFT_TOP,
+                                        word_wrap=True,
+                                        style={"font_size": 11},
+                                    )
+                        ui.Label(
+                            "Instrumented fixtures and physics feedback; no visual-perception "
+                            "or production-qualification claim.",
+                            name="caption",
+                            word_wrap=True,
+                            height=32,
+                        )
+                        with ui.CollapsableFrame(
+                            "Export result",
+                            collapsed=True,
+                            name="export_section",
+                            height=0,
+                        ):
+                            with ui.VStack(spacing=4, height=0):
+                                self._export_dir = ui.SimpleStringModel(
+                                    str(
+                                        Path(tempfile.gettempdir())
+                                        / "omniverse_kit_mcp"
+                                        / "workcell_tasks"
+                                    )
+                                )
+                                ui.StringField(
+                                    self._export_dir,
+                                    name="export_directory",
+                                    height=26,
+                                    tooltip="Output directory for the selected task's result JSON.",
+                                )
+                                self._button("Export Result", self._on_export, "export_result")
+                    ui.Spacer(width=8)
+                ui.Spacer(height=8)
+        self._selection_callback = self._choice.model.add_item_changed_fn(
+            self._on_selection_changed
+        )
+        self._update_sub = (
+            omni.kit.app.get_app()
+            .get_update_event_stream()
+            .create_subscription_to_pop(self._on_update, name="workcell_tasks_status")
+        )
+        self._describe_task()
+        self._refresh()
+
+    def _button(self, title, callback, identifier, primary=False) -> None:
+        button = ui.Button(
+            title,
+            clicked_fn=callback,
+            name=identifier,
+            height=32,
+            style={"background_color": 0xFF69513A} if primary else {},
+        )
+        self._buttons.append(button)
+        if identifier == "stop_task":
+            self._stop_button = button
+
+    def _on_selection_changed(self, model, _item) -> None:
+        if self._closing or self._busy:
+            return
+        index = model.get_item_value_model().as_int
+        if not 0 <= index < len(self._task_ids):
+            return
+        self._configs[self._selected_id] = self._config.as_string
+        self._selected_id = self._task_ids[index]
+        self._config.set_value(self._configs.get(self._selected_id, "{}"))
+        self._describe_task()
+        self._refresh()
+
+    def _describe_task(self) -> None:
+        spec = TASKS[self._selected_id]
+        self._description.text = spec.description
+        self._robot.text = f"Robot: {spec.robot}  |  Task: {self._selected_id}"
+        self._criterion.text = f"Success evidence: {spec.success}"
+
+    def _set_notice(self, task_id: str, message: str) -> None:
+        self._notices[task_id] = message
+        if not self._closing:
+            self._refresh()
+
+    def _session(self) -> TaskSession:
+        session = self._sessions.get(self._selected_id)
+        if session is None:
+            raise RuntimeError("Spawn / Bind the selected task first.")
+        return session
+
+    def _on_spawn(self) -> None:
+        if self._closing or self._busy:
+            return
+        task_id = self._selected_id
+        try:
+            config = json.loads(self._config.as_string)
+            if not isinstance(config, dict):
+                raise ValueError("Configuration must be a JSON object.")
+            self._configs[task_id] = self._config.as_string
+            session = self._sessions.get(task_id)
+            if session is None:
+                session = TaskSession(task_id)
+                self._sessions[task_id] = session
+            self._launch(task_id, "Spawn / Bind", lambda: session.spawn(config))
+        except Exception as exc:
+            self._report_error(task_id, "Spawn / Bind", exc)
+
+    def _on_start(self) -> None:
+        if self._closing or self._busy:
+            return
+        try:
+            session = self._session()
+            self._launch(self._selected_id, "Start", session.start)
+        except Exception as exc:
+            self._report_error(self._selected_id, "Start", exc)
+
+    def _launch(self, task_id: str, action: str, operation) -> None:
+        self._busy = True
+        self._pending_task_id = task_id
+        self._set_notice(task_id, f"{action} in progress...")
+        try:
+            self._operation = omni.kit.async_engine.run_coroutine(
+                self._perform(task_id, action, operation)
+            )
+        except Exception:
+            self._busy = False
+            self._pending_task_id = None
+            raise
+        self._operation.add_done_callback(
+            lambda future: self._on_operation_done(future, task_id, action)
+        )
+
+    def _on_operation_done(self, future, task_id: str, action: str) -> None:
+        if future is not self._operation:
+            return
+        self._operation = None
+        self._busy = False
+        self._pending_task_id = None
+        if self._closing:
+            return
+        # A coroutine cancelled before its first update never enters its own
+        # finally block; the completion callback must unlock these controls.
+        if future.cancelled():
+            self._set_notice(task_id, f"{action} cancelled. STOP simulation, then Cleanup.")
+        else:
+            self._refresh()
+
+    async def _perform(self, task_id: str, action: str, operation) -> None:
+        try:
+            await operation()
+            if not self._closing:
+                message = (
+                    "Ready. Press Simulation PLAY, then Start."
+                    if action == "Spawn / Bind"
+                    else "Controller started. Measured state updates below."
+                )
+                self._set_notice(task_id, message)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            if not self._closing:
+                self._report_error(task_id, action, exc)
+
+    def _sync_action(self, action: str, operation) -> None:
+        if self._closing or self._busy:
+            return
+        try:
+            result = operation(self._session())
+            self._set_notice(
+                self._selected_id,
+                f"{action}: {result}" if result is not None else f"{action} complete.",
+            )
+        except Exception as exc:
+            self._report_error(self._selected_id, action, exc)
+
+    def _on_stop(self) -> None:
+        if self._closing:
+            return
+        if self._busy:
+            task_id = self._pending_task_id
+            self._set_notice(task_id, "Cancellation requested; waiting for the task to stop.")
+            try:
+                self._sessions[task_id].stop()
+            except Exception as exc:
+                self._report_error(task_id, "Stop Task", exc)
+            finally:
+                if self._operation is not None and not self._operation.done():
+                    self._operation.cancel()
+            return
+        self._sync_action("Stop Task", lambda session: session.stop())
+
+    def _on_cleanup(self) -> None:
+        self._sync_action("Cleanup", lambda session: session.cleanup())
+
+    def _on_frame(self) -> None:
+        self._sync_action("Frame Scene", lambda session: session.frame())
+
+    def _on_export(self) -> None:
+        directory = self._export_dir.as_string.strip()
+        if not directory:
+            self._set_notice(self._selected_id, "Enter an output directory before exporting.")
+            return
+        self._sync_action("Export Result", lambda session: session.export(directory))
+
+    def _report_error(self, task_id: str, action: str, exc: Exception) -> None:
+        self._set_notice(task_id, f"{action} failed: {exc}")
+        carb.log_error(f"[workcell_tasks] {task_id} {action}: {exc}")
+
+    def _on_update(self, _event) -> None:
+        now = time.monotonic()
+        if not self._closing and now - self._last_refresh >= 0.25:
+            self._last_refresh = now
+            self._refresh()
+
+    def _refresh(self) -> None:
+        if self._closing or self._status is None:
+            return
+        for button in self._buttons:
+            button.enabled = not self._busy or button is self._stop_button
+        self._choice.enabled = not self._busy
+        self._config_field.enabled = not self._busy
+        self._notice.text = self._notices.get(
+            self._selected_id, "Choose a task, review its success evidence, then Spawn / Bind."
+        )
+        session = self._sessions.get(self._selected_id)
+        if session is None:
+            self._status.text = "NOT SPAWNED"
+            self._evidence.text = "Spawn a task to see its measured state."
+        else:
+            try:
+                result = session.snapshot()
+                state = result.get("state", result.get("status", "AVAILABLE"))
+                self._status.text = f"STATE: {str(state).upper()}"
+                self._evidence.text = json.dumps(result, indent=2, ensure_ascii=True, default=str)
+            except Exception as exc:
+                self._status.text = f"Status unavailable: {exc}"
+        self._stations.text = (
+            f"Retained tasks ({len(self._sessions)}): " + ", ".join(self._sessions)
+            if self._sessions
+            else "No stations spawned."
+        )
+
+    def shutdown(self) -> None:
+        self._closing = True
+        self._update_sub = None
+        if self._choice is not None and self._selection_callback is not None:
+            self._choice.model.remove_item_changed_fn(self._selection_callback)
+        self._selection_callback = None
+        if self._operation is not None and not self._operation.done():
+            self._operation.cancel()
+        self._operation = None
+        self._pending_task_id = None
+        for task_id, session in self._sessions.items():
+            try:
+                session.shutdown()
+            except Exception as exc:
+                carb.log_warn(f"[workcell_tasks] {task_id} shutdown: {exc}")
+        self._sessions.clear()
+        close_window(self._window)
+        self._window = None
+        self._buttons.clear()
+        self._stop_button = None
+        self._choice = None
+        self._config_field = None
+        self._config = self._export_dir = None
+        self._description = self._criterion = self._robot = None
+        self._status = self._evidence = self._stations = self._notice = None

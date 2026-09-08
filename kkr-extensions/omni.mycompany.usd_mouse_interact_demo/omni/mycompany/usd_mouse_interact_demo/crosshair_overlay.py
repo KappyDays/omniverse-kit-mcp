@@ -47,7 +47,7 @@ class CrosshairOverlay:
         if self._frame is not None:
             return True
         try:
-            import omni.ui as ui
+            pass
         except Exception as exc:  # noqa: BLE001
             carb.log_warn(f"[{_SOURCE}] omni.ui import failed: {exc!r}")
             return False

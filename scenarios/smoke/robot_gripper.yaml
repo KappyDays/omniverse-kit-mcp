@@ -2,8 +2,8 @@ apiVersion: isaacsim.validation/v1
 kind: Scenario
 metadata:
   id: robot_gripper
-  name: "Phase G: Franka gripper open → close → set"
-  tags: [smoke, robot, phase-g, gripper]
+  name: "Robot gripper smoke: Franka gripper open → close → set"
+  tags: [smoke, robot, gripper]
 
 spec:
   defaults:

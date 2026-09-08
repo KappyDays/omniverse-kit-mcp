@@ -1671,11 +1671,9 @@ def _franka_parallel_gripper_has_joint_indices(gripper: Any) -> bool:
     the gripper as ready so compatible releases without that private cache keep
     working.
     """
-    saw_index_cache = False
     for attr_name in ("_joint_dof_indicies", "_joint_dof_indices"):
         if not hasattr(gripper, attr_name):
             continue
-        saw_index_cache = True
         value = getattr(gripper, attr_name)
         if value is None:
             return False

@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from typing import Iterable
 
-from pxr import Sdf, Usd, Vt
+from pxr import Usd, Vt
 
 ROOT_KEY = "usdMouseInteract"
 ALLOWED_KEY = "allowed_prims"

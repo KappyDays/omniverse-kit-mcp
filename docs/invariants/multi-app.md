@@ -93,9 +93,9 @@ The extension is not visible in the ext folder and the dependency solver fails i
 
 ### Detection procedure (required immediately after rename/move)
 
-```bash
-# 1) grep .kit files across the current tree for ext folder absolute paths
-grep -rn '"<workspace>/' --include='*.kit' <workspace>/
+```powershell
+# 1) search .kit files across the current tree for ext folder absolute paths
+rg -n --glob "*.kit" '"<workspace>/' <workspace>
 
 # 2) check that every matched path exists and is non-empty
 #    (after a rename, the old path often remains as an empty folder)
@@ -103,16 +103,18 @@ grep -rn '"<workspace>/' --include='*.kit' <workspace>/
 
 ### Target file list (as of 2026-05-04)
 
--`branch/isaac-sim-standalone-6.0.0-windows-x86_64/apps/isaacsim.exp.full.kit`
--`branch/kit-app-template/source/apps/kkr_usd_composer.kit`
+- `branch/isaac-sim-standalone-6.0.0-windows-x86_64/apps/isaacsim.exp.full.kit`
+- `branch/kit-app-template/source/apps/kkr_usd_composer.kit`
 (`_build/windows-x86_64/release/apps/kkr_usd_composer.kit` and hardlink — both updates just by modifying the source)
--`branch/usd-composer-webrtc-streaming/kit-app-template/source/apps/kkr_usd_composer.kit`
+- `branch/usd-composer-webrtc-streaming/kit-app-template/source/apps/kkr_usd_composer.kit`
 (same hardlink pattern)
 
 In all three files, `[settings.app.exts.folders]` and `'++'` are the last items in the list.
 It must be unified as `"<repo>/kkr-extensions"`.
 
-## Related Boundaries- Code SoT: `src/omniverse_kit_mcp/types/profile.py` (KitAppProfile + _PROFILES)
+## Related Boundaries
+
+- Code SoT: `src/omniverse_kit_mcp/types/profile.py` (KitAppProfile + _PROFILES)
 - ProcessModule launch: `src/omniverse_kit_mcp/modules/process_module.py::start`
 - Extension guards: `kkr-extensions/omni.mycompany.validation_api/omni/mycompany/validation_api/_app_features.py`
 - Setup registration: `setup/setup_omniverse_kit_mcp.ps1`

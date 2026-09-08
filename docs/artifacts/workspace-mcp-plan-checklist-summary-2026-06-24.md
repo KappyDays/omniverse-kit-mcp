@@ -1,9 +1,11 @@
 # Workspace MCP Plan Checklist Summary - 2026-06-24
 
+> Historical baseline: this artifact preserves the tool surface observed when it was written. Do not copy its `152` tool-count probes as current instructions; use `docs/tool-catalog.md`, `tests/unit/test_tools_registration.py`, and `scripts/verify_mcp_sync.py` for the live surface.
+
 ## Scope
 
 Make the workspace-local MCP stdio probe show the actual
-`scenario_plan.live_validation_checklist` wrapper order and optionally execute
+`scenario_plan.live_validation_checklist` validation order and optionally execute
 `scenario_validate(dry_run=true)`, not only check whether those fields exist.
 This gives parent/root sessions a compact read-only way to verify the live
 Robot + RTX or official asset run order and scratch/read-only routing before
@@ -17,7 +19,7 @@ mutating a stage.
 - Guard the summary against missing or malformed checklist payloads.
 - Extend unit coverage for the new summary fields.
 - Add `--require-live-validation-tools` so workspace-local stdio smoke can fail
-  when the live wrapper order drifts.
+  when the live validation order drifts.
 - Add `--expect-scratch-stage-required` and
   `--expect-log-capture-recommended` so the same read-only smoke can fail when a
   live-load scenario is no longer marked scratch-bound, or when a read-only

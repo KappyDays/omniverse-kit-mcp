@@ -1,4 +1,4 @@
-"""Extension service — controls the custom extension lifecycle (skeleton)."""
+"""Extension service — controls validation_api companion state and extensions."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from typing import Any
 
 
 class ExtensionService:
-    """Manages the Custom Extension state and sync operations."""
+    """Manages validation_api state and Kit extension lifecycle operations."""
 
     def __init__(self) -> None:
         self._busy = False
@@ -25,10 +25,15 @@ class ExtensionService:
         }
 
     def trigger(self, operation: str, payload: dict[str, Any]) -> dict[str, Any]:
-        # TODO: Dispatch to actual sync logic
         self._last_operation = operation
+        self._last_error = (
+            "extension_trigger has no registered operations in this build. "
+            "Use concrete tools such as extension_activate, extension_reload, "
+            "extension_get_info, scenario_validate, or domain-specific stage/"
+            "simulation tools."
+        )
         self._state_version += 1
-        return self.get_state()
+        raise ValueError(self._last_error)
 
     def reset(self, request: dict[str, Any]) -> dict[str, Any]:
         self._busy = False

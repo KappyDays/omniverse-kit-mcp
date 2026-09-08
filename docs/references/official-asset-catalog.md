@@ -168,8 +168,8 @@ live extension path first before concluding the app lacks coverage.
 
 ## Tool Use
 
-Use `official_asset_search` before legacy `asset_search` when selecting NVIDIA
-official browser-extension assets or materials. Stale snapshot hits can be
+Use `official_asset_search` before curated fallback `asset_search` when
+selecting NVIDIA official browser-extension assets or materials. Stale snapshot hits can be
 returned with warnings, but any result with `verify_required_before_use=true`
 must be passed to `official_asset_verify` before stage placement or material
 assignment.
@@ -226,14 +226,14 @@ Direct `official_asset_verify` on-demand response accepts an Isaac Sim asset pro
 only when the response preserves `data.verification_status=load_verified`,
 `data.kind=asset`, `data.app_profile=isaac-sim`, and `data.load_quality`
 (`content_verified_with_bbox` or `content_verified_no_bbox`). Direct proof is a
-bounded operator check; use the scenario/probe wrapper from
+bounded operator check; use the scenario/probe route from
 `docs/mcp-usage-guide.md` when repeatable public evidence or field assertions are
 required. Successful direct proof should also be error-code-free. On failure,
 inspect `data.diagnostics.reason`,
 `data.diagnostics.asset_checks` or `data.diagnostics.material_checks`,
 `data.diagnostics.error_type`, `data.diagnostics.suggested_next`, and
 `data.diagnostics.fallback_tool_order` before retrying or falling back to
-legacy `asset_search`. The direct verifier writes ignored
+curated fallback `asset_search`. The direct verifier writes ignored
 `verification-on-demand.jsonl`; do not commit generated verification records.
 
 When `official_asset_search` returns zero candidates, or when
@@ -241,7 +241,7 @@ When `official_asset_search` returns zero candidates, or when
 cannot find an entry, inspect `data.diagnostics.reason`, `candidate_counts`,
 `available_profiles`, `available_providers`, `suggested_next`, and
 `fallback_tool_order` before widening the workflow. Prefer the listed official
-catalog recovery steps before using legacy `asset_search`. In scenario runs,
+catalog recovery steps before using curated fallback `asset_search`. In scenario runs,
 `scenario_last_report(report_format="markdown", redact_local_paths=true)` gives
 the public-safe triage view for `diagnostics.reason`, available profile/provider
 filters, key `diagnostics.candidate_counts` values, `suggested_next`, and

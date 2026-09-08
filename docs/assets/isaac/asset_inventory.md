@@ -13,7 +13,7 @@
 | **SimReady Explorer** | `omniverse-content-staging.s3.us-west-2.amazonaws.com` | `Assets/simready_content/common_assets/props/` |
 
 - `$ISAAC` = `https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac`
--`$SIM` = `https://omniverse-content-staging.s3.us-west-2.amazonaws.com/Assets/simready_content/common_assets/props`
+- `$SIM` = `https://omniverse-content-staging.s3.us-west-2.amazonaws.com/Assets/simready_content/common_assets/props`
 
 Both buckets are public read. When calling `stage_load_usd`, use **full HTTPS URL** (`file://` is prohibited).
 

@@ -7,7 +7,7 @@ Tests run with plain pytest (no Kit). pxr.Usd / Sdf used directly via venv.
 from __future__ import annotations
 
 import pytest
-from pxr import Sdf, Usd, UsdGeom, Vt
+from pxr import Usd, UsdGeom
 
 
 # Imported lazily inside tests to avoid circular paths during initial setup.

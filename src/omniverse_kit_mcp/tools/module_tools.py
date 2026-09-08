@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import sys
 import time
+from collections.abc import Sequence
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -76,7 +77,6 @@ from omniverse_kit_mcp.types.replicator import (
     ReplicatorTriggerOnTimeRequest,
 )
 from omniverse_kit_mcp.types.common import ModuleName
-from omniverse_kit_mcp.types.extension import ExtensionTriggerRequest
 from omniverse_kit_mcp.types.kit_command import (
     KitCommandExecuteRequest,
     KitPythonExecRequest,
@@ -187,6 +187,23 @@ _MCP_FRESHNESS_MODULES = (
 )
 
 
+def _vec3(values: Sequence[float], *, field_name: str) -> tuple[float, float, float]:
+    if len(values) != 3:
+        raise ValueError(f"{field_name} must be [x,y,z]")
+    return (float(values[0]), float(values[1]), float(values[2]))
+
+
+def _quat4(values: Sequence[float], *, field_name: str) -> tuple[float, float, float, float]:
+    if len(values) != 4:
+        raise ValueError(f"{field_name} must be [qw,qx,qy,qz]")
+    return (
+        float(values[0]),
+        float(values[1]),
+        float(values[2]),
+        float(values[3]),
+    )
+
+
 def register_module_tools(
     mcp: FastMCP,
     stage: StageModule,
@@ -224,7 +241,7 @@ def register_module_tools(
 
     @tool()
     async def mcp_runtime_info() -> str:
-        """Report MCP import freshness and active tool profile diagnostics without host-local paths or process identifiers: tool/app profile, registered and omitted tool counts, included/omitted groups, omitted tools, custom include/exclude tokens, source mtimes, and robot probe result-shape/error-fallback fields. If this tool is absent or reports stale source files, restart the MCP host before live result-shape validation."""
+        """Report active MCP tool/app profiles, registered/omitted tools, source freshness, and result-shape contract checks without host-local paths or process ids. If sources are stale, restart the MCP host before live validation."""
         return json.dumps(
             _mcp_runtime_info_payload(mcp, selection),
             indent=2,
@@ -252,7 +269,7 @@ def register_module_tools(
 
     @tool()
     async def process_list_kit_instances() -> str:
-        """Enumerate ALL running kit.exe processes (read-only). Includes MCP-spawned, other MCP servers, and user GUI launches. Per-instance: pid, command_line, start_time_utc, ext_port, app_profile, kit_file, profile_matches, is_this_mcp_instance. Use BEFORE destructive ops (Kit user.config.json edit, settings reset, force reload) — external instances overwrite settings on shutdown. Windows-only."""
+        """Enumerate local Kit app instances for read-only lifecycle coordination. Use before destructive recovery/config work; results include host-local diagnostics and should be redacted before public notes. Windows-only."""
         result = await process.list_kit_instances()
         return json.dumps(result, indent=2)
 
@@ -287,6 +304,7 @@ def register_module_tools(
         before_raw = json.loads(before_snapshot_json)
         after_raw = json.loads(after_snapshot_json)
         from omniverse_kit_mcp.modules.stage_module import _parse_snapshot
+
         before = _parse_snapshot(before_raw, StageCaptureFilter())
         after = _parse_snapshot(after_raw, StageCaptureFilter())
         result = await stage.diff_snapshots(meta, before, after)
@@ -416,7 +434,7 @@ def register_module_tools(
         warmup_frames: int = 0,
         return_stats: bool = False,
     ) -> str:
-        """Capture the 3D RTX render only (no Kit chrome) to PNG; returns artifact path. For the whole app window (menus + panels + viewport) use window_capture instead. warmup_frames=N ticks extra frames before grab (cold-RTX black fix); return_stats=True adds pixel_mean/pixel_variance per channel so you can auto-detect a blank/black frame without reading the PNG. Failures include data.diagnostics.reason=viewport_capture_error and data.diagnostics.fallback_tool_order."""
+        """Capture the 3D RTX render only (no Kit chrome) to PNG; use window_capture for menus and panels. warmup_frames ticks extra frames before grab; return_stats adds pixel_mean/pixel_variance so callers can detect blank frames without reading the PNG."""
         meta = make_meta(ModuleName.VIEWPORT)
         request = ViewportCaptureRequest(
             viewport_name=viewport_name,
@@ -438,7 +456,7 @@ def register_module_tools(
         min_ssim: float = 0.99,
         crop: list[int] | None = None,
     ) -> str:
-        """Compare two viewport images via SSIM (score + pass/fail). Failures include data.diagnostics.reason=viewport_compare_ssim_error and data.diagnostics.fallback_tool_order."""
+        """Compare two viewport images via SSIM (score + pass/fail); returns structured failure diagnostics."""
         meta = make_meta(ModuleName.VIEWPORT)
         request = SSIMComparisonRequest(
             baseline_artifact_path=baseline_artifact_path,
@@ -473,24 +491,6 @@ def register_module_tools(
         return _serialize(result)
 
     @tool()
-    async def extension_trigger(
-        operation: str,
-        payload: dict[str, Any] | None = None,
-        wait_for_idle: bool = True,
-        idle_timeout_s: float = 30.0,
-    ) -> str:
-        """Trigger an operation on the validation_api Extension (this MCP server's in-Kit companion), e.g. sync_from_lakehouse. Optionally waits for idle."""
-        meta = make_meta(ModuleName.EXTENSION)
-        request = ExtensionTriggerRequest(
-            operation=operation,
-            payload=payload or {},
-            wait_for_idle=wait_for_idle,
-            idle_timeout_s=idle_timeout_s,
-        )
-        result = await extension.trigger(meta, request)
-        return _serialize(result)
-
-    @tool()
     async def extension_get_state() -> str:
         """Get the validation_api Extension's runtime state (enabled/busy/last_operation/errors) — this MCP server's in-Kit companion, not an arbitrary Kit extension (use extension_get_info for those)."""
         meta = make_meta(ModuleName.EXTENSION)
@@ -508,7 +508,7 @@ def register_module_tools(
         position: list[float] | None = None,
         rotation: list[float] | None = None,
     ) -> str:
-        """Add USD asset as payload at prim_path (multi-asset composition, not root replace). Optional position/rotation. Failures include data.diagnostics.reason, usd_url, prim_path, suggested_next, and fallback_tool_order."""
+        """Add USD asset as payload at prim_path (multi-asset composition, not root replace). Optional position/rotation; returns structured failure diagnostics."""
         meta = make_meta(ModuleName.STAGE)
         request = {
             "usd_url": usd_url,
@@ -526,7 +526,7 @@ def register_module_tools(
         value: Any,
         type_hint: str | None = None,
     ) -> str:
-        """Set a USD Prim attribute; type_hint specifies USD type (Vec3d/Vec3f/Quatd/float/int/bool/string/asset). Failures include data.diagnostics.fallback_tool_order."""
+        """Set a USD Prim attribute; type_hint specifies USD type (Vec3d/Vec3f/Quatd/float/int/bool/string/asset)."""
         meta = make_meta(ModuleName.STAGE)
         request = {
             "prim_path": prim_path,
@@ -543,7 +543,7 @@ def register_module_tools(
         label_class: str,
         label_type: str = "class",
     ) -> str:
-        """Apply a semantic label to a prim (inherits to its subtree) so Replicator segmentation / bbox annotators classify it. Authors UsdSemantics.LabelsAPI (semantics:labels:<label_type>) + best-effort legacy Semantics schema. Fills the gap left by sensor_set_annotator. Failures include data.diagnostics.fallback_tool_order."""
+        """Apply a semantic label to a prim subtree so Replicator segmentation / bbox annotators classify it. Authors UsdSemantics.LabelsAPI plus best-effort legacy Semantics schema."""
         meta = make_meta(ModuleName.STAGE)
         request = {
             "prim_path": prim_path,
@@ -559,7 +559,7 @@ def register_module_tools(
         prim_type: str = "Xform",
         position: list[float] | None = None,
     ) -> str:
-        """Create a USD Prim. Types: Xform (empty transform), Cube, Sphere, Cylinder, Cone, Capsule, Plane, etc. Optionally set position [x,y,z]. Failures include data.diagnostics.fallback_tool_order."""
+        """Create a USD Prim. Types: Xform (empty transform), Cube, Sphere, Cylinder, Cone, Capsule, Plane, etc.; optional position [x,y,z]."""
         meta = make_meta(ModuleName.STAGE)
         request = {
             "prim_path": prim_path,
@@ -573,7 +573,7 @@ def register_module_tools(
     async def stage_delete_prim(
         prim_path: str,
     ) -> str:
-        """Delete USD Prim (also removes children). Failures include data.diagnostics.fallback_tool_order."""
+        """Delete a USD Prim and its children."""
         meta = make_meta(ModuleName.STAGE)
         result = await simulation.stage_delete_prim(meta, prim_path)
         return _serialize(result)
@@ -584,35 +584,35 @@ def register_module_tools(
 
     @tool()
     async def simulation_play() -> str:
-        """Start simulation timeline (play button). Does NOT launch the Kit application — use kit_app_start for that. Failures include data.diagnostics.action and data.diagnostics.fallback_tool_order."""
+        """Start simulation timeline (play button). Does NOT launch the Kit application; use kit_app_start for that."""
         meta = make_meta(ModuleName.STAGE)
         result = await simulation.play(meta)
         return _serialize(result)
 
     @tool()
     async def simulation_pause() -> str:
-        """Pause simulation timeline. Failures include data.diagnostics.action and data.diagnostics.fallback_tool_order."""
+        """Pause the simulation timeline."""
         meta = make_meta(ModuleName.STAGE)
         result = await simulation.pause(meta)
         return _serialize(result)
 
     @tool()
     async def simulation_stop() -> str:
-        """Stop simulation timeline and reset time to 0 (stop button). Does NOT terminate the Kit application — use kit_app_stop for that. Failures include data.diagnostics.action and data.diagnostics.fallback_tool_order."""
+        """Stop simulation timeline and reset time to 0 (stop button). Does NOT terminate the Kit application; use kit_app_stop for that."""
         meta = make_meta(ModuleName.STAGE)
         result = await simulation.stop(meta)
         return _serialize(result)
 
     @tool()
     async def simulation_get_status() -> str:
-        """Get simulation timeline status: is_playing, current_time, fps, etc.; status failures include data.diagnostics.suggested_next and data.diagnostics.fallback_tool_order."""
+        """Get simulation timeline status: is_playing, current_time, fps, and related fields."""
         meta = make_meta(ModuleName.STAGE)
         result = await simulation.get_status(meta)
         return _serialize(result)
 
     @tool()
     async def simulation_step(frames: int = 1) -> str:
-        """Advance timeline by N frames with Isaac Sim 6.0 play-burst semantics; preserves prior play state. Failures include data.diagnostics.suggested_next and data.diagnostics.fallback_tool_order."""
+        """Advance timeline by N frames with Kit timeline play-burst semantics; preserves prior play state."""
         meta = make_meta(ModuleName.SIMULATION)
         request = SimulationStepRequest(frames=frames)
         result = await simulation.step(meta, request)
@@ -625,7 +625,7 @@ def register_module_tools(
         observe_joints: list[str] | None = None,
         observe_ee: list[dict[str, Any]] | None = None,
     ) -> str:
-        """Advance N frames, then return synchronized prim/joint/end-effector observations. Use this for deterministic ScriptNode/controller debugging instead of sleep+separate polling; failures include data.diagnostics.suggested_next and data.diagnostics.fallback_tool_order."""
+        """Advance N frames, then return synchronized prim/joint/end-effector observations for controller validation."""
         meta = make_meta(ModuleName.SIMULATION)
         ee_specs = tuple(
             SimulationEESpec(
@@ -649,7 +649,7 @@ def register_module_tools(
 
     @tool()
     async def simulation_wait_until(until_time: float, timeout_s: float = 30.0) -> str:
-        """Tick the timeline until current_time >= until_time (or timeout_s wall-clock elapses), then return final status + reached/timed_out/elapsed_s/frames_waited. Ticks via next_update_async on the Kit loop (deadlock-safe, non-blocking). Replaces sleep+poll loops for sim_time-precise timing (e.g. trigger an event at t=12s). Requires the timeline PLAYING to advance — otherwise it times out; failures include data.diagnostics.suggested_next and data.diagnostics.fallback_tool_order."""
+        """Tick the Kit timeline until current_time >= until_time or timeout_s elapses. Returns reached/timed_out, elapsed time, frames waited, and final status. Requires the timeline to be playing; use instead of sleep+poll loops for simulation-time timing."""
         meta = make_meta(ModuleName.SIMULATION)
         request = SimulationWaitUntilRequest(until_time=until_time, timeout_s=timeout_s)
         result = await simulation.wait_until(meta, request)
@@ -657,7 +657,7 @@ def register_module_tools(
 
     @tool()
     async def simulation_set_time(time_seconds: float) -> str:
-        """Seek timeline to time_seconds; preserves current play/stop state. Failures include data.diagnostics.time_seconds and data.diagnostics.fallback_tool_order."""
+        """Seek timeline to time_seconds while preserving the current play/stop state."""
         meta = make_meta(ModuleName.SIMULATION)
         request = SimulationSetTimeRequest(time_seconds=time_seconds)
         result = await simulation.set_time(meta, request)
@@ -685,7 +685,7 @@ def register_module_tools(
         static_only_for_known_dynamic_timeouts: bool = False,
         timeout_s: float | None = 90.0,
     ) -> str:
-        """Probe one built-in arm profile for MCP manipulation readiness: load, articulation, joint config/read, safe joint nudge, gripper, IK, and EE pose. Returns mcp_controllability plus probe_capability_level/probe_capability_level_name so callers can distinguish dynamic joint-control proof from read-only, static-metadata, or blocked evidence. Probe rows also return probe_proves_pick_place=false plus pick_place_validation_status/reason; probe levels are capped below pick/place validation. Unknown profiles return error_code=ROBOT_PROBE_UNKNOWN_PROFILE with typed data.checks.probe.evidence.fallback_tool_order. timeout_s defaults to 90 seconds to record slow profiles instead of hanging the MCP caller; pass null only for deliberate unbounded diagnostics. Set dynamic_checks=false for load/articulation/static-metadata hazard triage. Set static_only_for_known_dynamic_timeouts=true to route profiles with durable live dynamic-timeout evidence to static-only hazard rows; this does not prove joint control or pick/place."""
+        """Probe one built-in arm profile for manipulation readiness. Returns controllability/probe level, timeout/error evidence, and pick_place_validation_status; probe success does not validate pick/place playback. Defaults to a bounded 90s timeout; use static_only_for_known_dynamic_timeouts for known hazardous profiles."""
         meta = make_meta(ModuleName.ROBOT)
         request = RobotArmProfileProbeRequest(
             profile_name=profile_name,
@@ -694,9 +694,7 @@ def register_module_tools(
             safe_nudge=safe_nudge,
             cleanup=cleanup,
             dynamic_checks=dynamic_checks,
-            static_only_for_known_dynamic_timeouts=(
-                static_only_for_known_dynamic_timeouts
-            ),
+            static_only_for_known_dynamic_timeouts=(static_only_for_known_dynamic_timeouts),
             timeout_s=timeout_s,
         )
         result = await robot.probe_arm_profile(meta, request)
@@ -716,7 +714,7 @@ def register_module_tools(
         per_profile_timeout_s: float | None = 90.0,
         batch_timeout_s: float | None = 105.0,
     ) -> str:
-        """Probe multiple built-in arm profiles sequentially to build a capability matrix. Omit profile_names to probe the catalog; pass profile_names to probe exact profiles in order, where an explicit empty list selects no profiles and unknown names are recorded as row-level hard errors instead of failing the whole batch. Each row returns mcp_controllability plus probe_capability_level/probe_capability_level_name so callers can distinguish dynamic joint-control proof from read-only, static-metadata, timeout, or batch-aborted evidence; each row also returns probe_proves_pick_place=false plus pick_place_validation_status/reason. The batch result includes triage summary counts/profile lists, including mcp_controllability_counts, mcp_controllability_profiles, probe_capability_level_name_counts, probe_capability_level_name_profiles, pick_place_validation_status_counts, pick_place_validation_status_profiles, unsupported_capability_counts, ik_target_failure_profiles, batch_timeout_profiles, batch_aborted_profiles, and lifecycle_recovery_profiles for rows that require host recovery before more live probes. Probe levels are capped below pick/place validation. Filters accept support_status and family values; dynamic_checks=false records load/articulation/static-metadata rows. static_only_for_known_dynamic_timeouts routes profiles with durable live dynamic-timeout evidence to static-only rows and reports them in known_dynamic_timeout_routed_profiles; full dynamic probes remain bounded per profile/batch."""
+        """Probe multiple built-in arm profiles to build a bounded capability matrix. Pass profile_names for exact rows; unknown names become row-level errors. Returns per-row controllability/probe levels plus summary counts for timeout, blocked, unsupported, IK, lifecycle, and pick/place validation status."""
         meta = make_meta(ModuleName.ROBOT)
         request = RobotArmProfilesProbeRequest(
             profile_names=tuple(profile_names) if profile_names is not None else None,
@@ -741,34 +739,34 @@ def register_module_tools(
         position: list[float] | None = None,
         rotation: list[float] | None = None,
     ) -> str:
-        """Load robot USD at prim_path; detects PhysX ArticulationAPI for joint control. Optional initial position/rotation. Failures include diagnostics.suggested_next and diagnostics.fallback_tool_order."""
+        """Load robot USD at prim_path; detects PhysX ArticulationAPI for joint control. Optional initial position/rotation."""
         meta = make_meta(ModuleName.ROBOT)
         request = RobotLoadRequest(
             usd_url=usd_url,
             prim_path=prim_path,
-            position=tuple(position) if position else None,
-            rotation=tuple(rotation) if rotation else None,
+            position=_vec3(position, field_name="position") if position else None,
+            rotation=_vec3(rotation, field_name="rotation") if rotation else None,
         )
         result = await robot.load(meta, request)
         return _serialize(result)
 
     @tool()
     async def robot_get_joint_positions(prim_path: str) -> str:
-        """Get joint positions of an articulation (via SingleArticulation). Failures include data.diagnostics.fallback_tool_order."""
+        """Get joint positions of an articulation via SingleArticulation."""
         meta = make_meta(ModuleName.ROBOT)
         result = await robot.get_joint_positions(meta, prim_path)
         return _serialize(result)
 
     @tool()
     async def robot_get_joint_config(prim_path: str) -> str:
-        """Read drive stiffness/damping/max_force + position lower/upper limits + max joint velocity per DOF. Symmetric readback for set_joint_positions — diagnose IK / drive_physics anomalies (drive too soft, target outside limits, velocity capped). Source field reports backend (dof_properties / usd_drive_api fallback). Failures include data.diagnostics.fallback_tool_order."""
+        """Read drive stiffness/damping/max_force, joint limits, and max velocity per DOF; source reports backend (dof_properties or usd_drive_api fallback)."""
         meta = make_meta(ModuleName.ROBOT)
         result = await robot.get_joint_config(meta, prim_path)
         return _serialize(result)
 
     @tool()
     async def robot_get_joint_config_static(prim_path: str) -> str:
-        """Read static UsdPhysics joint metadata without simulation_play. Diagnostic only: USD prim traversal order is not write-order proof for set_joint_positions. Failures include data.diagnostics.fallback_tool_order."""
+        """Read static UsdPhysics joint metadata without simulation_play; use for setup/troubleshooting, not set_joint_positions execution confirmation."""
         meta = make_meta(ModuleName.ROBOT)
         result = await robot.get_joint_config_static(meta, prim_path)
         return _serialize(result)
@@ -778,7 +776,7 @@ def register_module_tools(
         prim_path: str,
         positions: list[float],
     ) -> str:
-        """Set articulation joint positions (SingleArticulation). Raises 400 if no PhysX articulation; wrap in continueOnFailure for optional calls. Failures include data.diagnostics.fallback_tool_order."""
+        """Set articulation joint positions via SingleArticulation. Raises 400 if no PhysX articulation; wrap optional calls in continueOnFailure."""
         meta = make_meta(ModuleName.ROBOT)
         request = JointPositionsSetRequest(
             prim_path=prim_path,
@@ -793,7 +791,7 @@ def register_module_tools(
         target: list[float],
         duration_s: float = 1.0,
     ) -> str:
-        """Dispatch a linear-interpolation navigate-to as an async Job. Returns a job_id — poll job_status(job_id) until status='done'. Failures include data.diagnostics.fallback_tool_order."""
+        """Dispatch a linear-interpolation navigate-to as an async Job. Returns a job_id; poll job_status(job_id) until status='done'."""
         meta = make_meta(ModuleName.ROBOT)
         request = RobotNavigateRequest(
             prim_path=prim_path,
@@ -809,11 +807,9 @@ def register_module_tools(
         waypoints: list[list[float]],
         duration_s: float = 5.0,
     ) -> str:
-        """Dispatch multi-waypoint navigate as async Job; returns job_id. Each waypoint [x,y,z]; duration_s total (weighted by segment length). Requires timeline playing. Failures include data.diagnostics.fallback_tool_order."""
+        """Dispatch multi-waypoint navigate as async Job; each waypoint is [x,y,z], duration_s is total weighted by segment length."""
         meta = make_meta(ModuleName.ROBOT)
-        pts = tuple(
-            (float(w[0]), float(w[1]), float(w[2])) for w in waypoints
-        )
+        pts = tuple((float(w[0]), float(w[1]), float(w[2])) for w in waypoints)
         request = RobotNavigatePathRequest(
             prim_path=prim_path,
             waypoints=pts,
@@ -828,10 +824,12 @@ def register_module_tools(
         action: str,
         target: float | None = None,
     ) -> str:
-        """Open/close/set gripper joints. action ∈ {open, close, set}; auto-detects finger/gripper DOF names. Requires simulation playing. Failures include data.diagnostics.reason=robot_gripper_control_error and data.diagnostics.fallback_tool_order."""
+        """Open/close/set gripper joints. action ∈ {open, close, set}; auto-detects finger/gripper DOF names and requires simulation playing."""
         meta = make_meta(ModuleName.ROBOT)
         request = RobotGripperControlRequest(
-            prim_path=prim_path, action=action, target=target,
+            prim_path=prim_path,
+            action=action,
+            target=target,
         )
         result = await robot.gripper_control(meta, request)
         return _serialize(result)
@@ -843,7 +841,7 @@ def register_module_tools(
         robot_description: str = "Franka",
         end_effector_frame: str | None = None,
     ) -> str:
-        """Solve Lula IK for a shipped robot description and end-effector pose [x,y,z,qw,qx,qy,qz]; write joint positions. Use robot_list_arm_profiles for supported robot_description values and frame hints. Failures include data.diagnostics.reason=robot_set_ee_target_error and data.diagnostics.fallback_tool_order."""
+        """Solve Lula IK for a shipped robot description and end-effector pose [x,y,z,qw,qx,qy,qz], then write joint positions."""
         meta = make_meta(ModuleName.ROBOT)
         pose = tuple(float(v) for v in target_pose)
         if len(pose) != 7:
@@ -862,7 +860,7 @@ def register_module_tools(
         prim_path: str,
         end_effector_frame: str | None = None,
     ) -> str:
-        """Read the current end-effector world pose [position + qw,qx,qy,qz]. Prefer this for checking whether a Franka controller is approaching the object before grasp. Failures include data.diagnostics.fallback_tool_order."""
+        """Read the current end-effector world pose [position + qw,qx,qy,qz], useful for checking Franka approach before grasp."""
         meta = make_meta(ModuleName.ROBOT)
         result = await robot.get_ee_pose(meta, prim_path, end_effector_frame)
         return _serialize(result)
@@ -881,7 +879,7 @@ def register_module_tools(
         end_effector_orientation: list[float] | None = None,
         events_dt: list[float] | None = None,
     ) -> str:
-        """Run Isaac Sim's official Franka PickPlaceController/RMPflow/ParallelGripper against an existing object prim. Explicit picking/orientation inputs allow official-example-style grasps; success requires physical lift plus final bbox/position validation. Failures include data.diagnostics.fallback_tool_order."""
+        """Run Isaac Sim's official Franka PickPlaceController/RMPflow/ParallelGripper against an object; success requires lift plus final bbox/position validation."""
         meta = make_meta(ModuleName.ROBOT)
         if len(target_position) != 3:
             raise ValueError("target_position must be [x,y,z]")
@@ -894,23 +892,26 @@ def register_module_tools(
         request = RobotFrankaPickPlaceRequest(
             robot_prim_path=robot_prim_path,
             object_prim_path=object_prim_path,
-            target_position=tuple(float(v) for v in target_position),  # type: ignore[arg-type]
+            target_position=_vec3(target_position, field_name="target_position"),
             picking_position=(
-                tuple(float(v) for v in picking_position)
+                _vec3(picking_position, field_name="picking_position")
                 if picking_position is not None
                 else None
-            ),  # type: ignore[arg-type]
+            ),
             end_effector_initial_height=end_effector_initial_height,
             end_effector_offset=(
-                tuple(float(v) for v in end_effector_offset)
+                _vec3(end_effector_offset, field_name="end_effector_offset")
                 if end_effector_offset is not None
                 else None
-            ),  # type: ignore[arg-type]
+            ),
             end_effector_orientation=(
-                tuple(float(v) for v in end_effector_orientation)
+                _quat4(
+                    end_effector_orientation,
+                    field_name="end_effector_orientation",
+                )
                 if end_effector_orientation is not None
                 else None
-            ),  # type: ignore[arg-type]
+            ),
             events_dt=tuple(float(v) for v in events_dt) if events_dt else None,
             max_steps=max_steps,
             position_tolerance=position_tolerance,
@@ -942,7 +943,7 @@ def register_module_tools(
         create_demo_scene: bool = True,
         reset_on_play: bool = True,
     ) -> str:
-        """Install a low-level Franka-family pick/place playback demo for intentional proof diagnostics. The robot must already be loaded; this bypasses profile support-status routing, uses official PickPlaceController/RMPflow/ParallelGripper, and never promotes a profile by itself. Stop and recover the live host if playback step/status/log calls time out."""
+        """Install a low-level Franka-family pick/place playback demo. Prefer robot_install_pick_place_playback_demo(profile_name=...) for normal use."""
         meta = make_meta(ModuleName.ROBOT)
         target = target_position or [0.45, -0.35, 0.02575]
         initial = object_initial_position or [0.3, 0.35, 0.02575]
@@ -959,8 +960,8 @@ def register_module_tools(
         request = RobotFrankaPickPlaceDemoRequest(
             robot_prim_path=robot_prim_path,
             object_prim_path=object_prim_path,
-            target_position=tuple(float(v) for v in target),  # type: ignore[arg-type]
-            object_initial_position=tuple(float(v) for v in initial),  # type: ignore[arg-type]
+            target_position=_vec3(target, field_name="target_position"),
+            object_initial_position=_vec3(initial, field_name="object_initial_position"),
             object_size=float(object_size),
             object_asset_url=object_asset_url,
             grid_asset_url=grid_asset_url,
@@ -968,21 +969,24 @@ def register_module_tools(
             fit_clearance_m=float(fit_clearance_m),
             robot_description=robot_description,
             picking_position=(
-                tuple(float(v) for v in picking_position)
+                _vec3(picking_position, field_name="picking_position")
                 if picking_position is not None
                 else None
-            ),  # type: ignore[arg-type]
+            ),
             end_effector_initial_height=end_effector_initial_height,
             end_effector_offset=(
-                tuple(float(v) for v in end_effector_offset)
+                _vec3(end_effector_offset, field_name="end_effector_offset")
                 if end_effector_offset is not None
                 else None
-            ),  # type: ignore[arg-type]
+            ),
             end_effector_orientation=(
-                tuple(float(v) for v in end_effector_orientation)
+                _quat4(
+                    end_effector_orientation,
+                    field_name="end_effector_orientation",
+                )
                 if end_effector_orientation is not None
                 else None
-            ),  # type: ignore[arg-type]
+            ),
             events_dt=tuple(float(v) for v in events_dt) if events_dt else None,
             max_steps=int(max_steps),
             position_tolerance=float(position_tolerance),
@@ -1014,7 +1018,7 @@ def register_module_tools(
         create_demo_scene: bool = True,
         reset_on_play: bool = True,
     ) -> str:
-        """Install a profile-selected pick/place playback demo. Only validated_pick_place profiles route to playback; candidate/IK/profile-only arms return status='unsupported' with blocker diagnostics, diagnostics.suggested_next, and diagnostics.fallback_tool_order until durable live proof exists. Installer failures include data.diagnostics.reason=pick_place_demo_install_error and data.diagnostics.fallback_tool_order."""
+        """Install a profile-selected pick/place playback demo. Only validated_pick_place profiles route to playback; other arms return status='unsupported' with next-step diagnostics."""
         meta = make_meta(ModuleName.ROBOT)
         target = target_position or [0.45, -0.35, 0.02575]
         initial = object_initial_position or [0.3, 0.35, 0.02575]
@@ -1032,27 +1036,30 @@ def register_module_tools(
             profile_name=profile_name,
             robot_prim_path=robot_prim_path,
             object_prim_path=object_prim_path,
-            target_position=tuple(float(v) for v in target),  # type: ignore[arg-type]
-            object_initial_position=tuple(float(v) for v in initial),  # type: ignore[arg-type]
+            target_position=_vec3(target, field_name="target_position"),
+            object_initial_position=_vec3(initial, field_name="object_initial_position"),
             object_size=float(object_size),
             object_asset_url=object_asset_url,
             grid_asset_url=grid_asset_url,
             picking_position=(
-                tuple(float(v) for v in picking_position)
+                _vec3(picking_position, field_name="picking_position")
                 if picking_position is not None
                 else None
-            ),  # type: ignore[arg-type]
+            ),
             end_effector_initial_height=end_effector_initial_height,
             end_effector_offset=(
-                tuple(float(v) for v in end_effector_offset)
+                _vec3(end_effector_offset, field_name="end_effector_offset")
                 if end_effector_offset is not None
                 else None
-            ),  # type: ignore[arg-type]
+            ),
             end_effector_orientation=(
-                tuple(float(v) for v in end_effector_orientation)
+                _quat4(
+                    end_effector_orientation,
+                    field_name="end_effector_orientation",
+                )
                 if end_effector_orientation is not None
                 else None
-            ),  # type: ignore[arg-type]
+            ),
             events_dt=tuple(float(v) for v in events_dt) if events_dt else None,
             max_steps=int(max_steps),
             position_tolerance=float(position_tolerance),
@@ -1065,14 +1072,14 @@ def register_module_tools(
 
     @tool()
     async def robot_reset_pick_place_demo() -> str:
-        """Reset the installed Franka pick/place playback demo object pose, robot joints/gripper, controller state, and status. Failures include data.diagnostics.reason=pick_place_demo_reset_error and data.diagnostics.fallback_tool_order."""
+        """Reset the installed Franka pick/place playback demo object pose, robot joints/gripper, controller state, and status."""
         meta = make_meta(ModuleName.ROBOT)
         result = await robot.reset_pick_place_demo(meta)
         return _serialize(result)
 
     @tool()
     async def robot_get_pick_place_demo_status(timeout_s: float | None = 10.0) -> str:
-        """Return installed Franka pick/place playback demo status with a caller-side timeout; includes idle/resetting/picking/placing/done/failed plus timeout/error diagnostics, bbox, lift/place metrics, controller event, diagnostics.playback_progress with approach/contact windows, bounded next-offset recommendations, and last_error."""
+        """Return Franka pick/place playback status with caller-side timeout, bbox/lift/place metrics, controller event, progress windows, and last_error."""
         meta = make_meta(ModuleName.ROBOT)
         result = await robot.get_pick_place_demo_status(meta, timeout_s=timeout_s)
         return _serialize(result)
@@ -1089,21 +1096,12 @@ def register_module_tools(
         timeout_s: float = 60.0,
         lookahead: float = 0.8,
     ) -> str:
-        """Drive a wheel-based articulation along ``waypoints`` using DifferentialController + Pure Pursuit (physics-based, writes joint_velocities, spec §8.2).
-
-        ASYNC Job — returns ``{job_id}``; poll ``job_status``. Requires
-        timeline playing (R2). Wheel DOFs auto-resolved by name substring
-        scan (wheel_left/right or joint_wheel_*). Always zeros wheels on
-        exit (cancel/timeout/exception). Defaults are Nova Carter spec
-        (wheel_radius=0.14, wheel_base=0.413). Failures include
-        data.diagnostics.fallback_tool_order.
-        """
+        """Drive a wheel-based articulation through waypoints with DifferentialController + Pure Pursuit. Returns an async job_id to poll via job_status; requires the timeline playing. Auto-resolves wheel DOFs by common wheel-name substrings and zeroes wheels on cancel, timeout, or error."""
         meta = make_meta(ModuleName.ROBOT)
         # Accept 2D [x, y] (ground plane) or 3D [x, y, z]; pad z=0 for 2D so a
         # 2-element waypoint no longer trips a cryptic "list index out of range".
         wp_tuple = tuple(
-            (float(p[0]), float(p[1]), float(p[2]) if len(p) > 2 else 0.0)
-            for p in waypoints
+            (float(p[0]), float(p[1]), float(p[2]) if len(p) > 2 else 0.0) for p in waypoints
         )
         if len(wp_tuple) < 2:
             raise ValueError("waypoints must have at least 2 points")
@@ -1140,26 +1138,26 @@ def register_module_tools(
         return _serialize(result)
 
     # ------------------------------------------------------------------
-    # File / Selection / Camera (Phase B+) — GUI File menu & Stage panel
+    # File / Selection / Camera — GUI File menu & Stage panel
     # ------------------------------------------------------------------
 
     @tool()
     async def stage_save(path: str | None = None) -> str:
-        """Save the current stage — GUI File → Save / Save As. Omit *path* for in-place save. Failures include data.diagnostics.fallback_tool_order."""
+        """Save the current stage using GUI File -> Save / Save As. Omit path for in-place save."""
         meta = make_meta(ModuleName.STAGE)
         result = await simulation.stage_save(meta, path)
         return _serialize(result)
 
     @tool()
     async def stage_open(url: str) -> str:
-        """Open (replace root) USD stage from local path or omniverse:// / https://; waits for load. Failures include data.diagnostics.reason, path, suggested_next, and fallback_tool_order."""
+        """Open (replace root) a USD stage from local path or omniverse:// / https:// and wait for load."""
         meta = make_meta(ModuleName.STAGE)
         result = await simulation.stage_open(meta, url)
         return _serialize(result)
 
     @tool()
     async def stage_new() -> str:
-        """Create empty stage (GUI File → New). Failures include data.diagnostics.fallback_tool_order."""
+        """Create an empty stage using GUI File -> New."""
         meta = make_meta(ModuleName.STAGE)
         result = await simulation.stage_new(meta)
         return _serialize(result)
@@ -1192,7 +1190,7 @@ def register_module_tools(
         return _serialize(result)
 
     # ------------------------------------------------------------------
-    # Asset catalog (Phase B+) — GUI Asset Browser equivalent
+    # Asset catalog — GUI Asset Browser equivalent
     # ------------------------------------------------------------------
 
     @tool()
@@ -1221,31 +1219,9 @@ def register_module_tools(
         category: str | None = None,
         limit: int = 20,
     ) -> str:
-        """Search the curated NVIDIA / Isaac Sim 6.0 asset catalog OFFLINE — no Isaac Sim required.
-
-        Maps a natural-language need (e.g. "forklift", "warehouse", "franka",
-        "police character", "pallet") to concrete spawnable USD URLs by ranking
-        the curated markdown catalog under docs/assets/isaac/ (robots 90+,
-        environments, people/animations, props, SimReady 1000+). Use this at
-        planning time / before building a scene to pick a real asset (Validation
-        Rule R1 — actual outputs use actual assets; controlled test/demo
-        fixtures may be primitives); complements the live asset_list (which
-        needs Isaac up) and content_browse.
-
-        Args:
-          query: free-text terms matched against asset name / catalog text.
-          category: optional filter — one of robots / environments / people /
-            props / simready / other.
-          limit: max results (default 20).
-
-        Returns a ranked list of {name, url, category, source_file}. Load a
-        chosen url with stage_load_usd / robot_load / character_load per
-        docs/invariants/usd-load.md.
-        """
+        """Search the curated Isaac asset catalog offline as the fallback when official_asset_search is unavailable or misses. Natural-language queries like forklift, warehouse, or franka return ranked {name, url, category, source_file} rows to load via stage_load_usd, robot_load, or character_load."""
         meta = make_meta(ModuleName.ASSET)
-        result = await asset.search(
-            meta, query=query, category=category, limit=limit
-        )
+        result = await asset.search(meta, query=query, category=category, limit=limit)
         return _serialize(result)
 
     @tool()
@@ -1258,18 +1234,7 @@ def register_module_tools(
         allow_stale: bool = True,
         limit: int = 20,
     ) -> str:
-        (
-            "Search generated NVIDIA official browser-extension asset/material snapshots OFFLINE. "
-            "Returns URL-based ids, provider/app evidence, stale warnings, and "
-            "verify_required_before_use; verify stale/unverified hits with official_asset_verify "
-            "before use. Zero-result responses include data.diagnostics.reason, "
-            "data.diagnostics.candidate_counts, data.diagnostics.available_profiles, "
-            "data.diagnostics.available_providers, data.diagnostics.available_kinds, "
-            "data.diagnostics.status_counts, data.diagnostics.sample_names, "
-            "data.diagnostics.suggested_next, and data.diagnostics.fallback_tool_order before "
-            "changing filters or falling back to asset_search. Catalog-read errors use the same "
-            "diagnostics boundary."
-        )
+        """Search generated NVIDIA official asset/material snapshots offline. Returns ranked URL ids plus verify_required_before_use; verify stale or unverified hits before loading, then fall back to asset_search only when no useful match remains."""
         meta = make_meta(ModuleName.ASSET)
         result = await asset.official_search(
             meta,
@@ -1290,17 +1255,7 @@ def register_module_tools(
         app_profile: str | None = None,
         prefer_loadable: bool = True,
     ) -> str:
-        (
-            "Resolve an official catalog name/url/id to a concrete USD or MDL target plus "
-            "evidence. Prefer current app/profile loadability; if stale or not load/assign "
-            "verified, verify_required_before_use is true. OFFICIAL_ASSET_NOT_FOUND and "
-            "catalog-read errors include data.diagnostics.reason, "
-            "data.diagnostics.candidate_counts, data.diagnostics.available_profiles, "
-            "data.diagnostics.available_providers, data.diagnostics.available_kinds, "
-            "data.diagnostics.status_counts, data.diagnostics.sample_names, "
-            "data.diagnostics.suggested_next, and data.diagnostics.fallback_tool_order before "
-            "changing kind/app_profile/prefer_loadable or falling back to asset_search."
-        )
+        """Resolve an official asset/material name, URL id, or URL to loadable USD/MDL candidates. prefer_loadable=True favors directly usable targets; verify stale or unverified results before use."""
         meta = make_meta(ModuleName.ASSET)
         result = await asset.official_resolve(
             meta,
@@ -1316,21 +1271,9 @@ def register_module_tools(
         asset_id: str,
         app_profile: str | None = None,
     ) -> str:
-        (
-            "Return the full generated official asset/material catalog entry by URL-based id. "
-            "Pass the same app_profile used for search/resolve so profile-specific latest "
-            "pointers and diagnostics are used. OFFICIAL_ASSET_NOT_FOUND and catalog-read errors "
-            "include data.diagnostics.reason, data.diagnostics.candidate_counts, "
-            "data.diagnostics.available_profiles, data.diagnostics.available_providers, "
-            "data.diagnostics.available_kinds, data.diagnostics.status_counts, "
-            "data.diagnostics.sample_names, data.diagnostics.suggested_next, and "
-            "data.diagnostics.fallback_tool_order before retrying another profile or falling "
-            "back to asset_search."
-        )
+        """Return one official asset/material catalog entry by URL id using the same app_profile as search/resolve. Inspect diagnostics before falling back to asset_search when the id is missing."""
         meta = make_meta(ModuleName.ASSET)
-        result = await asset.official_get(
-            meta, asset_id=asset_id, app_profile=app_profile
-        )
+        result = await asset.official_get(meta, asset_id=asset_id, app_profile=app_profile)
         return _serialize(result)
 
     @tool()
@@ -1346,7 +1289,7 @@ def register_module_tools(
         app_profile: str | None = None,
         timeout_s: float | None = None,
     ) -> str:
-        """On-demand live verification for one official catalog item. Assets use stage_load_usd+bbox+inspect+cleanup; materials create a test prim, assign MDL, read binding, and cleanup. Success evidence must check data.verification_status=load_verified, data.kind, data.app_profile, and data.load_quality (content_verified_with_bbox/content_verified_no_bbox for assets). Failed records include data.diagnostics.reason, asset_checks/material_checks, error_type, suggested_next, and fallback_tool_order. verification-on-demand.jsonl records are ignored; copy only redacted stable fields into public artifacts."""
+        """Live-verify one official catalog item in the target app. Assets load, inspect bbox, and clean up; materials test-assign MDL and clean up. Treat success as usable only when verification_status is load_verified and load_quality is content_verified_*."""
         meta = make_meta(ModuleName.ASSET)
         result = await asset.official_verify(
             meta,
@@ -1362,11 +1305,9 @@ def register_module_tools(
         providers: list[str] | None = None,
         limit: int = 10,
     ) -> str:
-        """Search external free asset providers after asset_search misses. Default provider order is Poly Haven then token-gated Sketchfab; returns normalized candidates and provider_status."""
+        """Full-profile compatibility helper for third-party free assets after official_asset_search and asset_search miss. Poly Haven is default; Sketchfab requires a token. Returns normalized candidates and provider_status."""
         meta = make_meta(ModuleName.ASSET)
-        result = await asset.external_search(
-            meta, query=query, providers=providers, limit=limit
-        )
+        result = await asset.external_search(meta, query=query, providers=providers, limit=limit)
         return _serialize(result)
 
     @tool()
@@ -1375,7 +1316,7 @@ def register_module_tools(
         asset_id: str,
         format_preference: list[str] | None = None,
     ) -> str:
-        """Download one selected external free asset into ignored .omniverse-kit-mcp/external_assets and write manifest.json. Does not place the asset in the stage."""
+        """Full-profile compatibility helper. Download one selected external free asset into ignored .omniverse-kit-mcp/external_assets and write manifest.json. Prepare-only: does not place the asset in the stage."""
         meta = make_meta(ModuleName.ASSET)
         result = await asset.external_download(
             meta,
@@ -1391,7 +1332,7 @@ def register_module_tools(
         output_format: str = "usd",
         timeout_s: float = 180.0,
     ) -> str:
-        """Convert a downloaded external asset manifest to local USD through live Kit's omni.kit.asset_converter. Prepare-only: no stage_load_usd/file:// placement."""
+        """Full-profile compatibility helper. Convert a downloaded external asset manifest to local USD through live Kit's omni.kit.asset_converter. Prepare-only: no stage_load_usd/file:// placement."""
         meta = make_meta(ModuleName.ASSET)
         result = await asset.external_convert(
             meta,
@@ -1496,7 +1437,7 @@ def register_module_tools(
         target_position: list[float] | None = None,
         dispatch_mode: str = "auto",
     ) -> str:
-        """Play a BehaviorAgent/legacy-compatible variant. dispatch_mode auto/task prefers BehaviorAgent task APIs, graph forces Action variable writes, skel directly binds a built-in SkelAnimation clip."""
+        """Play a character animation variant. dispatch_mode auto/task prefers BehaviorAgent task APIs, graph forces Action variable writes, skel binds a built-in SkelAnimation clip."""
         meta = make_meta(ModuleName.CHARACTER)
         request = CharacterPlayAnimationVariantRequest(
             prim_path=prim_path,
@@ -1504,7 +1445,8 @@ def register_module_tools(
             speed=speed,
             target_position=(
                 tuple(float(v) for v in target_position)  # type: ignore[arg-type]
-                if target_position else None
+                if target_position
+                else None
             ),
             dispatch_mode=dispatch_mode,
         )
@@ -1522,9 +1464,7 @@ def register_module_tools(
     ) -> str:
         """Batch-load N 6.0 character skins (count 1-100) in layout ∈ {grid, line, random}. Defaults to F_Business_02; override usd_url. Per-character failures in response.loaded."""
         meta = make_meta(ModuleName.CHARACTER)
-        center_tuple = (
-            tuple(float(c) for c in center) if center else (0.0, 0.0, 0.0)
-        )
+        center_tuple = tuple(float(c) for c in center) if center else (0.0, 0.0, 0.0)
         request = CharacterLoadCrowdRequest(
             count=count,
             layout=layout,
@@ -1537,7 +1477,7 @@ def register_module_tools(
         return _serialize(result)
 
     # ------------------------------------------------------------------
-    # Phase D — Extension UI automation + carb log capture
+    # Extension UI automation + carb log capture
     # ------------------------------------------------------------------
 
     @tool()
@@ -1566,7 +1506,10 @@ def register_module_tools(
         """Return widget tree under an omni.ui.Window (omit to list all windows). widget.path → extension_ui_invoke. widget_types overrides default allow-list."""
         meta = make_meta(ModuleName.EXTENSION)
         result = await extension.get_ui_tree(
-            meta, ext_id=ext_id, window=window, widget_types=widget_types,
+            meta,
+            ext_id=ext_id,
+            window=window,
+            widget_types=widget_types,
         )
         return _serialize(result)
 
@@ -1575,8 +1518,15 @@ def register_module_tools(
         widget_path: str,
         action: str = "click",
         value: Any = None,
+        text: str = "",
     ) -> str:
-        """Invoke widget by path. action ∈ {click, double_click, type, select, check, uncheck}; type/select take value. Returns post-action widget state."""
+        """Invoke widget by path. action ∈ {click, double_click, type, select, check, uncheck}. For literal text including JSON, use action='type' with nonempty text and omit value; text bypasses MCP JSON coercion. Empty text keeps legacy value behavior; use value='' to clear. select takes value. Returns post-action widget state."""
+        if text:
+            if action != "type":
+                raise ValueError("nonempty text requires action='type'")
+            if value is not None:
+                raise ValueError("nonempty text cannot be combined with value")
+            value = text
         meta = make_meta(ModuleName.EXTENSION)
         result = await extension.ui_invoke(meta, widget_path, action, value=value)
         return _serialize(result)
@@ -1595,8 +1545,15 @@ def register_module_tools(
         wait_tolerance: float | None = None,
         timeout_s: float = 45.0,
         poll_interval_s: float = 0.5,
+        text: str = "",
     ) -> str:
-        """Invoke an omni.ui widget, then poll a Stage property assertion until it passes or times out."""
+        """Invoke an omni.ui widget, then poll a Stage property assertion until it passes or times out. For literal text including JSON, use action='type' with nonempty text and omit value; text bypasses MCP JSON coercion. Empty text keeps legacy value behavior; use value='' to clear."""
+        if text:
+            if action != "type":
+                raise ValueError("nonempty text requires action='type'")
+            if value is not None:
+                raise ValueError("nonempty text cannot be combined with value")
+            value = text
         meta = make_meta(ModuleName.EXTENSION)
         result = await extension.ui_run_and_wait(
             meta,
@@ -1623,7 +1580,7 @@ def register_module_tools(
         limit: int = 1000,
         stop_after_capture: bool = False,
     ) -> str:
-        """Peek Extension carb.log ring buffer (maxlen 10000, does not drain). Filters: ext_id substring, since_ms, level ∈ VERBOSE|INFO|WARN|ERROR|FATAL|ALL. Use extension_clear_logs before risky live work to start a request-scoped capture window; set stop_after_capture=True after collecting failure logs. For stop_after_capture=True, inspect data.capture_stop_requested, data.capture_stop_completed, data.capture_stop_timed_out, and data.capture_running before assuming the hook closed."""
+        """Peek the Extension carb.log ring buffer without draining it. Filter by ext_id substring, since_ms, and level. Use extension_clear_logs before risky live work to start a request-scoped capture window; set stop_after_capture=True after collecting failure logs."""
         meta = make_meta(ModuleName.EXTENSION)
         result = await extension.capture_logs(
             meta,
@@ -1663,9 +1620,13 @@ def register_module_tools(
         """Capture Kit main window (app chrome: Stage+Property+Timeline+3D viewport), NOT the 3D render alone (use viewport_capture). wait_stable polls pixel diffs for async UI."""
         meta = make_meta(ModuleName.WINDOW)
         request = WindowCaptureRequest(
-            mode=mode, hwnd=hwnd, settle_frames=settle_frames,
-            output_format=output_format, bring_to_front=bring_to_front,
-            use_client_rect=use_client_rect, wait_stable=wait_stable,
+            mode=mode,
+            hwnd=hwnd,
+            settle_frames=settle_frames,
+            output_format=output_format,
+            bring_to_front=bring_to_front,
+            use_client_rect=use_client_rect,
+            wait_stable=wait_stable,
             stable_interval_s=stable_interval_s,
             stable_consecutive=stable_consecutive,
             stable_max_wait_s=stable_max_wait_s,
@@ -1693,6 +1654,7 @@ def register_module_tools(
         Returns JSON: {frames: [{frame, path, sha256, ok, error?}], ...}.
         """
         import asyncio
+
         frames: list[dict] = []
         for i in range(num_frames):
             if i > 0:
@@ -1713,27 +1675,32 @@ def register_module_tools(
             )
             result = await window.capture(meta, request)
             if result.ok and result.data is not None:
-                frames.append({
-                    "frame": i,
-                    "path": result.data.path,
-                    "sha256": result.data.sha256,
-                    "ok": True,
-                })
+                frames.append(
+                    {
+                        "frame": i,
+                        "path": result.data.path,
+                        "sha256": result.data.sha256,
+                        "ok": True,
+                    }
+                )
             else:
-                frames.append({
-                    "frame": i,
-                    "ok": False,
-                    "error": result.message or "unknown",
-                    "error_code": result.error_code,
-                })
+                frames.append(
+                    {
+                        "frame": i,
+                        "ok": False,
+                        "error": result.message or "unknown",
+                        "error_code": result.error_code,
+                    }
+                )
         return json.dumps(
             {"num_frames": num_frames, "interval_s": interval_s, "frames": frames},
-            indent=2, ensure_ascii=False,
+            indent=2,
+            ensure_ascii=False,
         )
 
     @tool()
     async def window_list() -> str:
-        """List top-level kit.exe OS windows (Win32 EnumWindows) with HWND — for debugging window_capture auto-detection."""
+        """List top-level Kit OS windows for window_capture targeting and recovery checks. Results include host-local window diagnostics; redact them before public notes."""
         meta = make_meta(ModuleName.WINDOW)
         result = await window.list_windows(meta)
         return _serialize(result)
@@ -1755,7 +1722,11 @@ def register_module_tools(
         """Toggle/focus omni.ui.Window by title; exact match then substring fallback. Response has resolved_via and visible_after."""
         meta = make_meta(ModuleName.WINDOW)
         result = await window.show_ui_window(
-            meta, name=name, visible=visible, focus=focus, settle_frames=settle_frames,
+            meta,
+            name=name,
+            visible=visible,
+            focus=focus,
+            settle_frames=settle_frames,
         )
         return _serialize(result)
 
@@ -1782,7 +1753,7 @@ def register_module_tools(
         volume_scale: float = 40.0,
         timeout_s: float = 300.0,
     ) -> str:
-        """Bake Stage NavMesh (creates NavMeshVolume if absent). Requires timeline stopped — playing returns ok=True but get_navmesh()=None (false positive)."""
+        """Bake the Stage NavMesh, creating NavMeshVolume if absent. Stop the timeline first; baking while playing may report ok=True but leave get_navmesh() unavailable."""
         meta = make_meta(ModuleName.NAVIGATION)
         result = await navigation.bake(meta, volume_scale=volume_scale, timeout_s=timeout_s)
         return _serialize(result)
@@ -1815,7 +1786,9 @@ def register_module_tools(
         """Add NavMeshVolume(Exclude) around prim's world-aligned bbox to block agent step-up. Requires re-bake (navigation_bake) to take effect."""
         meta = make_meta(ModuleName.NAVIGATION)
         result = await navigation.add_exclude_volume(
-            meta, prim_path=prim_path, padding=padding,
+            meta,
+            prim_path=prim_path,
+            padding=padding,
         )
         return _serialize(result)
 
@@ -1834,7 +1807,7 @@ def register_module_tools(
         bounds_max: list[float] | None = None,
         seed: int | None = None,
     ) -> str:
-        """Sample N random walkable points on the baked NavMesh (area-weighted barycentric, spec §8.1).
+        """Sample N random walkable points on the baked NavMesh (area-weighted barycentric).
 
         count ∈ [1, 1000]. Optional [x,y,z] bounds_min/max restrict to AABB
         (both must be set or both null). When triangle iteration API is
@@ -1845,20 +1818,25 @@ def register_module_tools(
         meta = make_meta(ModuleName.NAVIGATION)
         bmin = (
             (float(bounds_min[0]), float(bounds_min[1]), float(bounds_min[2]))
-            if bounds_min is not None else None
+            if bounds_min is not None
+            else None
         )
         bmax = (
             (float(bounds_max[0]), float(bounds_max[1]), float(bounds_max[2]))
-            if bounds_max is not None else None
+            if bounds_max is not None
+            else None
         )
         request = SampleWalkablePointsRequest(
-            count=int(count), bounds_min=bmin, bounds_max=bmax, seed=seed,
+            count=int(count),
+            bounds_min=bmin,
+            bounds_max=bmax,
+            seed=seed,
         )
         result = await navigation.sample_walkable_points(meta, request)
         return _serialize(result)
 
     # ------------------------------------------------------------------
-    # Phase E — Sensor (RTX Camera / Lidar / Depth Camera + viz toggle)
+    # Sensor (RTX Camera / Lidar / Depth Camera + viz toggle)
     # ------------------------------------------------------------------
 
     @tool()
@@ -1869,16 +1847,16 @@ def register_module_tools(
         resolution: list[int] | None = None,
         sensor_name: str = "RtxCamera",
     ) -> str:
-        """Attach RTX Camera (RGB) as child xform under robot. mount_offset/mount_rotation relative to parent. Returns sensor prim path; attach failures include data.diagnostics.suggested_next plus data.diagnostics.fallback_tool_order."""
+        """Attach RTX Camera (RGB) as child xform under robot. mount_offset/mount_rotation are relative to parent; returns sensor prim path."""
         meta = make_meta(ModuleName.SENSOR)
-        resolution_tuple = (
-            (int(resolution[0]), int(resolution[1])) if resolution else (1280, 720)
-        )
+        resolution_tuple = (int(resolution[0]), int(resolution[1])) if resolution else (1280, 720)
         request = SensorAttachRtxCameraRequest(
             robot_prim=robot_prim,
             mount_offset=(float(mount_offset[0]), float(mount_offset[1]), float(mount_offset[2])),
             mount_rotation=(
-                float(mount_rotation[0]), float(mount_rotation[1]), float(mount_rotation[2]),
+                float(mount_rotation[0]),
+                float(mount_rotation[1]),
+                float(mount_rotation[2]),
             ),
             resolution=resolution_tuple,
             sensor_name=sensor_name,
@@ -1894,13 +1872,15 @@ def register_module_tools(
         config_preset: str = "Example_Rotary",
         sensor_name: str = "RtxLidar",
     ) -> str:
-        """Attach RTX Lidar for point-cloud capture; config_preset selects profile (Example_Rotary/Velodyne_VLS128/…). Returns sensor prim path and annotator id, and attach failures include data.diagnostics.suggested_next plus data.diagnostics.fallback_tool_order."""
+        """Attach RTX Lidar for point-cloud capture; config_preset selects profile (Example_Rotary/Velodyne_VLS128/...). Returns sensor prim path and annotator id."""
         meta = make_meta(ModuleName.SENSOR)
         request = SensorAttachRtxLidarRequest(
             robot_prim=robot_prim,
             mount_offset=(float(mount_offset[0]), float(mount_offset[1]), float(mount_offset[2])),
             mount_rotation=(
-                float(mount_rotation[0]), float(mount_rotation[1]), float(mount_rotation[2]),
+                float(mount_rotation[0]),
+                float(mount_rotation[1]),
+                float(mount_rotation[2]),
             ),
             config_preset=config_preset,
             sensor_name=sensor_name,
@@ -1916,7 +1896,7 @@ def register_module_tools(
         min_points: int = 0,
         fail_on_warning: bool = False,
     ) -> str:
-        """Read one frame of RTX Lidar XYZ point cloud (symmetric readback for sensor_attach_rtx_lidar). Reuses annotator stamped on sensor prim. Empty/short/warned reads and hard read errors return diagnostics.suggested_next and diagnostics.fallback_tool_order; scenario reports promote these to diagnostic_next_actions. Set min_points>0 or fail_on_warning=True to fail live proof loops instead of silently accepting empty/warned data. Short reads expose diagnostics.reason=point_count_below_minimum plus diagnostics.num_points/min_points; warning failures use SENSOR_LIDAR_POINT_CLOUD_WARNING with diagnostics.reason=lidar_warning; hard read errors use diagnostics.reason=lidar_read_error. Truncates to max_points (<=100000)."""
+        """Read one RTX Lidar XYZ point-cloud frame from a sensor prim. Empty, short, warned, and hard read failures return diagnostics and suggested next actions. Set min_points or fail_on_warning for validation loops that must reject empty or warned scans. Truncates to max_points."""
         meta = make_meta(ModuleName.SENSOR)
         request = SensorLidarGetPointCloudRequest(
             sensor_prim=sensor_prim,
@@ -1936,16 +1916,16 @@ def register_module_tools(
         resolution: list[int] | None = None,
         sensor_name: str = "RtxDepthCamera",
     ) -> str:
-        """Attach RTX Camera with depth annotator (distance_to_camera); output is grayscale distance map, not RGB. Same mount convention as sensor_attach_rtx_camera; attach failures include data.diagnostics.suggested_next plus data.diagnostics.fallback_tool_order."""
+        """Attach RTX Camera with depth annotator (distance_to_camera); output is grayscale distance map, not RGB."""
         meta = make_meta(ModuleName.SENSOR)
-        resolution_tuple = (
-            (int(resolution[0]), int(resolution[1])) if resolution else (1280, 720)
-        )
+        resolution_tuple = (int(resolution[0]), int(resolution[1])) if resolution else (1280, 720)
         request = SensorAttachRtxDepthCameraRequest(
             robot_prim=robot_prim,
             mount_offset=(float(mount_offset[0]), float(mount_offset[1]), float(mount_offset[2])),
             mount_rotation=(
-                float(mount_rotation[0]), float(mount_rotation[1]), float(mount_rotation[2]),
+                float(mount_rotation[0]),
+                float(mount_rotation[1]),
+                float(mount_rotation[2]),
             ),
             resolution=resolution_tuple,
             sensor_name=sensor_name,
@@ -1958,7 +1938,7 @@ def register_module_tools(
         sensor_prim: str,
         mode: str = "on",
     ) -> str:
-        """Toggle debug draw overlay for a sensor. mode ∈ {on, off}. Lidar → point cloud; Camera/Depth → frustum+preview. Response includes sensor_type; failures include data.diagnostics with fallback_tool_order."""
+        """Toggle sensor visualization overlay. mode in {on, off}; Lidar -> point cloud and Camera/Depth -> frustum+preview."""
         meta = make_meta(ModuleName.SENSOR)
         request = SensorSetVisualizationRequest(
             sensor_prim=sensor_prim,
@@ -1975,12 +1955,9 @@ def register_module_tools(
         translation: list[float] | None = None,
         radius: float = -1.0,
     ) -> str:
-        """Attach PhysX ContactSensor child prim; reports contact forces/collisions once playing. Xform fallback when module unavailable (response.backend). Failures include data.diagnostics with fallback_tool_order."""
+        """Attach PhysX ContactSensor child prim; reports contact forces/collisions once playing, with Xform fallback when unavailable."""
         meta = make_meta(ModuleName.SENSOR)
-        translation_tuple = (
-            tuple(float(t) for t in translation) if translation
-            else (0.0, 0.0, 0.0)
-        )
+        translation_tuple = tuple(float(t) for t in translation) if translation else (0.0, 0.0, 0.0)
         request = SensorAttachContactRequest(
             prim_path=prim_path,
             sensor_name=sensor_name,
@@ -1999,14 +1976,12 @@ def register_module_tools(
         mount_offset: list[float] | None = None,
         mount_orientation: list[float] | None = None,
     ) -> str:
-        """Attach IMU sensor (accel+gyro+orient) at frequency. mount_offset/mount_orientation in parent frame. Same Xform fallback as sensor_attach_contact. Failures include data.diagnostics with fallback_tool_order."""
+        """Attach IMU sensor (accel+gyro+orient) at frequency. mount_offset/mount_orientation use the parent frame."""
         meta = make_meta(ModuleName.SENSOR)
-        offset_tuple = (
-            tuple(float(t) for t in mount_offset) if mount_offset
-            else (0.0, 0.0, 0.0)
-        )
+        offset_tuple = tuple(float(t) for t in mount_offset) if mount_offset else (0.0, 0.0, 0.0)
         orient_tuple = (
-            tuple(float(q) for q in mount_orientation) if mount_orientation
+            tuple(float(q) for q in mount_orientation)
+            if mount_orientation
             else (1.0, 0.0, 0.0, 0.0)
         )
         request = SensorAttachImuRequest(
@@ -2025,12 +2000,9 @@ def register_module_tools(
         annotators: list[str],
         resolution: list[int] | None = None,
     ) -> str:
-        """Attach replicator annotators to camera prim. Valid: rgb, depth, normals, motion_vectors, semantic/instance_segmentation, distance_to_camera/image_plane. response.skipped lists failures; hard failures include data.diagnostics.reason=sensor_set_annotator_error and data.diagnostics.fallback_tool_order."""
+        """Attach Replicator annotators to camera prim. Valid: rgb, depth, normals, motion_vectors, semantic/instance segmentation, distance_to_camera/image_plane."""
         meta = make_meta(ModuleName.SENSOR)
-        resolution_tuple = (
-            (int(resolution[0]), int(resolution[1])) if resolution
-            else (1280, 720)
-        )
+        resolution_tuple = (int(resolution[0]), int(resolution[1])) if resolution else (1280, 720)
         request = SensorSetAnnotatorRequest(
             sensor_prim=sensor_prim,
             annotators=tuple(str(a) for a in annotators),
@@ -2040,7 +2012,7 @@ def register_module_tools(
         return _serialize(result)
 
     # ------------------------------------------------------------------
-    # Phase E — Multi-viewport (create / destroy)
+    # Multi-viewport (create / destroy)
     # ------------------------------------------------------------------
 
     @tool()
@@ -2051,7 +2023,7 @@ def register_module_tools(
         height: int = 720,
         docked: bool = False,
     ) -> str:
-        """Create secondary omni.kit.viewport.window; bind to camera_path if provided. Reuses existing viewport with same name (response.existed=true). Failures include data.diagnostics.reason=viewport_create_error and data.diagnostics.fallback_tool_order."""
+        """Create secondary omni.kit.viewport.window; bind to camera_path if provided and reuse an existing viewport with the same name."""
         meta = make_meta(ModuleName.VIEWPORT)
         request = ViewportCreateRequest(
             viewport_name=viewport_name,
@@ -2065,14 +2037,14 @@ def register_module_tools(
 
     @tool()
     async def viewport_destroy(viewport_name: str) -> str:
-        """Destroy secondary viewport window by name. Idempotent — destroyed=False if not found. Failures include data.diagnostics.reason=viewport_destroy_error and data.diagnostics.fallback_tool_order."""
+        """Destroy secondary viewport window by name; idempotent, with destroyed=false when not found."""
         meta = make_meta(ModuleName.VIEWPORT)
         request = ViewportDestroyRequest(viewport_name=viewport_name)
         result = await viewport.destroy(meta, request)
         return _serialize(result)
 
     # ------------------------------------------------------------------
-    # Phase F — Physics (UsdPhysics rigid body / collider / material / joint / scene / viz)
+    # Physics (UsdPhysics rigid body / collider / material / joint / scene / viz)
     # ------------------------------------------------------------------
 
     @tool()
@@ -2084,7 +2056,9 @@ def register_module_tools(
         """Apply UsdPhysics.RigidBodyAPI + MassAPI to prim_path. dynamic=False → kinematic/static. Requires physics_set_scene before simulation_play."""
         meta = make_meta(ModuleName.PHYSICS)
         request = PhysicsApplyRigidBodyRequest(
-            prim_path=prim_path, mass=mass, dynamic=dynamic,
+            prim_path=prim_path,
+            mass=mass,
+            dynamic=dynamic,
         )
         result = await physics.apply_rigid_body(meta, request)
         return _serialize(result)
@@ -2142,13 +2116,9 @@ def register_module_tools(
         """Create UsdPhysics joint (Fixed/Revolute/Prismatic/Spherical) between body_a and body_b. anchor=localPos0; axis selects X/Y/Z for Revolute/Prismatic."""
         meta = make_meta(ModuleName.PHYSICS)
         anchor_tuple = (
-            (float(anchor[0]), float(anchor[1]), float(anchor[2]))
-            if anchor else (0.0, 0.0, 0.0)
+            (float(anchor[0]), float(anchor[1]), float(anchor[2])) if anchor else (0.0, 0.0, 0.0)
         )
-        axis_tuple = (
-            (float(axis[0]), float(axis[1]), float(axis[2]))
-            if axis else (0.0, 0.0, 1.0)
-        )
+        axis_tuple = (float(axis[0]), float(axis[1]), float(axis[2])) if axis else (0.0, 0.0, 1.0)
         request = PhysicsCreateJointRequest(
             joint_type=joint_type,  # type: ignore[arg-type]
             body_a=body_a,
@@ -2196,7 +2166,8 @@ def register_module_tools(
         meta = make_meta(ModuleName.PHYSICS)
         gravity_tuple = (
             (float(gravity[0]), float(gravity[1]), float(gravity[2]))
-            if gravity else (0.0, 0.0, -9.81)
+            if gravity
+            else (0.0, 0.0, -9.81)
         )
         request = PhysicsSetSceneRequest(
             gravity=gravity_tuple,
@@ -2210,14 +2181,14 @@ def register_module_tools(
 
     @tool()
     async def physics_visualize(mode: str) -> str:
-        """Toggle PhysX debug visualization. mode ∈ {collision, joint, mass, off}; clears all carb /physics/visualization* keys then enables requested channel."""
+        """Toggle PhysX visualization overlay. mode ∈ {collision, joint, mass, off}; clears all carb /physics/visualization* keys then enables requested channel."""
         meta = make_meta(ModuleName.PHYSICS)
         request = PhysicsVisualizeRequest(mode=mode)  # type: ignore[arg-type]
         result = await physics.visualize(meta, request)
         return _serialize(result)
 
     # ------------------------------------------------------------------
-    # Phase F — Lighting (UsdLux Dome/Distant/Disk/Rect/Sphere + exposure)
+    # Lighting (UsdLux Dome/Distant/Disk/Rect/Sphere + exposure)
     # ------------------------------------------------------------------
 
     @tool()
@@ -2229,7 +2200,9 @@ def register_module_tools(
         """Create a UsdLux.DomeLight at *prim_path* for HDRI environment lighting. Optionally bind a *texture* (HDR/EXR URL or local path)."""
         meta = make_meta(ModuleName.LIGHTING)
         request = LightingCreateDomeRequest(
-            prim_path=prim_path, intensity=intensity, texture=texture,
+            prim_path=prim_path,
+            intensity=intensity,
+            texture=texture,
         )
         result = await lighting.create_dome(meta, request)
         return _serialize(result)
@@ -2243,7 +2216,9 @@ def register_module_tools(
         """Create a UsdLux.DistantLight (directional) at *prim_path*. *angle_deg* widens the shadow penumbra (sun ≈ 0.53°)."""
         meta = make_meta(ModuleName.LIGHTING)
         request = LightingCreateDistantRequest(
-            prim_path=prim_path, intensity=intensity, angle_deg=angle_deg,
+            prim_path=prim_path,
+            intensity=intensity,
+            angle_deg=angle_deg,
         )
         result = await lighting.create_distant(meta, request)
         return _serialize(result)
@@ -2257,7 +2232,9 @@ def register_module_tools(
         """Create a UsdLux.DiskLight at *prim_path*. Emission originates from a disk of radius *radius* (meters)."""
         meta = make_meta(ModuleName.LIGHTING)
         request = LightingCreateDiskRequest(
-            prim_path=prim_path, intensity=intensity, radius=radius,
+            prim_path=prim_path,
+            intensity=intensity,
+            radius=radius,
         )
         result = await lighting.create_disk(meta, request)
         return _serialize(result)
@@ -2272,8 +2249,10 @@ def register_module_tools(
         """Create a UsdLux.RectLight at *prim_path* with a *width* × *height* emission surface (meters). Typical softbox / window light."""
         meta = make_meta(ModuleName.LIGHTING)
         request = LightingCreateRectRequest(
-            prim_path=prim_path, intensity=intensity,
-            width=width, height=height,
+            prim_path=prim_path,
+            intensity=intensity,
+            width=width,
+            height=height,
         )
         result = await lighting.create_rect(meta, request)
         return _serialize(result)
@@ -2287,7 +2266,9 @@ def register_module_tools(
         """Create a UsdLux.SphereLight at *prim_path* with *radius* (meters). Represents a point-ish bulb with finite area for soft shadows."""
         meta = make_meta(ModuleName.LIGHTING)
         request = LightingCreateSphereRequest(
-            prim_path=prim_path, intensity=intensity, radius=radius,
+            prim_path=prim_path,
+            intensity=intensity,
+            radius=radius,
         )
         result = await lighting.create_sphere(meta, request)
         return _serialize(result)
@@ -2301,7 +2282,7 @@ def register_module_tools(
         return _serialize(result)
 
     # ------------------------------------------------------------------
-    # Phase F — Material (MDL enumeration / assignment / bound readback)
+    # Material (MDL enumeration / assignment / bound readback)
     # ------------------------------------------------------------------
 
     @tool()
@@ -2321,7 +2302,9 @@ def register_module_tools(
         """Create MDL-backed UsdShade.Material under /World/Materials and bind to prim_path (strongerThanDescendants)."""
         meta = make_meta(ModuleName.MATERIAL)
         request = MaterialAssignMdlRequest(
-            prim_path=prim_path, mdl_url=mdl_url, material_name=material_name,
+            prim_path=prim_path,
+            mdl_url=mdl_url,
+            material_name=material_name,
         )
         result = await material.assign_mdl(meta, request)
         return _serialize(result)
@@ -2335,7 +2318,7 @@ def register_module_tools(
         return _serialize(result)
 
     # ------------------------------------------------------------------
-    # Phase F — Viewport render extension (mode / quality / overlay / fov)
+    # Viewport render extension (mode / quality / overlay / fov)
     # ------------------------------------------------------------------
 
     @tool()
@@ -2343,7 +2326,7 @@ def register_module_tools(
         viewport_name: str = "Viewport",
         mode: str = "RealTime",
     ) -> str:
-        """Switch RTX renderer mode. mode ∈ {RealTime, PathTracing}; PathTracing is more accurate but slower. Failures include data.diagnostics.reason=viewport_set_render_mode_error and data.diagnostics.fallback_tool_order."""
+        """Switch RTX renderer mode. mode in {RealTime, PathTracing}; PathTracing is more accurate but slower."""
         meta = make_meta(ModuleName.VIEWPORT)
         request = ViewportSetRenderModeRequest(
             viewport_name=viewport_name,
@@ -2357,7 +2340,7 @@ def register_module_tools(
         samples: int = 1,
         denoiser: str = "auto",
     ) -> str:
-        """Tune RTX path-tracing render quality. *samples* = path-tracing samples per pixel (higher = less noise, slower). *denoiser* ∈ {auto, DLSS, NRD, off}. Failures include data.diagnostics.reason=viewport_set_render_quality_error and data.diagnostics.fallback_tool_order."""
+        """Tune RTX path-tracing render quality. samples = path-tracing samples per pixel (higher = less noise, slower); denoiser in {auto, DLSS, NRD, off}."""
         meta = make_meta(ModuleName.VIEWPORT)
         request = ViewportSetRenderQualityRequest(
             samples=samples,
@@ -2372,7 +2355,7 @@ def register_module_tools(
         overlay: str = "gridlines",
         visible: bool = True,
     ) -> str:
-        """Toggle viewport overlay. overlay ∈ {gridlines, axis, stats}; stats toggles RTX FPS overlay. Failures include data.diagnostics.reason=viewport_toggle_overlay_error and data.diagnostics.fallback_tool_order."""
+        """Toggle viewport overlay. overlay in {gridlines, axis, stats}; stats toggles RTX FPS overlay."""
         meta = make_meta(ModuleName.VIEWPORT)
         request = ViewportToggleOverlayRequest(
             viewport_name=viewport_name,
@@ -2387,10 +2370,11 @@ def register_module_tools(
         viewport_name: str = "Viewport",
         fov_deg: float = 60.0,
     ) -> str:
-        """Set viewport camera horizontal FOV in degrees (converts to focalLength). Writes to active camera prim (fallback: /OmniverseKit_Persp). Failures include data.diagnostics.reason=viewport_set_fov_error and data.diagnostics.fallback_tool_order."""
+        """Set viewport camera horizontal FOV in degrees (converts to focalLength). Writes to active camera prim or /OmniverseKit_Persp fallback."""
         meta = make_meta(ModuleName.VIEWPORT)
         request = ViewportSetFovRequest(
-            viewport_name=viewport_name, fov_deg=fov_deg,
+            viewport_name=viewport_name,
+            fov_deg=fov_deg,
         )
         result = await viewport.set_fov(meta, request)
         return _serialize(result)
@@ -2403,12 +2387,12 @@ def register_module_tools(
         viewport_name: str = "Viewport",
         camera_path: str | None = None,
     ) -> str:
-        """Aim a camera at a target via eye/target/up (deadlock-safe USD xformOp author on the REST path; default up=+Z). Moves the active viewport camera unless camera_path is given. Failures include data.diagnostics.suggested_next and fallback_tool_order."""
+        """Aim a camera at a target via eye/target/up (deadlock-safe USD xformOp author on the REST path); moves active camera unless camera_path is given."""
         meta = make_meta(ModuleName.VIEWPORT)
         request = ViewportSetCameraLookatRequest(
-            eye=tuple(eye),
-            target=tuple(target),
-            up=tuple(up) if up is not None else (0.0, 0.0, 1.0),
+            eye=_vec3(eye, field_name="eye"),
+            target=_vec3(target, field_name="target"),
+            up=_vec3(up, field_name="up") if up is not None else (0.0, 0.0, 1.0),
             viewport_name=viewport_name,
             camera_path=camera_path,
         )
@@ -2423,7 +2407,7 @@ def register_module_tools(
         padding: float = 1.35,
         select: bool = True,
     ) -> str:
-        """Frame a prim in the viewport, matching the F-key workflow. Selects the prim by default and falls back to authored camera look-at when Kit viewport utility is unavailable. Failures include data.diagnostics.prim_path and fallback_tool_order."""
+        """Frame a prim in the viewport, matching the F-key workflow; selects by default and falls back to authored camera look-at."""
         meta = make_meta(ModuleName.VIEWPORT)
         request = ViewportFocusPrimRequest(
             prim_path=prim_path,
@@ -2443,10 +2427,12 @@ def register_module_tools(
         width: int = 1280,
         height: int = 720,
     ) -> str:
-        """Project world-space XYZ points through the active camera into normalized and pixel viewport coordinates. Use to check whether important prim corners should appear in frame before capture. Failures include data.diagnostics.point_count and fallback_tool_order."""
+        """Project world-space XYZ points through the active camera into normalized and pixel viewport coordinates before capture."""
         meta = make_meta(ModuleName.VIEWPORT)
         request = ViewportProjectPointsRequest(
-            points=tuple(tuple(point) for point in points),  # type: ignore[arg-type]
+            points=tuple(
+                _vec3(point, field_name=f"points[{index}]") for index, point in enumerate(points)
+            ),
             viewport_name=viewport_name,
             camera_path=camera_path,
             width=width,
@@ -2467,7 +2453,7 @@ def register_module_tools(
         up: list[float] | None = None,
         set_camera: bool = True,
     ) -> str:
-        """Compute a camera eye/target/up that frames the given prim bboxes and optionally author it to the active camera. Reduces camera-placement trial-and-error before viewport_capture; failures include diagnostics.suggested_next and diagnostics.fallback_tool_order."""
+        """Compute a camera eye/target/up that frames given prim bboxes and optionally author it to the active camera before viewport_capture."""
         meta = make_meta(ModuleName.VIEWPORT)
         request = ViewportFramePrimsRequest(
             prim_paths=tuple(prim_paths),
@@ -2512,7 +2498,7 @@ def register_module_tools(
         return _serialize(result)
 
     # ------------------------------------------------------------------
-    # Phase H — Replicator (SDG writer / randomizer / trigger)
+    # Replicator (SDG writer / randomizer / trigger)
     # ------------------------------------------------------------------
 
     @tool()
@@ -2568,7 +2554,7 @@ def register_module_tools(
         return _serialize(result)
 
     # ------------------------------------------------------------------
-    # Phase H — OmniGraph (node / connect / execute + ROS2 publisher macro)
+    # OmniGraph (node / connect / execute + ROS2 publisher macro)
     # ------------------------------------------------------------------
 
     @tool()
@@ -2647,7 +2633,7 @@ def register_module_tools(
         return _serialize(result)
 
     # ------------------------------------------------------------------
-    # Phase H — Content browser (omni.client list / stat / resolve)
+    # Content browser (omni.client list / stat / resolve)
     # ------------------------------------------------------------------
 
     @tool()
@@ -2693,19 +2679,19 @@ def register_module_tools(
         return _serialize(result)
 
     # ------------------------------------------------------------------
-    # Phase H — Extension management extensions
+    # Extension management extensions
     # ------------------------------------------------------------------
 
     @tool()
     async def extension_deactivate(ext_id: str) -> str:
-        """Disable Kit Extension by id. Python module imports survive; for .py reimport rely on omni.ext.plugin fswatcher auto-reload on file save (extension_activate(reload=True) only re-toggles, does not clear sys.modules)."""
+        """Full-profile extension recovery helper. Disable a Kit Extension by id; prefer extension_get_info/extension_reload for normal verification. Python module imports survive."""
         meta = make_meta(ModuleName.EXTENSION)
         result = await extension.deactivate(meta, ext_id)
         return _serialize(result)
 
     @tool()
     async def extension_list_all(enabled_only: bool = False) -> str:
-        """Enumerate all Kit extensions known to ExtensionManager. enabled_only=True filters to active. Item: {id, full_id, name, version, enabled, path, title}."""
+        """Full-profile extension inventory helper. Enumerate all Kit extensions known to ExtensionManager; enabled_only=True filters to active. Results include host-local extension paths, so redact before public notes."""
         meta = make_meta(ModuleName.EXTENSION)
         result = await extension.list_all(meta, enabled_only=enabled_only)
         return _serialize(result)
@@ -2727,17 +2713,7 @@ def register_module_tools(
         payload: dict | None = None,
         expect_undo: bool = False,
     ) -> str:
-        """Execute an omni.kit.commands registered command.
-
-        Dispatches to the currently-active Kit app's command registry.
-        Common examples:
-          - CreateConveyorBelt (Isaac, isaacsim.asset.gen.conveyor)
-          - CreatePrimWithDefaultXform (common)
-          - ChangeProperty (common)
-
-        Unknown command names on the current app return ok=false with
-        error=command_exception (not a tool failure — parseable result).
-        """
+        """Advanced Kit command-registry bridge for known omni.kit.commands operations in the active Kit app. Use when a task has no first-class MCP tool; unknown command names return ok=false with error=command_exception as a parseable result, not a tool failure."""
         meta = make_meta(ModuleName.EXTENSION)
         request = KitCommandExecuteRequest(
             name=name,
@@ -2752,33 +2728,7 @@ def register_module_tools(
         code: str,
         return_keys: list[str] | None = None,
     ) -> str:
-        """Run arbitrary Python source in the Kit main thread.
-
-        Fills the gap the Kit command registry leaves — when the operation
-        you need isn't a registered Kit command (USD relationship edits,
-        ``Usd.EditContext`` walks, ``omni.client`` direct calls, bulk
-        attribute author patterns), use this instead of pasting code into
-        the GUI Script Editor.
-
-        Args:
-          code: Python source. Statements run in a fresh ``__main__``-style
-                namespace, so ``import omni.usd`` / ``from pxr import ...``
-                work without setup.
-          return_keys: Optional list of namespace variable names whose
-                       final values are returned in the response. Empty =
-                       stdout-only communication. Non-JSON-safe values are
-                       coerced via str() fallback.
-
-        Returns: dict with ``ok`` / ``stdout`` / ``stderr`` / ``error`` /
-        ``traceback`` / ``returned``. Script exceptions become an ``error``
-        + ``traceback`` payload (the MCP call still succeeds — caller
-        inspects ``ok`` to decide).
-
-        Tool naming note: REST/internal names use ``python_run`` to avoid
-        the project's pre-tool security hook (which flags the literal
-        substring ``exec`` followed by ``(``); the user-facing tool name
-        is also ``kit_python_run`` for consistency.
-        """
+        """Advanced full-profile Python bridge for trusted local automation when no first-class MCP tool or registered Kit command covers the operation. Executes unsandboxed on the local Kit main thread; inspect the returned payload before continuing."""
         meta = make_meta(ModuleName.EXTENSION)
         request = KitPythonExecRequest(
             code=code,
@@ -2788,7 +2738,7 @@ def register_module_tools(
         return _serialize(result)
 
     # ------------------------------------------------------------------
-    # Catalog search (Phase E) — local JSON query, no REST
+    # Catalog search — local JSON query, no REST
     # ------------------------------------------------------------------
 
     @tool()
@@ -2798,23 +2748,7 @@ def register_module_tools(
         category: str | None = None,
         limit: int = 20,
     ) -> str:
-        """Search the optional local Kit extension catalog for candidates.
-
-        Matches `keyword` (case-insensitive substring) against ext name / title /
-        summary / mcp_research_hint / raw_description / keywords. Empty keyword
-        returns all entries matching optional filters.
-
-        Filters:
-          - app: "isaacsim" or "usd_composer" (include entries where that app key exists)
-          - category: exact match on entry.category (case-insensitive)
-          - limit: max results (default 20)
-
-        Returns list of {name, title, summary, category, apps, key_symbols,
-        mcp_research_hint}. Use this when choosing a Kit Extension to wrap for a
-        new MCP tool or to answer "which extension handles X?" questions. Public
-        clones do not ship the generated catalog; when it is absent the tool
-        returns EXTENSION_CATALOG_UNAVAILABLE with regeneration guidance.
-        """
+        """Search the optional local Kit extension catalog offline. Use keyword plus optional app/category filters to find extension candidates for MCP research; no Kit process is required. Public clones without the generated catalog return EXTENSION_CATALOG_UNAVAILABLE with regeneration guidance."""
         meta = make_meta(ModuleName.EXTENSION)
         result = await catalog.search(
             meta, keyword=keyword, app=app, category=category, limit=limit
@@ -2841,9 +2775,7 @@ def _mcp_runtime_info_payload(
         path_raw = getattr(module, "__file__", None) if module is not None else None
         path = Path(path_raw).resolve() if path_raw else None
         mtime_ms = int(path.stat().st_mtime * 1000) if path and path.exists() else None
-        newer_than_import = (
-            mtime_ms is not None and mtime_ms > _MCP_SERVER_IMPORT_EPOCH_MS
-        )
+        newer_than_import = mtime_ms is not None and mtime_ms > _MCP_SERVER_IMPORT_EPOCH_MS
         relative_path = None
         if path is not None:
             try:
@@ -2852,21 +2784,19 @@ def _mcp_runtime_info_payload(
                 relative_path = path.name
         if newer_than_import:
             stale_modules.append(module_name)
-        module_infos.append({
-            "module": module_name,
-            "loaded": module is not None,
-            "source": relative_path,
-            "file_mtime_epoch_ms": mtime_ms,
-            "newer_than_mcp_import": newer_than_import,
-        })
+        module_infos.append(
+            {
+                "module": module_name,
+                "loaded": module is not None,
+                "source": relative_path,
+                "file_mtime_epoch_ms": mtime_ms,
+                "newer_than_mcp_import": newer_than_import,
+            }
+        )
 
     robot_probe_result_fields = tuple(RobotArmProfileProbeResult.__dataclass_fields__)
-    robot_probe_batch_result_fields = tuple(
-        RobotArmProfilesProbeResult.__dataclass_fields__
-    )
-    robot_arm_profiles_result_fields = tuple(
-        RobotArmProfilesResult.__dataclass_fields__
-    )
+    robot_probe_batch_result_fields = tuple(RobotArmProfilesProbeResult.__dataclass_fields__)
+    robot_arm_profiles_result_fields = tuple(RobotArmProfilesResult.__dataclass_fields__)
     robot_probe_request_fields = RobotArmProfileProbeRequest.__dataclass_fields__
     robot_probe_batch_request_fields = RobotArmProfilesProbeRequest.__dataclass_fields__
     robot_probe_batch_summary_fields = {
@@ -2931,9 +2861,7 @@ def _mcp_runtime_info_payload(
         ),
         "robot_probe_result_has_checks": "checks" in robot_probe_result_fields,
         "robot_probe_unknown_profile_error_code": "ROBOT_PROBE_UNKNOWN_PROFILE",
-        "robot_probe_unknown_profile_error_data_path": (
-            "data.checks.probe.evidence"
-        ),
+        "robot_probe_unknown_profile_error_data_path": ("data.checks.probe.evidence"),
         "robot_probe_unknown_profile_fallback_tool_order": list(
             _ROBOT_PROBE_UNKNOWN_PROFILE_FALLBACK_TOOL_ORDER
         ),

@@ -1,0 +1,18 @@
+[package]
+version = "0.1.0"
+title = "Twin Foundations Lab"
+description = "A hands-on introduction to digital twins, Omniverse and OpenUSD."
+category = "Tutorial"
+keywords = ["education", "digital twin", "OpenUSD", "Composer"]
+readme = "README.md"
+
+[dependencies]
+"omni.kit.uiapp" = {}
+"omni.ui" = {}
+"omni.usd" = {}
+"omni.timeline" = {}
+"omni.kit.viewport.utility" = {}
+"omni.kit.menu.utils" = {}
+
+[[python.module]]
+name = "omni.mycompany.twin_foundations"

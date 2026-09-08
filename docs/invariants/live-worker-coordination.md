@@ -28,6 +28,22 @@ Shorten it to Quiet Parent Contract.
 - If only code/document/static test/diff cleanup is needed, parent handles it.
 - A new worktree is not created unless the user specifies it.
 
+## Authorized validation dispatch (no repeated confirmation)
+
+- The user expects required live verification to proceed as part of approved
+  implementation work. Do not ask again merely because verification needs an
+  Isaac/Composer workspace worker or because the root host lacks Kit tools.
+- Use authorized delegation automatically. When the user explicitly authorizes
+  a new Codex task, create the matching saved workspace task directly in that
+  workspace (local environment), without a second confirmation or a worktree.
+- Respect the host tool's creation/authorization requirements. If the available
+  worker mechanism cannot load the workspace-local MCP entry, report the exact
+  runtime blocker; do not silently substitute a root shell/REST client.
+- This does not authorize overwriting an existing user Stage, stopping another
+  instance, changing shared `.env`, or bypassing incident guards. Prefer a fresh
+  scratch Stage when safe, and ask only for a genuinely missing destructive-action
+  authorization or an unresolved instance ownership conflict.
+
 ## Root-thread launch prohibition
 
 The parent thread must not use `scripts/run_process_module_standalone.py start` as
@@ -41,11 +57,28 @@ must not drive the Composer profile.
 ## Parent Responsibilities
 
 - Owns work scope, dirty diff, static verification, and final decision.
-- Only live MCP verification instructions and acceptance criteria are delegated to workers.
-- If the worker discovers that modification is necessary, the parent modifies it and requests re-verification.
-- Code / documents / static work that does not require MCP is completed in the parent.
+- Delegate a bounded live contract, including any explicitly permitted scratch-helper work.
+- The parent owns product source, acceptance criteria and changes outside the dispatch boundary.
+  A worker reports a needed product-source change for parent implementation and re-verification.
+- Code / documents / static work that does not require MCP stays with the parent or its static reviewers.
 - Only the milestone/result is retrieved without repeating relay of the entire worker log.
 - User-facing reporting follows the Quiet Parent Contract.
+
+## Bounded dispatch contract
+
+Send one self-contained dispatch instead of step-by-step relay. It must state:
+
+- exact task/app/instance and whether the worker is fresh or being reused
+- source revision or dirty-tree boundary that the worker must validate
+- allowed mutations, scratch/output paths, and process ownership boundary
+- whether named scratch helpers may be created or edited, and the source/configuration
+  baseline they must preserve; omission means no helper-edit authority
+- ordered acceptance checks, stop conditions, and required artifact types
+- the compact completion fields below
+
+Do not paste broad parent history or ask the worker to rediscover acceptance
+criteria. A follow-up is justified only by a new blocker, a parent-side fix, or
+a materially changed acceptance check.
 
 ## Worker Responsibilities
 
@@ -53,6 +86,10 @@ must not drive the Composer profile.
   Use it.
 - Use first-class MCP tools first.
 - The live-validation worker does not modify files by default.
+- An explicit dispatch may allow bounded scratch-helper edits at named paths.
+  Report the changed helper and its validation evidence. This does not authorize
+  product-source edits, shared configuration changes, acceptance-threshold changes,
+  another instance's process control, or promotion of diagnostic runs to acceptance.
 - Live validation results and artifacts without continuously reporting long logs/intermediate states
   Focus on collecting.
 - After changing any user-visible Stage state, finish with viewport visual
@@ -64,10 +101,48 @@ must not drive the Composer profile.
   Follows `process-lifecycle.md`.
 - After failure/abnormal operation, check and summarize Console WARN/ERROR.
 
+## Efficient live execution
+
+- Prefer one bounded scenario (`scenario_plan` -> dry run -> live
+  `scenario_validate` -> `scenario_last_report`) over repeated low-level calls
+  when the workflow is reproducible.
+- For UI work, read the tree once after the panel settles and reuse stable
+  widget paths. Use `extension_ui_run_and_wait` when a click should produce a
+  Stage-property result; do not alternate tree reads, clicks, and status polls
+  when one bounded wait can establish the same fact.
+- Keep low-level UI calls for genuinely visual/user-path behavior and promote a
+  stable repeated regression into a scenario after its interaction contract is
+  known.
+- The parent waits with the latest cursor and a long bounded timeout. It should
+  not repeatedly call `read_thread`, send heartbeat prompts, or re-read full
+  worker history after a terminal result.
+
+## Compaction and tool-exposure recovery
+
+At startup and after context compaction, task recovery, or host resume, verify
+both the configured MCP entry and an actual `mcp_runtime_info` call before any
+Stage mutation. If the workspace tools are no longer callable, stop fail-closed
+and return the compact blocker result. Do not replace the missing entry with a
+shell launch, ad-hoc REST client, or repeated stdin/tool-list probing. The parent
+may create one fresh workspace task for the same bounded acceptance contract.
+
+## Compact completion result
+
+The worker's terminal response contains only:
+
+- `status`: passed, failed, or blocked
+- runtime identity and source-freshness result
+- acceptance checks with pass/fail and the first failing check
+- stable artifact paths plus a short WARN/ERROR summary
+- cleanup/final Stage and process state
+- `parent_action_required`, or `none`
+
+Omit raw logs, full UI trees, repeated progress narration, and parent history.
+
 ## Worker startup sequence
 
-1. Check MCP entry exposure: Codex is `codex mcp list`, other hosts are equivalent
-   MCP listing.
+1. Confirm the workspace-local entry and an actual `mcp_runtime_info` response.
+   Inspect host MCP configuration when exposure/freshness is unclear.
 2. Attach to an existing kit with `kit_app_start` or start if you do not have one.
 3. Check responsiveness with `simulation_get_status` or `/health`.
 4. If necessary, `stage_new`, `extension_clear_logs`, install, play, status,
@@ -91,13 +166,13 @@ Milestones that the Parent can report to the user:
 Parent can read and steer workers internally, but internal monitoring below
 You should not relay state to the user:
 
--`read_thread` polling
+- `read_thread` polling
 - "Still waiting", "Confirming one more time", "No tool call yet",
   A heartbeat like “wait a little longer”
 - Parent internal polling status, such as tool read failure / output size adjustment
 - Repeated confirmation that there is no change in terminal status
 
-If there is no response for a long time, a one-line summary every 3-5 minutes is allowed only when there is no terminal change.
+Report a changed finding, blocker or result; do not send unchanged-state heartbeats.
 
 ## Related Boundaries
 

@@ -1,4 +1,4 @@
-"""Entry point for the Isaac Sim Validation MCP Server."""
+"""Entry point for the Omniverse Kit MCP server."""
 
 from __future__ import annotations
 

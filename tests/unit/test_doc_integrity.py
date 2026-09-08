@@ -39,6 +39,18 @@ _LINK_RE = re.compile(
 )
 # Headers that qualify as "navigation" under §2.3.
 _NAV_SECTION_RE = re.compile(r"^##.*(Related Boundaries|Document Map)", re.MULTILINE)
+_BAD_HEADING_RE = re.compile(r"^#{1,6}[^#\s]")
+_BAD_LIST_MARKER_RE = re.compile(r"^\s{0,3}[-+](?=\S)")
+_FUSED_MARKDOWN_MARKERS = (
+    "Related Boundaries-",
+    "Document Map-",
+    "ctx:```",
+    ":```",
+    "||",
+    "##Other",
+    "simultaneously**Symptom**",
+    "updateCanonical",
+)
 
 # Memory index location on this workstation. Purely read-only inspection.
 _MEMORY_INDEX = (
@@ -67,6 +79,41 @@ def _docs_mds() -> list[Path]:
     return sorted(base.rglob("*.md")) if base.exists() else []
 
 
+def _extension_mds() -> list[Path]:
+    base = PROJECT / "kkr-extensions"
+    return sorted(base.rglob("*.md")) if base.exists() else []
+
+
+def _surface_mds() -> list[Path]:
+    excluded_parts = {".git", ".mypy_cache", ".pytest_cache", ".venv"}
+    root_docs = [
+        path
+        for name in ("AGENTS.md", "CLAUDE.md", "README.md", "improve_0626.md")
+        if (path := PROJECT / name).exists()
+    ]
+    surface_roots = (
+        PROJECT / "docs",
+        PROJECT / "kkr-extensions",
+        PROJECT / "src" / "omniverse_kit_mcp",
+        PROJECT / "scenarios",
+        PROJECT / "workspaces",
+    )
+    paths = sorted(
+        [*root_docs]
+        + [
+            path
+            for root in surface_roots
+            if root.exists()
+            for path in root.rglob("*.md")
+        ]
+    )
+    return [
+        path
+        for path in paths
+        if not any(part in excluded_parts for part in path.parts)
+    ]
+
+
 def _is_design_artifact(path: Path) -> bool:
     return any(
         path.is_relative_to(root) for root in _A1_EXCLUDED_ROOTS if root.exists()
@@ -79,6 +126,16 @@ def _line_count(path: Path) -> int:
     # the line count you'd see in an editor.
     text = path.read_text(encoding="utf-8")
     return text.count("\n") + (0 if text.endswith("\n") or not text else 1)
+
+
+def _markdown_lines_outside_fences(path: Path):
+    in_fence = False
+    for line_no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if line.strip().startswith("```"):
+            in_fence = not in_fence
+            continue
+        if not in_fence:
+            yield line_no, line
 
 
 def _stated_count(text: str, anchor: str) -> int | None:
@@ -102,10 +159,10 @@ def _stated_count(text: str, anchor: str) -> int | None:
 
 def test_a1_markdown_relative_links_resolve():
     missing: list[str] = []
-    scanned = [
-        md for md in _all_claude_mds() + _docs_mds()
+    scanned = sorted({
+        md for md in _all_claude_mds() + _docs_mds() + _extension_mds()
         if not _is_design_artifact(md)
-    ]
+    })
     for md in scanned:
         parent = md.parent
         for match in _LINK_RE.finditer(md.read_text(encoding="utf-8")):
@@ -248,3 +305,442 @@ def test_a9_pull_docs_indexed():
                     "root CLAUDE.md or docs/CLAUDE.md"
                 )
     assert not missing, "Unindexed pull-doc:\n  " + "\n  ".join(missing)
+
+
+def test_a10_markdown_headings_and_separators_are_not_fused():
+    malformed: list[str] = []
+    for md in _surface_mds():
+        rel = md.relative_to(PROJECT)
+        for line_no, line in _markdown_lines_outside_fences(md):
+            if _BAD_HEADING_RE.match(line):
+                malformed.append(f"{rel}:{line_no}: heading missing space: {line}")
+            stripped = line.strip()
+            if (
+                _BAD_LIST_MARKER_RE.match(line)
+                and stripped not in {"---", "***", "___"}
+                and not stripped.startswith(("--", "->", "**"))
+            ):
+                malformed.append(f"{rel}:{line_no}: list marker missing space: {line}")
+            for marker in _FUSED_MARKDOWN_MARKERS:
+                if marker in line:
+                    malformed.append(f"{rel}:{line_no}: fused marker {marker}: {line}")
+
+    assert not malformed, "Malformed markdown:\n  " + "\n  ".join(malformed[:30])
+
+
+def test_readme_avoids_brittle_rest_endpoint_counts():
+    text = (PROJECT / "README.md").read_text(encoding="utf-8")
+
+    assert not re.search(r"\b\d+\s+REST endpoints\b", text), (
+        "README.md should describe the validation REST API without a hardcoded "
+        "endpoint count that can drift from FastAPI routes."
+    )
+    assert not re.search(r"\b\d+\s+domain modules\b", text), (
+        "README.md should describe the module surface without a hardcoded "
+        "domain-module count that can drift."
+    )
+    assert not re.search(r"\b\d+\s+(?:MCP\s+)?resources\b", text), (
+        "README.md should point at the resource table instead of hardcoding "
+        "a resource count that can drift from the MCP resource registry."
+    )
+
+
+def test_readme_opening_is_multi_app():
+    text = (PROJECT / "README.md").read_text(encoding="utf-8")
+
+    assert "Drive NVIDIA Isaac Sim 6.0.0" not in text
+    assert "controls Isaac Sim end-to-end" not in text
+    assert "kit.exe (Isaac Sim 6.0.0)" not in text
+    assert "works without Isaac Sim running" not in text
+    assert "Scene manipulation while Isaac Sim is running" not in text
+    assert "Isaac Sim must be running" not in text
+    assert "· [Isaac Sim 6.0.0 Standalone]" not in text
+    assert "POST http://127.0.0.1:8111/validation/v1/extension/get_info" not in text
+    assert "developer's workstation" not in text
+    assert "Omniverse Kit apps" in text
+    assert "USD Composer" in text
+    assert "one target Kit app profile" in text
+    assert "selected workspace port" in text
+
+
+def test_readme_scene_workflow_prefers_official_asset_route():
+    text = (PROJECT / "README.md").read_text(encoding="utf-8")
+    normalized = " ".join(text.split())
+
+    assert (
+        "`asset_list` → `stage_load_usd`"
+        not in text
+    ), "README scene workflow should not route through live asset browsing first."
+    assert "`official_asset_search`" in text
+    assert "`official_asset_resolve`" in text
+    assert "`official_asset_verify`" in text
+    assert text.index("official_asset_search") < text.index("official_asset_resolve")
+    assert text.index("official_asset_resolve") < text.index("official_asset_verify")
+    assert text.index("official_asset_verify") < text.index("`asset_search`")
+    assert "verifies stale or unverified official hits" in normalized
+    assert "falls back to `asset_search` when needed" in normalized
+    assert "`viewport_capture_assert`" in text
+
+
+def test_extension_surface_docs_are_multi_app_neutral():
+    kkr_claude = (PROJECT / "kkr-extensions" / "CLAUDE.md").read_text(
+        encoding="utf-8"
+    )
+    rest_router = (
+        PROJECT
+        / "kkr-extensions"
+        / "omni.mycompany.validation_api"
+        / "omni"
+        / "mycompany"
+        / "validation_api"
+        / "rest_router.py"
+    ).read_text(encoding="utf-8")
+    validation_api = (
+        PROJECT
+        / "kkr-extensions"
+        / "omni.mycompany.validation_api"
+        / "omni"
+        / "mycompany"
+        / "validation_api"
+    )
+    generic_surface_text = "\n".join(
+        (validation_api / rel_path).read_text(encoding="utf-8")
+        for rel_path in (
+            "services/simulation_service.py",
+            "services/stage_service.py",
+            "services/ui_service.py",
+            "services/window_service.py",
+            "models/viewport.py",
+        )
+    )
+
+    assert "run inside the Isaac Sim GUI" not in kkr_claude
+    assert "localhost:8111/validation/v1/**" not in kkr_claude
+    assert "All MCP tools in this project depend on this REST" not in kkr_claude
+    assert "live Isaac Sim Extension" not in rest_router
+    assert "live Isaac Sim environment" not in generic_surface_text
+    assert "Controls Isaac Sim simulation timeline" not in generic_surface_text
+    assert "live Isaac Sim windows" not in generic_surface_text
+    assert "Full Isaac Sim application window capture" not in generic_surface_text
+    assert "auto-detect Isaac Sim / Kit main window" not in generic_surface_text
+    assert "when Isaac Sim is minimized" not in generic_surface_text
+    assert "Kit-based Omniverse apps" in kkr_claude
+    assert "selected app profile / instance port" in kkr_claude
+    assert "Full Kit application window capture" in generic_surface_text
+
+
+def test_mcp_package_rest_docs_are_multi_app_neutral():
+    package_claude = (
+        PROJECT / "src" / "omniverse_kit_mcp" / "CLAUDE.md"
+    ).read_text(encoding="utf-8")
+    rest_client = (
+        PROJECT
+        / "src"
+        / "omniverse_kit_mcp"
+        / "clients"
+        / "isaac_rest_client.py"
+    ).read_text(encoding="utf-8")
+
+    assert "default `http://127.0.0.1:8111`" not in package_claude
+    assert "independent of Isaac Sim status" not in package_claude
+    assert "Isaac Sim validation extension REST API" not in rest_client
+    assert "selected Kit app" in package_claude
+    assert "selected Kit app validation extension REST API" in rest_client
+
+
+def test_oss_application_notes_avoid_brittle_tool_counts():
+    text = (PROJECT / "docs" / "oss-application-notes.md").read_text(
+        encoding="utf-8"
+    )
+
+    assert not re.search(r"\b\d+\s+(MCP\s+)?tools?\b", text), (
+        "docs/oss-application-notes.md should point at the generated catalog "
+        "instead of hardcoding a tool count that can drift."
+    )
+
+
+def test_tool_diagnostic_map_uses_operator_facing_progress_language():
+    text = (PROJECT / "docs" / "tool-diagnostic-map.md").read_text(
+        encoding="utf-8"
+    )
+
+    assert "Search error text with `rg`" in text
+    assert "read this before modifying code or" in text
+    assert "retrying the same hypothesis" in text
+    assert "Modify → Before the trial cycle" not in text
+    assert "Hypothesis reexamination is forced" not in text
+    assert "Source search with `rg`" in text
+    assert "selected app install's" in text
+    assert "Grep error message" not in text
+    assert "Grep (project/kit source)" not in text
+    assert "C:/workspace/isaac-sim-standalone" not in text
+    assert "Extension Progress Stamps for MCP Polling" in text
+    assert "Extension internal progress stamping pattern" not in text
+    assert "Inside ext" not in text
+    assert "from pxr import Sdf, UsdGeom" in text
+    assert "USDGeom" not in text
+    assert "`official_asset_search` / `asset_search`" not in text
+    assert text.index("official_asset_search") < text.index("official_asset_resolve")
+    assert text.index("official_asset_resolve") < text.index("official_asset_verify")
+    assert text.index("official_asset_verify") < text.index("fallback `asset_search`")
+
+
+def test_tool_diagnostic_map_routes_franka_failures_through_profile_selector():
+    text = (PROJECT / "docs" / "tool-diagnostic-map.md").read_text(
+        encoding="utf-8"
+    )
+
+    assert "robot_install_pick_place_playback_demo(profile_name=...)" in text
+    assert "deliberate direct-controller run" in text
+    assert (
+        "stage_capture_snapshot` → retry `robot_run_franka_pick_place"
+        not in text
+    )
+
+
+def test_asset_discovery_invariant_is_official_catalog_first():
+    text = (PROJECT / "docs" / "invariants" / "asset-discovery.md").read_text(
+        encoding="utf-8"
+    )
+    normalized = " ".join(text.split())
+
+    assert "Read this before creating a scene" in normalized
+    assert text.index("official_asset_search") < text.index("`asset_search`")
+    assert text.index("official_asset_search") < text.index("official_asset_resolve")
+    assert text.index("official_asset_resolve") < text.index("official_asset_verify")
+    assert text.index("official_asset_verify") < text.index("`asset_search`")
+    assert "stale/unverified hits require `official_asset_verify`" in normalized
+    assert "curated fallback path" in normalized
+    assert "A first-level path" not in text
+    assert "using Catalog/`asset_search`" not in text
+    assert "`official_asset_search`, `asset_search`, or the catalog SoT" in (
+        normalized
+    )
+
+
+def test_process_docs_prefer_rg_and_powershell_port_checks():
+    multi_app = (PROJECT / "docs" / "invariants" / "multi-app.md").read_text(
+        encoding="utf-8"
+    )
+    dep_solver = (
+        PROJECT / "docs" / "runbooks" / "kit-dep-solver-fail.md"
+    ).read_text(encoding="utf-8")
+    multi_runbook = (PROJECT / "docs" / "runbooks" / "multi-app.md").read_text(
+        encoding="utf-8"
+    )
+    hub_orphan = (PROJECT / "docs" / "runbooks" / "hub-orphan.md").read_text(
+        encoding="utf-8"
+    )
+    process_lifecycle = (
+        PROJECT / "docs" / "invariants" / "process-lifecycle.md"
+    ).read_text(encoding="utf-8")
+    process_ops = (
+        PROJECT / "src" / "omniverse_kit_mcp" / "modules" / "process-ops.md"
+    ).read_text(encoding="utf-8")
+    integration_facts = (
+        PROJECT / "src" / "omniverse_kit_mcp" / "modules" / "integration-facts.md"
+    ).read_text(encoding="utf-8")
+    usd_load = (PROJECT / "docs" / "invariants" / "usd-load.md").read_text(
+        encoding="utf-8"
+    )
+    cold_boot = (PROJECT / "docs" / "runbooks" / "cold-boot-timeout.md").read_text(
+        encoding="utf-8"
+    )
+    kill_script = (PROJECT / "scripts" / "kill_kit_zombie.sh").read_text(
+        encoding="utf-8"
+    )
+
+    assert 'rg -n --glob "*.kit"' in multi_app
+    assert 'rg -n --glob "*.kit"' in dep_solver
+    assert 'rg -l --glob "*.kit"' in dep_solver
+    assert "Get-NetTCPConnection -LocalPort 8112" in multi_runbook
+    assert "Get-NetTCPConnection -LocalPort 14090" in multi_runbook
+    assert "Get-NetTCPConnection -LocalPort 14090" in hub_orphan
+    assert "Do not kill the\n   shared Hub while another Kit instance is alive" in hub_orphan
+    assert "Get-NetTCPConnection -LocalPort <port>" in process_lifecycle
+    assert "Get-NetTCPConnection -LocalPort <port>" in process_ops
+    assert "Get-NetTCPConnection -LocalPort 14090" in process_ops
+    assert "host-level liveness only" in process_lifecycle
+    assert "host-level liveness only" in process_ops
+    assert "not necessarily this MCP instance" in process_lifecycle
+    assert "not necessarily this MCP instance" in process_ops
+    assert "taskkill /F /PID <pid> /T" in process_lifecycle
+    assert "Zombie recovery must stay instance-scoped" in usd_load
+    assert "process_list_kit_instances" in cold_boot
+    assert "Deprecated safety stop" in kill_script
+
+    combined = "\n".join([
+        multi_app,
+        dep_solver,
+        multi_runbook,
+        hub_orphan,
+        process_lifecycle,
+        process_ops,
+        integration_facts,
+        usd_load,
+        cold_boot,
+        kill_script,
+    ])
+    for stale in (
+        "grep -rn",
+        "grep -rln",
+        "git log --oneline -n 10 | grep",
+        'netstat -ano | grep ":8111"',
+        "netstat -ano | findstr",
+        "rm -f /c/Users",
+        "ls /c/Users",
+        "netstat` is LISTENING",
+        "hub-orphan.md`**Recovery Procedure**",
+        "taskkill /F /IM kit.exe /T",
+    ):
+        assert stale not in combined
+
+
+def test_surface_docs_use_pxr_module_casing():
+    offenders: list[str] = []
+    scanned_roots = (
+        PROJECT / "docs",
+        PROJECT / "src" / "omniverse_kit_mcp",
+        PROJECT / "kkr-extensions" / "docs",
+        PROJECT / "kkr-extensions" / "omni.mycompany.usd_mouse_interact" / "workshop",
+    )
+    for root in scanned_roots:
+        if not root.exists():
+            continue
+        for md in root.rglob("*.md"):
+            text = md.read_text(encoding="utf-8")
+            for bad in (
+                "USDGeom",
+                "USDSkel",
+                "USDLux",
+                "USDPhysics",
+                "USDShade",
+                "USDSemantics",
+                "pxr.USDGeom",
+            ):
+                if bad in text:
+                    offenders.append(f"{md.relative_to(PROJECT)} contains {bad}")
+
+    assert not offenders, (
+        "Markdown API references should use actual pxr module casing:\n  "
+        + "\n  ".join(offenders)
+    )
+
+
+def test_extension_docs_avoid_known_fused_markdown_markers():
+    docs = [
+        PROJECT / "kkr-extensions" / "docs" / "extension-basics.md",
+        PROJECT / "kkr-extensions" / "docs" / "lessons-learned.md",
+        PROJECT
+        / "kkr-extensions"
+        / "omni.mycompany.usd_mouse_interact"
+        / "workshop"
+        / "README.md",
+    ]
+    malformed: list[str] = []
+    for md in docs:
+        text = md.read_text(encoding="utf-8")
+        for marker in (
+            ".md)]",
+            "```###",
+            "###L",
+            "#ExtensionBasics",
+            "use[[python.module]]",
+            "?USD Composer",
+            "dev panel:|",
+            "USD Composer and USD Composer",
+        ):
+            if marker in text:
+                malformed.append(f"{md.relative_to(PROJECT)} contains {marker!r}")
+
+    assert not malformed, (
+        "Extension docs contain fused markdown markers:\n  "
+        + "\n  ".join(malformed)
+    )
+
+
+def test_surface_docs_avoid_known_user_facing_typos():
+    files = [
+        PROJECT / "docs" / "runbooks" / "multi-app.md",
+        PROJECT / "docs" / "references" / "CLAUDE.md",
+        PROJECT / "docs" / "invariants" / "mcp-tool-add.md",
+        PROJECT / "src" / "omniverse_kit_mcp" / "tools" / "CLAUDE.md",
+    ]
+    stale_phrases = (
+        "kit lunch",
+        ">No.",
+        "localhost trusted",
+        "docs/invariants/` or `docs/invariants/",
+        "auto-regen catalog + drift test**",
+        "stale hits may be returned with warnings",
+        "before legacy `asset_search`",
+    )
+    offenders = [
+        f"{path.relative_to(PROJECT)} contains {phrase!r}"
+        for path in files
+        for phrase in stale_phrases
+        if phrase in path.read_text(encoding="utf-8")
+    ]
+
+    assert not offenders, (
+        "Surface docs contain known stale typos or fused guidance:\n  "
+        + "\n  ".join(offenders)
+    )
+
+    tools_claude = (
+        PROJECT / "src" / "omniverse_kit_mcp" / "tools" / "CLAUDE.md"
+    ).read_text(encoding="utf-8")
+    references_claude = (
+        PROJECT / "docs" / "references" / "CLAUDE.md"
+    ).read_text(encoding="utf-8")
+    assert "official_asset_search` + `official_asset_resolve" in tools_claude
+    assert "curated fallback `asset_search`" in tools_claude
+    assert "stale/unverified hits must go through `official_asset_verify`" in (
+        tools_claude
+    )
+    assert "Prefer first-class MCP tools when they exist" in references_claude
+    assert "advanced command-registry bridge" in references_claude
+
+
+def test_robot_guidance_uses_validation_language():
+    files = [
+        PROJECT / "src" / "omniverse_kit_mcp" / "modules" / "CLAUDE.md",
+        PROJECT / "src" / "omniverse_kit_mcp" / "tools" / "CLAUDE.md",
+        PROJECT / "src" / "omniverse_kit_mcp" / "modules" / "robot_module.py",
+        PROJECT / "src" / "omniverse_kit_mcp" / "robot_arm_profiles.py",
+        PROJECT / "src" / "omniverse_kit_mcp" / "types" / "robot.py",
+    ]
+    stale_phrases = (
+        "repo-validated pick/place proof",
+        "repo-validated",
+        "write-order proof",
+        "family controller/gripper live proof",
+        "pick/place proof loops",
+        "pick/place proof",
+        "dynamic joint read/write proof",
+        "proof-cycle budget",
+        "non-proof timeout",
+        "live pick/place proof is added",
+        "repeatability proof",
+        "live proof attempts",
+        "playback proof",
+        "durable proof",
+        "durable lift/place proof",
+        "durable live proof",
+        "proof loop",
+        "live proof; this probe row",
+        "place proof is required",
+        "write proof",
+        "controllability proof",
+    )
+    offenders = [
+        f"{path.relative_to(PROJECT)} contains {phrase!r}"
+        for path in files
+        for phrase in stale_phrases
+        if phrase in path.read_text(encoding="utf-8")
+    ]
+
+    assert not offenders, (
+        "Robot-facing guidance should use validation/evidence wording:\n  "
+        + "\n  ".join(offenders)
+    )

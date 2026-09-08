@@ -2,8 +2,8 @@ apiVersion: isaacsim.validation/v1
 kind: Scenario
 metadata:
   id: character_control
-  name: "Phase C smoke: asset_list(people) → character load → animation → navigate → job"
-  tags: [smoke, character, phase-c, asset-browser, animgraph]
+  name: "Character smoke: asset_list(people) → character load → animation → navigate → job"
+  tags: [smoke, character, asset-browser, animgraph]
 
 spec:
   defaults:

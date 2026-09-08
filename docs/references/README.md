@@ -10,20 +10,21 @@
 ## Local-Only Generated References
 
 The files below are not tracked in the public repo. Local Kit/Isaac Sim/USD
-Generated artifacts that reflect Composer installation metadata or external document snapshots
-Because.
+Composer installation metadata and external document snapshots can be generated
+locally, but they are ignored and should not be committed.
 
--`extensions.json`
--`extensions-catalog.md`
--`harvest-progress.json`
--`app-specific/`
--`testbed-snapshot/`
+- `extensions.json`
+- `extensions-catalog.md`
+- `harvest-progress.json`
+- `app-specific/`
+- `testbed-snapshot/`
 
-## Regenerate command
+## Regenerate Commands
 
--`.venv/Scripts/python.exe scripts/harvest_extension_metadata.py`
--`.venv/Scripts/python.exe scripts/render_catalog_md.py`
--`.venv/Scripts/python.exe -m pytest tests/unit/test_catalog_integrity.py -q`
+- `.venv/Scripts/python.exe scripts/harvest_extension_metadata.py`
+- `.venv/Scripts/python.exe scripts/render_catalog_md.py`
+- `.venv/Scripts/python.exe -m pytest tests/unit/test_catalog_integrity.py -q`
 
-The created file is `.gitignore` target. The durable rule that needs to be shared is the original catalog
-Instead, it is summarized and reflected as `docs/invariants/` or `docs/runbooks/`.
+Generated files are `.gitignore` targets. Durable rules that need to be shared
+should be summarized into `docs/invariants/` or `docs/runbooks/` instead of
+committing the original local catalog.

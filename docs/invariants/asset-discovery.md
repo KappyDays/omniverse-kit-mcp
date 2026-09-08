@@ -2,10 +2,11 @@
 <!-- Scope: Build scene / select asset (add robot·character·environment·prop·simready) Required knowledge before starting work -->
 # Asset Discovery — Invariants
 
-Create a scene or add robot / character / environment / prop / SimReady asset
-**Before** Read this file. NVIDIA·Isaac Sim 6.0 has rich real assets (robots 90+,
-Provides environments 10, people·animations, props, SimReady 1000+) — remembered URLs
-Do not use remembered URLs or primitive stand-ins for user-facing deliverables;
+Read this before creating a scene or adding a robot / character / environment /
+prop / SimReady asset. NVIDIA Isaac Sim 6.0 provides rich real assets (robots
+90+, environments 10, people/animations, props, SimReady 1000+) — remembered
+URLs are not enough. Do not use remembered URLs or primitive stand-ins for
+user-facing deliverables;
 **find the actual asset in the catalog first**.
 
 This document follows Validation Rule **R1**: actual outputs use actual assets,
@@ -17,11 +18,12 @@ with **entry workflow**, not validation.
 1. **Categorizing Request Types** — What to Place? (robot / character / environment / prop /
 simready/etc). See mapping table below.
 2. **Get URL** — Natural language needs → concrete USD URL. Prefer
-**`official_asset_search`** when `docs/references/official-assets/latest.json`
-exists (generated NVIDIA browser-extension catalog; stale hits require
-`official_asset_verify` before use), then **`asset_search`** (Offline, Isaac
-operates even when not started). As an auxiliary catalog markdown directly Read, live `asset_list` /
-`content_browse`. “URL Acquisition Path” below.
+**`official_asset_search`** → **`official_asset_resolve`** when
+`docs/references/official-assets/latest.json` exists (generated NVIDIA
+browser-extension catalog; stale/unverified hits require `official_asset_verify`
+before use), then **`asset_search`** (offline; Isaac does not need to be
+running). Use catalog markdown reads, live `asset_list`, or `content_browse`
+only as auxiliary discovery paths. See "URL Acquisition Path" below.
 3. **Check load safety conditions** — Compliance with load conditions of `docs/invariants/usd-load.md` (full HTTPS
 S3 URL, `file://` prohibited, automatic stop-guard during play, skip/fallback/placeholder prohibited).
 4. **Load** — `stage_load_usd` (composition) / `stage_open` (scene replacement) / `robot_load` /
@@ -32,7 +34,7 @@ S3 URL, `file://` prohibited, automatic stop-guard during play, skip/fallback/pl
 Catalog SoT entry point: `docs/assets/isaac/asset_inventory.md` (index). Required Category
 Read only files — no unnecessary token consumption.
 
-| request type | catalog file to read | rod tool |
+| request type | catalog file to read | load tool |
 |---|---|---|
 | Robot (AMR, humanoid, quadruped, arm, gripper, drone) | `docs/assets/isaac/assets/robots.md` | `robot_load` |
 | Environment / Scene (warehouse, office, hospital, grid) | `docs/assets/isaac/assets/environments.md` | `stage_open` (replacement) / `stage_load_usd` |
@@ -44,7 +46,8 @@ Read only files — no unnecessary token consumption.
 ## URL acquisition path
 
 The four paths are complementary. **Planning stage / If Isaac is not started,
-`official_asset_search` is 1st when generated; otherwise `asset_search` is 1st.**
+`official_asset_search` → `official_asset_resolve` is 1st when generated; verify
+stale/unverified hits before use; otherwise `asset_search` is 1st.**
 
 0. **`official_asset_search(query, kind=None, app_profile=None, provider=None)` —
 Generated official catalog, offline.** Searches ignored NVIDIA official
@@ -88,11 +91,11 @@ For repeatable read-only catalog diagnostics, keep
 `--expect-live-diagnostic-field get_pallet_wrong_profile:diagnostics.reason=app_profile_not_covered`,
 `--expect-live-diagnostic-field search_known_miss:diagnostics.fallback_tool_order='["official_asset_sync_status","official_asset_search","official_asset_resolve","official_asset_verify","asset_search"]'`,
 and `--expect-live-diagnostic-field get_pallet_wrong_profile:diagnostics.fallback_tool_order='["official_asset_sync_status","official_asset_search","official_asset_resolve","official_asset_verify","asset_search"]'`.
-1. **`asset_search(query, category=None, limit=20)` — Legacy curated catalog, offline.** Curation markdown
+1. **`asset_search(query, category=None, limit=20)` — Curated fallback catalog, offline.** Curation markdown
 Read the catalog directly from the MCP server process + ranking → `[{name, url, category,
    source_file}]`. Live REST / Isaac Startup **Not Required**. Example: `asset_search("forklift")`,
-`asset_search("warehouse", category="environments")`. (Natural language such as “Find a forklift”
-A first-level path that maps the query to a concrete USD URL.)
+`asset_search("warehouse", category="environments")`. This is the curated
+fallback path that maps natural-language queries to concrete USD URLs.
 2. **`asset_list(category, subpath)` — Live, S3 directory listing.** Requires Isaac startup.
 Latest folder not in catalog / To check exact file name. The `is_folder=false` entry is
    spawnable URL.
@@ -105,12 +108,14 @@ Alphabetical pagination (`$SIM` root). If the catalog contains only prose summar
 ## R1 operationalize — real assets first
 
 - **No primitive substitution**: Creating a Cube when the request is “Release the robot” is a False Positive.
-Secure and load the actual NVIDIA asset URL using Catalog/`asset_search`.
+Secure and load the actual NVIDIA asset URL using `official_asset_search`,
+`asset_search`, or the catalog SoT.
 - **Fixture exception**: Prototype / unit test / smoke demo / diagnostic scenes may use controlled primitive
 fixtures when the primitive is the test object itself, not a substitute for a requested real asset. Example:
 robot pick/place playback demo uses a 0.04 m cube fixture, and explicit real object assets still must pass
 bbox/fit/visual preflight.
-- **No remembered URLs**: Use catalog SoT or `asset_search` result URLs instead of hardcoded/remembered URLs.
+- **No remembered URLs**: Use catalog SoT, `official_asset_search`, or
+`asset_search` result URLs instead of hardcoded/remembered URLs.
 (avoiding 404/version drift). URL 404 / inventory update is a skill
   `/omniverse-asset-inventory-sync`.
 - **Prohibit skip/fallback in case of load failure**: `usd-load.md` Prohibited — Must be performed after root cause analysis

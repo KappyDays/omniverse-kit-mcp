@@ -2,8 +2,8 @@ apiVersion: isaacsim.validation/v1
 kind: Scenario
 metadata:
   id: robot_ik
-  name: "Phase G: Franka IK → set_ee_target → joint positions update"
-  tags: [smoke, robot, phase-g, ik, skip-candidate]
+  name: "Robot IK smoke: Franka IK → set_ee_target → joint positions update"
+  tags: [smoke, robot, ik, skip-candidate]
 
 spec:
   defaults:

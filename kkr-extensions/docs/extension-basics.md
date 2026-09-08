@@ -1,7 +1,7 @@
 <!-- Parent: ../CLAUDE.md -->
 <!-- Scope: Common basic knowledge of Kit Extension creation / modification / debugging -->
 
-#ExtensionBasics
+# Extension Basics
 
 Common information you need to know when creating a new Kit Extension or modifying an existing one.
 
@@ -15,9 +15,16 @@ Common information you need to know when creating a new Kit Extension or modifyi
 
 | Situation | Reflection method |
 |------|----------|
-| Local development (non-streaming) | **Hot-reload** — Automatically reloads just by saving the file. If necessary, force reload by toggling inactive → active in Extension Manager. `__pycache__` is automatically processed |
-| Streaming / Remote Environment | Recommended to delete `__pycache__` + complete restart of Kit (empirically safe) |
-| Change `[dependencies]` in `extension.toml` | **Kit complete restart required** — Dependency graph not updated with hot-reload |
+| User Extension Python changes, local or streamed | Explicit `extension_reload(ext_id)` and source-freshness verification; saving or toggling alone does not guarantee module-cache cleanup |
+| Bridge self-change, dependency changes, or unsuccessful explicit reload | Follow the restart conditions in [extension reload](../../docs/invariants/ext-reload.md) and the process ownership contract |
+
+## Release validation
+
+Before deployment, compare the exact source payload and release ZIP with
+`scripts/verify_extension_release.py`. Existing result exports can also be checked
+against the packaged version and runtime source hash. See
+[release validation](../../docs/references/extension-release-validation.md) for
+the command and the separate SDK, physical, and UI acceptance boundaries.
 
 ## Logging
 
@@ -29,7 +36,7 @@ Common information you need to know when creating a new Kit Extension or modifyi
 1. `omni.kit.commands.execute(...)` — USD operation standard, **undo/redo automatic support**
 2. `omni.usd.get_context().get_stage()` — When direct access to the stage is required
 3. `omni.timeline.get_timeline_interface()` — Simulation Control
-4. `pxr.*` (USDGeom, Gf, Sdf, USDSkel, etc.) — Low-level USD manipulation
+4. `pxr.*` (UsdGeom, Gf, Sdf, UsdSkel, etc.) — Low-level USD manipulation
 
 The prim created with `omni.kit.commands.CreatePrimWithDefaultXformCommand` already includes `xformOp` → Use `prim.GetAttribute("xformOp:translate").Set(...)` instead of `AddTranslateOp()`.
 
@@ -37,6 +44,10 @@ The prim created with `omni.kit.commands.CreatePrimWithDefaultXformCommand` alre
 
 - **Actual measurement of `omni.ui` CJK rendering constraints even in Isaac Sim 6.0 / Kit 110 series**, UI strings are written focusing on ASCII / Latin
 - **Do not include Korean/CJK characters in UI** — Broken by mojibake or missing glyph. Label, tooltip, status all in English
+- `ui.Workspace.get_window` can return a `WindowHandle` without `destroy`; use capability-checked cleanup and initialize shutdown handles before UI creation. See `kit-sdk-pitfalls.md` "Workspace lookup returns WindowHandle on Kit 110".
+- Extension metadata uses native `carb.dictionary.Item.get(path, default)`; do not require Python dict inheritance when checking an optional UI extension version. See `kit-sdk-pitfalls.md` "Extension metadata is a native Item (Kit 110)".
+- UI introspection must select implemented Python model getters; inherited `AbstractValueModel` methods are not capability checks. Preserve native `Simple*` conversions. See `kit-sdk-pitfalls.md` "AbstractValueModel getters are not capability checks (Kit 110)".
+- Capture the existing active camera with awaited `wait_for_result()`; never temporarily switch/resize its native viewport or restore stale native IDs. CPU output resizing must report native/output dimensions. Retain pending operations; new Replicator products require explicit ownership and cleanup. See `kit-sdk-pitfalls.md` "Viewport capture ownership and completion (Kit110)".
 - `omni.ui` cannot verify widget behavior in the pytest environment (stub level) — Actual UI QA uses **live Kit + QA_CHECKLIST manual** method
 - Viewport overlay UI places a single root `ui.ZStack` under `viewport_window.get_frame()` and places multiple `ui.Placer` within it. Details: "Viewport-owned overlay UI" of `kit-sdk-pitfalls.md`
 - Image tile click UI is prohibited for `with ui.Button` / `with button`. `ui.ZStack` + image + transparent mouse-event rectangle pattern used. Details: "`omni.ui.Button` is not a context manager" in `kit-sdk-pitfalls.md`
@@ -76,7 +87,9 @@ keywords = ["..."]
 "omni.kit.uiapp" = {}
 "omni.ui" = {}
 # ⚠️ New extensions are prohibited from relying on validation_api
-# "omni.mycompany.validation_api" = {} ← Do not use[[python.module]]
+# "omni.mycompany.validation_api" = {} ← Do not use
+
+[[python.module]]
 name = "omni.mycompany.<my_ext>"
 ```
 

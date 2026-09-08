@@ -9,7 +9,7 @@ only.
 ## Change
 
 - `docs/mcp-usage-guide.md` now lists only the redacted Markdown report in the
-  Robot + RTX canonical live proof wrapper.
+  Robot + RTX canonical live proof route.
 - The raw Markdown report is explicitly described as private same-host triage
   and not copyable into public artifacts.
 - `tests/unit/test_doc_references.py` guards that the wrapper no longer offers a

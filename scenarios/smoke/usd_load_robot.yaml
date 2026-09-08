@@ -3,7 +3,7 @@ kind: Scenario
 metadata:
   id: usd_load_robot
   name: "Smoke: USD load (local asset) → prim exists → position verified"
-  tags: [smoke, usd-load, phase-a]
+  tags: [smoke, usd-load]
 
 spec:
   defaults:

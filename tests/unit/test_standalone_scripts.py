@@ -163,6 +163,248 @@ def _install_fake_mcp_stdio(
     )
 
 
+@pytest.fixture(autouse=True)
+def _isolate_mcp_probe_repo_root(monkeypatch, tmp_path):
+    probe_root = tmp_path / "probe-root"
+    probe_root.mkdir()
+    workspace = probe_root / "workspaces" / "isaac" / "instance-1"
+    workspace.mkdir(parents=True)
+    (workspace / ".mcp.json").write_text(
+        json.dumps({
+            "mcpServers": {
+                "isaacsim-mcp-1": {
+                    "type": "stdio",
+                    "command": "cmd",
+                    "args": ["/c", "uv", "run", "omniverse-kit-mcp"],
+                    "env": {
+                        "ISAAC_MCP_APP_PROFILE": "isaac-sim",
+                        "ISAAC_MCP_INSTANCE_ID": "1",
+                    },
+                },
+            },
+        }),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(mcp_probe, "REPO_ROOT", probe_root)
+
+
+@pytest.mark.asyncio
+async def test_mcp_probe_lists_advertised_prompts(monkeypatch, capsys):
+    sent_messages: list[dict] = []
+    responses = [
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": {
+                "serverInfo": {"name": "fake-mcp", "version": "0"},
+                "capabilities": {"tools": {}, "resources": {}, "prompts": {}},
+            },
+        },
+        {
+            "jsonrpc": "2.0",
+            "id": 2,
+            "result": {
+                "tools": [
+                    {"name": "mcp_runtime_info"},
+                    {"name": "scenario_validate"},
+                ],
+            },
+        },
+        {
+            "jsonrpc": "2.0",
+            "id": 3,
+            "result": {
+                "resources": [
+                    {"uri": "isaacsim://scenario-schema"},
+                    {"uri": "isaacsim://scenarios"},
+                ],
+            },
+        },
+        {
+            "jsonrpc": "2.0",
+            "id": 4,
+            "result": {
+                "prompts": [
+                    {"name": "robot_rtx_probe"},
+                    {"name": "asset_validation_probe"},
+                    {"title": "ignored because it has no name"},
+                ],
+            },
+        },
+    ]
+    _install_fake_mcp_stdio(
+        monkeypatch,
+        responses=responses,
+        sent_messages=sent_messages,
+    )
+
+    exit_code = await mcp_probe.probe()
+
+    assert exit_code == 0
+    output = capsys.readouterr().out
+    assert "=== prompts/list: 2 prompts ===" in output
+    assert "  - asset_validation_probe" in output
+    assert "  - robot_rtx_probe" in output
+    assert [message.get("method") for message in sent_messages] == [
+        "initialize",
+        "notifications/initialized",
+        "tools/list",
+        "resources/list",
+        "prompts/list",
+    ]
+    snapshot = json.loads((mcp_probe.REPO_ROOT / "tmp_mcp_surface.json").read_text(
+        encoding="utf-8"
+    ))
+    assert snapshot["prompt_count"] == 2
+    assert snapshot["prompts"] == ["asset_validation_probe", "robot_rtx_probe"]
+
+
+@pytest.mark.asyncio
+async def test_mcp_probe_fails_when_advertised_prompts_list_errors(
+    monkeypatch,
+    capsys,
+):
+    sent_messages: list[dict] = []
+    responses = [
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": {
+                "serverInfo": {"name": "fake-mcp", "version": "0"},
+                "capabilities": {"tools": {}, "resources": {}, "prompts": {}},
+            },
+        },
+        {"jsonrpc": "2.0", "id": 2, "result": {"tools": []}},
+        {"jsonrpc": "2.0", "id": 3, "result": {"resources": []}},
+        {
+            "jsonrpc": "2.0",
+            "id": 4,
+            "error": {"code": -32601, "message": "prompts/list missing"},
+        },
+    ]
+    _install_fake_mcp_stdio(
+        monkeypatch,
+        responses=responses,
+        sent_messages=sent_messages,
+    )
+
+    exit_code = await mcp_probe.probe()
+
+    assert exit_code == 1
+    output = capsys.readouterr().out
+    assert "prompts/list error:" in output
+    assert "prompts/list missing" in output
+    assert sent_messages[-1]["method"] == "prompts/list"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("use_workspace", [False, True])
+async def test_mcp_probe_inherits_running_python_unless_workspace_is_explicit(
+    monkeypatch, tmp_path, use_workspace,
+):
+    selected_python = str(tmp_path / "isolated-runtime" / "python.exe")
+    monkeypatch.setattr(mcp_probe.sys, "executable", selected_python)
+    responses = [
+        {"jsonrpc": "2.0", "id": 1, "result": {
+            "capabilities": {"tools": {}, "resources": {}, "prompts": {}},
+        }},
+        {"jsonrpc": "2.0", "id": 2, "result": {"tools": []}},
+        {"jsonrpc": "2.0", "id": 3, "result": {"resources": []}},
+        {"jsonrpc": "2.0", "id": 4, "result": {"prompts": []}},
+    ]
+    _install_fake_mcp_stdio(monkeypatch, responses=responses, sent_messages=[])
+    fake_spawn = mcp_probe.asyncio.create_subprocess_exec
+    spawned = []
+
+    async def record_spawn(*args, **kwargs):
+        spawned.append((args, kwargs))
+        return await fake_spawn(*args, **kwargs)
+
+    monkeypatch.setattr(mcp_probe.asyncio, "create_subprocess_exec", record_spawn)
+    workspace = Path("workspaces/isaac/instance-1") if use_workspace else None
+    assert await mcp_probe.probe(workspace=workspace) == 0
+    assert len(spawned) == 1
+    command, options = spawned[0]
+    if use_workspace:
+        assert command == ("cmd", "/c", "uv", "run", "omniverse-kit-mcp")
+        assert options["cwd"] == str(mcp_probe.REPO_ROOT / workspace)
+        assert options["env"]["ISAAC_MCP_INSTANCE_ID"] == "1"
+    else:
+        assert command == (selected_python, "-m", "omniverse_kit_mcp.main")
+        assert options["cwd"] == str(mcp_probe.REPO_ROOT)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("prompts_fail", [False, True])
+async def test_mcp_probe_output_directory_preserves_previous_snapshots(
+    monkeypatch, tmp_path, prompts_fail,
+):
+    legacy_snapshot = mcp_probe.REPO_ROOT / "tmp_mcp_surface.json"
+    previous_bytes = b'{"previous": true}\n'
+    legacy_snapshot.write_bytes(previous_bytes)
+    responses = [
+        {"jsonrpc": "2.0", "id": 1, "result": {
+            "capabilities": {"tools": {}, "resources": {}, "prompts": {}},
+        }},
+        {"jsonrpc": "2.0", "id": 2, "result": {"tools": []}},
+        {"jsonrpc": "2.0", "id": 3, "result": {"resources": []}},
+        {"jsonrpc": "2.0", "id": 4, **(
+            {"error": {"code": -32601, "message": "prompts unavailable"}}
+            if prompts_fail else {"result": {"prompts": []}}
+        )},
+    ]
+    _install_fake_mcp_stdio(monkeypatch, responses=responses, sent_messages=[])
+    output_dir = tmp_path / "new-run"
+    assert await mcp_probe.probe(output_dir=output_dir) == int(prompts_fail)
+    snapshot_path = output_dir / "tmp_mcp_surface.json"
+    snapshot_bytes = snapshot_path.read_bytes()
+    assert json.loads(snapshot_bytes)["tool_count"] == 0
+    assert legacy_snapshot.read_bytes() == previous_bytes
+
+    async def unexpected_spawn(*args, **kwargs):
+        raise AssertionError("Output collisions must be rejected before MCP spawn")
+
+    monkeypatch.setattr(mcp_probe.asyncio, "create_subprocess_exec", unexpected_spawn)
+    assert await mcp_probe.probe(output_dir=output_dir) == 2
+    assert snapshot_path.read_bytes() == snapshot_bytes
+    assert legacy_snapshot.read_bytes() == previous_bytes
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("existing_kind", ["empty_directory", "file"])
+async def test_mcp_probe_rejects_existing_output_path_before_spawn(
+    monkeypatch, tmp_path, existing_kind,
+):
+    output_dir = tmp_path / "existing"
+    if existing_kind == "file":
+        output_dir.write_text("keep", encoding="utf-8")
+    else:
+        output_dir.mkdir()
+
+    async def unexpected_spawn(*args, **kwargs):
+        raise AssertionError("Output conflicts must not start MCP")
+
+    monkeypatch.setattr(mcp_probe.asyncio, "create_subprocess_exec", unexpected_spawn)
+    assert await mcp_probe.probe(output_dir=output_dir) == 2
+    if existing_kind == "file":
+        assert output_dir.read_text(encoding="utf-8") == "keep"
+    else:
+        assert list(output_dir.iterdir()) == []
+
+
+def test_mcp_probe_main_passes_output_directory(monkeypatch, tmp_path):
+    captured = {}
+
+    async def fake_probe(**kwargs):
+        captured.update(kwargs)
+        return 0
+
+    monkeypatch.setattr(mcp_probe, "probe", fake_probe)
+    target = tmp_path / "new-run"
+    assert mcp_probe.main(["--output-dir", str(target)]) == 0
+    assert captured["output_dir"] == target
+
+
 @pytest.mark.asyncio
 async def test_process_standalone_chdirs_to_project_root_before_config(
     monkeypatch, tmp_path,
@@ -645,7 +887,7 @@ async def test_mcp_probe_live_scenario_uses_canonical_wrapper_order(
     runtime_payload = {
         "tool_profile": "full",
         "app_profile": "isaac-sim",
-        "tool_count": 152,
+        "tool_count": 151,
         "source_newer_than_import": False,
         "restart_required_for_latest_mcp_code": False,
     }
@@ -1156,7 +1398,7 @@ async def test_mcp_probe_live_preflight_only_skips_scenario_calls(
     runtime_payload = {
         "tool_profile": "full",
         "app_profile": "isaac-sim",
-        "tool_count": 152,
+        "tool_count": 151,
         "source_newer_than_import": False,
         "restart_required_for_latest_mcp_code": False,
     }
@@ -2501,6 +2743,13 @@ def test_mcp_probe_help_names_log_capture_stop_boundary(capsys):
         "scenario_validate(report_format=json, redact_local_paths=true)"
         in output
     )
+    assert "Smoke the MCP stdio surface" in output
+    assert "scenario validation assertions" in output
+    assert "scenario wrapper assertions" not in output
+    assert "Stage-mutating smoke: require a workspace entry" in output
+    assert "Non-stage-mutating modes use --runtime-info, --live-preflight" in output
+    assert "--scenario-validate-live is a workspace-only stage-mutating check" in output
+    assert "requires the dry-run gate" in output
     assert "scenario_last_report(markdown, redacted)" not in output
     assert "--expect-live-evidence-field" in output
     assert "selector:key=value" in output
@@ -2691,8 +2940,8 @@ def test_mcp_probe_summarizes_runtime_info_shape():
     summary = mcp_probe._runtime_info_probe_summary({
         "tool_profile": "full",
         "app_profile": "isaac-sim",
-        "tool_count": 152,
-        "registered_tool_count": 152,
+        "tool_count": 151,
+        "registered_tool_count": 151,
         "omitted_tool_count": 0,
         "included_groups": {"Scenario": 3, "Robot": 8},
         "omitted_tools": [],
@@ -2718,8 +2967,8 @@ def test_mcp_probe_summarizes_runtime_info_shape():
     assert summary == {
         "tool_profile": "full",
         "app_profile": "isaac-sim",
-        "tool_count": 152,
-        "registered_tool_count": 152,
+        "tool_count": 151,
+        "registered_tool_count": 151,
         "omitted_tool_count": 0,
         "included_group_count": 2,
         "omitted_tool_list_count": 0,
@@ -2818,7 +3067,7 @@ def test_mcp_probe_runtime_info_mismatches_are_empty_for_expected_shape():
     summary = {
         "tool_profile": "full",
         "app_profile": "isaac-sim",
-        "tool_count": 152,
+        "tool_count": 151,
         "source_newer_than_import": False,
         "restart_required_for_latest_mcp_code": False,
         "robot_probe_result_has_checks": True,
@@ -2839,7 +3088,7 @@ def test_mcp_probe_runtime_info_mismatches_are_empty_for_expected_shape():
         summary,
         expect_tool_profile="full",
         expect_app_profile="isaac-sim",
-        expect_tool_count=152,
+        expect_tool_count=151,
         require_runtime_fresh=True,
         require_robot_probe_error_contract=True,
     ) == []
@@ -2849,7 +3098,7 @@ def test_mcp_probe_runtime_info_mismatches_report_profile_count_staleness_and_ro
     summary = {
         "tool_profile": "app",
         "app_profile": "usd-composer",
-        "tool_count": 148,
+        "tool_count": 144,
         "source_newer_than_import": True,
         "restart_required_for_latest_mcp_code": True,
         "robot_probe_result_has_checks": False,
@@ -2864,13 +3113,13 @@ def test_mcp_probe_runtime_info_mismatches_report_profile_count_staleness_and_ro
         summary,
         expect_tool_profile="full",
         expect_app_profile="isaac-sim",
-        expect_tool_count=152,
+        expect_tool_count=151,
         require_runtime_fresh=True,
         require_robot_probe_error_contract=True,
     ) == [
         "tool_profile expected 'full', got 'app'",
         "app_profile expected 'isaac-sim', got 'usd-composer'",
-        "tool_count expected 152, got 148",
+        "tool_count expected 151, got 144",
         "source_newer_than_import is true",
         "restart_required_for_latest_mcp_code is true",
         "robot_probe_result_has_checks is not true",

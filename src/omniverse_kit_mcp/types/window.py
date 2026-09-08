@@ -8,7 +8,7 @@ from typing import Any
 
 @dataclass(slots=True, frozen=True)
 class WindowInfo:
-    """OS-level window (Win32 EnumWindows row)."""
+    """OS-level Kit window row."""
     hwnd: int
     title: str
     class_name: str
@@ -82,6 +82,7 @@ class UiWindowShowResult:
     resolved_name: str
     resolved_via: str | None
     requested_visible: bool
+    visibility_method: str | None
     found: bool
     focused: bool | None = None
     visible_after: bool | None = None

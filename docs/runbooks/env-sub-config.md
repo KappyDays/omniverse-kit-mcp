@@ -38,11 +38,11 @@ class IsaacSimProcessConfig(BaseSettings):
 ```
 
 Target sub-config (applies all):
--`IsaacSimConfig`
--`IsaacSimProcessConfig`
--`LakehouseConfig`
--`MCPServerConfig`
--`ScenarioConfig`
+- `IsaacSimConfig`
+- `IsaacSimProcessConfig`
+- `LakehouseConfig`
+- `MCPServerConfig`
+- `ScenarioConfig`
 
 ## Verification (required before PR)
 

@@ -175,7 +175,7 @@ def test_list_s3_objects_percent_encodes_keys_with_spaces(monkeypatch) -> None:
         def __exit__(self, *_args):
             return False
 
-        def read(self) -> bytes:
+        def read(self, _size: int = -1) -> bytes:
             return b"""<?xml version="1.0" encoding="UTF-8"?>
 <ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">
   <IsTruncated>false</IsTruncated>
@@ -203,12 +203,22 @@ def test_write_latest_catalogs_adds_per_profile_pointers(tmp_path: Path) -> None
         {
             "app_profile": "isaac-sim",
             "generated_at": "2099-01-01T00:00:00Z",
-            "items": [{"id": "url:https://example.com/a.usd", "canonical_url": "https://example.com/a.usd"}],
+            "items": [
+                {
+                    "id": "url:https://example.com/a.usd",
+                    "canonical_url": "https://example.com/a.usd",
+                }
+            ],
         },
         {
             "app_profile": "usd-composer",
             "generated_at": "2099-01-01T00:00:00Z",
-            "items": [{"id": "url:https://example.com/m.mdl", "canonical_url": "https://example.com/m.mdl"}],
+            "items": [
+                {
+                    "id": "url:https://example.com/m.mdl",
+                    "canonical_url": "https://example.com/m.mdl",
+                }
+            ],
         },
     ]
     catalog = sync.build_catalog("run-1", snapshots)
@@ -219,9 +229,7 @@ def test_write_latest_catalogs_adds_per_profile_pointers(tmp_path: Path) -> None
     assert written["isaac-sim"] == tmp_path / "latest-isaac-sim.json"
     assert written["usd-composer"] == tmp_path / "latest-usd-composer.json"
     assert json.loads((tmp_path / "latest.json").read_text(encoding="utf-8"))["run_id"] == "run-1"
-    isaac_latest = json.loads(
-        (tmp_path / "latest-isaac-sim.json").read_text(encoding="utf-8")
-    )
+    isaac_latest = json.loads((tmp_path / "latest-isaac-sim.json").read_text(encoding="utf-8"))
     composer_latest = json.loads(
         (tmp_path / "latest-usd-composer.json").read_text(encoding="utf-8")
     )
@@ -295,6 +303,28 @@ def test_parse_args_pins_bounded_live_verification_chunk_contract(
     assert args.retry == 2
     assert sync.base_url_map(args.base_url)["isaac-sim"] == "http://127.0.0.1:18111"
     assert args.resume is True
+
+
+def test_list_s3_objects_rejects_dtd_and_entities(monkeypatch) -> None:
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def read(self, _size: int = -1) -> bytes:
+            return b'<!DOCTYPE x [<!ENTITY local SYSTEM "file:///secret">]><x>&local;</x>'
+
+    monkeypatch.setattr(sync.request, "urlopen", lambda *_args, **_kwargs: FakeResponse())
+
+    urls, errors = sync.list_s3_objects(
+        "https://example.s3.amazonaws.com/Assets/",
+        max_entries=10,
+    )
+
+    assert urls == []
+    assert errors == ["S3 listing contained a prohibited DTD/entity declaration"]
 
 
 @pytest.mark.asyncio

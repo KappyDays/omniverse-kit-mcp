@@ -76,8 +76,8 @@ async def main() -> int:
     await pm_isaac.stop()
 
     # Hard assertions: route exists (not 404) and returns structured JSON.
-    assert status_isaac != 404, f"Isaac /commands/execute not registered (404)"
-    assert status_composer != 404, f"USD Composer /commands/execute not registered (404)"
+    assert status_isaac != 404, "Isaac /commands/execute not registered (404)"
+    assert status_composer != 404, "USD Composer /commands/execute not registered (404)"
     assert isinstance(isaac_result, dict), f"Isaac response not JSON: {isaac_result!r}"
     assert isinstance(composer_result, dict), f"Composer response not JSON: {composer_result!r}"
 

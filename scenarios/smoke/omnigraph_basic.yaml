@@ -2,8 +2,8 @@ apiVersion: isaacsim.validation/v1
 kind: Scenario
 metadata:
   id: omnigraph_basic
-  name: "Phase H: create ActionGraph + OnTick + Counter, connect, evaluate"
-  tags: [smoke, omnigraph, phase-h]
+  name: "OmniGraph smoke: create ActionGraph + OnTick + Counter, connect, evaluate"
+  tags: [smoke, omnigraph]
 
 spec:
   defaults:

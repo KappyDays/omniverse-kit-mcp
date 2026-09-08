@@ -21,8 +21,8 @@ When you play timeline **Play** in USD Composer, you enter first-person (FPS) vi
 ## Scope assumption (reconfirmed during verification stage)
 
 - USD Composer (Kit 110.1.0) environment — `omni.timeline`, `omni.kit.viewport.utility`, `carb.input`, `omni.appwindow` available
-- Active camera is `USDGeom.Camera` (prim of Stage) — read/write transform
-- Supports both Y-up or Z-up stage (branched to `USDGeom.GetStageUpAxis`)
+- Active camera is `UsdGeom.Camera` (prim of Stage) — read/write transform
+- Supports both Y-up or Z-up stage (branched to `UsdGeom.GetStageUpAxis`)
 
 ## Architecture
 
@@ -50,7 +50,7 @@ TimelineWatcher                       (omni.timeline event sub)
 | `extension.py` | `omni.ext.IExt` entry point, life cycle | `omni.ext` |
 | `interaction_controller.py` | timeline event → active/inactive toggle, component orchestration | `omni.timeline`, `omni.kit.app` |
 | `input_state.py` | WASD/Q/E/ESC key state + mouse dx/dy cumulative | `carb.input` |
-| `camera_controller.py` | Apply yaw/pitch + translation of active viewport camera. Separate pure math into separate functions **Unit Test** | `omni.kit.viewport.utility`, `pxr.USDGeom`, `pxr.Gf` |
+| `camera_controller.py` | Apply yaw/pitch + translation of active viewport camera. Separate pure math into separate functions **Unit Test** | `omni.kit.viewport.utility`, `pxr.UsdGeom`, `pxr.Gf` |
 | `mouse_capture.py` | Hide cursor + warp cursor to viewport center every frame (after calculating delta) | `omni.appwindow`, `carb.input` |
 | `crosshair_overlay.py` | Draw a + shape in the center of the viewport transparent `omni.ui.Window` | `omni.ui`, `omni.kit.viewport.utility` |
 | `pick_highlighter.py` | viewport centered NDC → world ray → first hit prim → selection set | `omni.usd`, `omni.physx.scene_query` (1st round) / USD ray-AABB (fallback) |
@@ -93,7 +93,7 @@ omni.usd Selection.set_selected_prim_paths([path])    — outline highlight
 4. **ESC = soft release**
    - The timeline remains in the play state. Only turn off mode. Entering mode again occurs when the user clicks on the viewport — this is v2. In v1, only replay is supported after stopping the timeline.
 5. **Camera up-axis automatic detection**
-   - `USDGeom.GetStageUpAxis(stage)` → "Y" or "Z". yaw rotation axis determination
+   - `UsdGeom.GetStageUpAxis(stage)` → "Y" or "Z". yaw rotation axis determination
 6. **dt clamp**
    - Prevent camera from bouncing with large dt when frame drops → clamp to max 0.1s
 
@@ -189,4 +189,4 @@ PhysX raycast is a standard package of USD Composer, so no separate dependency i
 
 ## Open Risks- What USD Composer's cursor mode API looks like in Kit 110.1.0 — Determined after actual measurement at the capture stage. fallback: Use only warp (cursor is visible but fixed in the exact center).
 - `omni.physx.scene_query` is ready for timeline play immediately — race condition is possible. 1 frame delay allowed.
-- USD Composer's active viewport camera path may be a non-stage camera such as the default `/OmniverseKit_Persp` — readonly when attempting to write. In this case, create a new `USDGeom.Camera` on stage and set it to active. In v1, leave the default persp as is, but guard whether transform write is possible with try/except.
+- USD Composer's active viewport camera path may be a non-stage camera such as the default `/OmniverseKit_Persp` — readonly when attempting to write. In this case, create a new `UsdGeom.Camera` on stage and set it to active. In v1, leave the default persp as is, but guard whether transform write is possible with try/except.

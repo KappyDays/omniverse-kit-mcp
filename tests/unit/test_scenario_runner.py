@@ -22,14 +22,14 @@ def test_validate_valid_scenario(sync_add_cube_scenario_raw):
 
 def test_validate_invalid_scenario_missing_metadata():
     with pytest.raises(ScenarioSchemaError):
-        validate_schema({"apiVersion": "isaacsim.validation/v1", "kind": "Scenario", "spec": {"assert": []}})
+        validate_schema(
+            {"apiVersion": "isaacsim.validation/v1", "kind": "Scenario", "spec": {"assert": []}}
+        )
 
 
 def test_python_scenario_schema_matches_json_schema_file():
     disk_schema = json.loads(
-        (PROJECT / "scenarios" / "schema" / "scenario.schema.json").read_text(
-            encoding="utf-8"
-        )
+        (PROJECT / "scenarios" / "schema" / "scenario.schema.json").read_text(encoding="utf-8")
     )
 
     assert SCENARIO_SCHEMA == disk_schema
@@ -53,7 +53,37 @@ def test_compile_variable_substitution(sync_add_cube_scenario_raw):
 def test_compile_defaults(sync_add_cube_scenario_raw):
     scenario = compile_scenario(sync_add_cube_scenario_raw)
     assert scenario.defaults.step_timeout_s == 10.0
+    assert scenario.defaults.scenario_timeout_s == 600.0
     assert scenario.defaults.fail_fast is True
+
+
+def test_compile_uses_runtime_defaults_and_yaml_scenario_timeout_override():
+    raw = {
+        "apiVersion": "isaacsim.validation/v1",
+        "kind": "Scenario",
+        "metadata": {"id": "timeouts", "name": "timeouts"},
+        "spec": {
+            "defaults": {"scenarioTimeoutSeconds": 45.0},
+            "assert": [],
+        },
+    }
+
+    validate_schema(raw)
+    scenario = compile_scenario(
+        raw,
+        default_step_timeout_s=12.0,
+        default_scenario_timeout_s=30.0,
+        default_fail_fast=False,
+    )
+
+    assert scenario.defaults.step_timeout_s == 12.0
+    assert scenario.defaults.scenario_timeout_s == 45.0
+    assert scenario.defaults.fail_fast is False
+    assert _scenario_plan_payload(scenario)["defaults"] == {
+        "step_timeout_s": 12.0,
+        "scenario_timeout_s": 45.0,
+        "fail_fast": False,
+    }
 
 
 def test_input_overrides_substitution(sync_add_cube_scenario_raw):

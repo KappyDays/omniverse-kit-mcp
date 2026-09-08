@@ -1,0 +1,24 @@
+[package]
+version = "0.1.1"
+title = "Physics Conveyor Loop"
+description = "O-loop conveyors and contact-based Franka cube grasping during Play."
+category = "Simulation"
+keywords = ["conveyor", "physics", "franka", "pick"]
+readme = "README.md"
+
+[dependencies]
+"omni.kit.uiapp" = {}
+"omni.ui" = {}
+"omni.usd" = {}
+"omni.timeline" = {}
+"omni.physx" = {}
+"omni.kit.async_engine" = {}
+"omni.kit.commands" = {}
+"omni.kit.viewport.utility" = {}
+"isaacsim.core.prims" = {}
+"isaacsim.core.utils" = {}
+"isaacsim.robot.manipulators.examples" = {}
+"isaacsim.robot_motion.motion_generation" = {}
+
+[[python.module]]
+name = "omni.mycompany.conveyor_loop"

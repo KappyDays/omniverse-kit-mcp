@@ -2,8 +2,8 @@ apiVersion: isaacsim.validation/v1
 kind: Scenario
 metadata:
   id: render_mode_switch
-  name: "Phase F smoke: switch RealTime ↔ PathTracing + quality / overlay / fov"
-  tags: [smoke, viewport, render, phase-f]
+  name: "Viewport render mode smoke: switch RealTime ↔ PathTracing + quality / overlay / fov"
+  tags: [smoke, viewport, render]
 
 spec:
   defaults:

@@ -59,7 +59,7 @@ The same ``safe_emulate_mouse`` patch deliberately omits the
 ``emulate_mouse``. Without that omission the operator's physical mouse
 cursor jumps every time MCP automation clicks an Extension button,
 which makes it impractical to do other desktop work while Claude Code
-is driving Isaac Sim. The Kit input event (``buffer_mouse_event``) is
+is driving a Kit app. The Kit input event (``buffer_mouse_event``) is
 sufficient to deliver the click to the targeted widget — the cursor
 move was only visual feedback.
 """
@@ -91,7 +91,6 @@ def _install_ui_test_dimensions_patch() -> None:
     import carb.windowing
     import omni.appwindow
     import omni.ui as ui
-    from carb.input import MouseEventType
     from omni.kit.ui_test.common import human_delay  # noqa: F401  re-export OK
     from omni.kit.ui_test.input import _get_input_provider, _get_windowing  # noqa: F401
 
@@ -202,6 +201,42 @@ _WIDGET_TYPES: tuple[str, ...] = (
 )
 
 
+def _read_model_value(model: Any) -> Any:
+    """Read an implemented conversion without probing a native pure virtual."""
+    import omni.ui as ui
+
+    getters = (
+        ("get_value_as_string", None),
+        ("as_string", None),
+        ("get_value_as_int", int),
+        ("get_value_as_float", float),
+        ("get_value_as_bool", bool),
+    )
+    if isinstance(model, ui.AbstractValueModel):
+        # Simple* conversions are implemented in C++, behind inherited bindings.
+        # Preserve their existing string representation, including subclasses.
+        if isinstance(model, (ui.SimpleStringModel, ui.SimpleIntModel,
+                              ui.SimpleFloatModel, ui.SimpleBoolModel)):
+            return model.get_value_as_string()
+        # Python models may implement only bool/float/etc. The abstract base
+        # exposes every getter, so hasattr() cannot establish support.
+        classes = type(model).__mro__
+        classes = classes[:classes.index(ui.AbstractValueModel)]
+        for name, convert in getters:
+            if any(name in cls.__dict__ for cls in classes):
+                value = getattr(model, name)
+                value = value if name == "as_string" else value()
+                return convert(value) if convert is not None else value
+        return None
+    # Preserve duck-typed non-omni.ui models and item-model null values.
+    for name, convert in getters:
+        if hasattr(model, name):
+            value = getattr(model, name)
+            value = value if name == "as_string" else value()
+            return convert(value) if convert is not None else value
+    return None
+
+
 def _describe_widget(widget: Any, path: str, window_title: str) -> dict[str, Any]:
     cls_name = type(widget).__name__ if widget is not None else "Unknown"
 
@@ -226,16 +261,7 @@ def _describe_widget(widget: Any, path: str, window_title: str) -> dict[str, Any
     try:
         model = getattr(widget, "model", None)
         if model is not None:
-            if hasattr(model, "get_value_as_string"):
-                value = model.get_value_as_string()
-            elif hasattr(model, "as_string"):
-                value = model.as_string
-            elif hasattr(model, "get_value_as_int"):
-                value = int(model.get_value_as_int())
-            elif hasattr(model, "get_value_as_float"):
-                value = float(model.get_value_as_float())
-            elif hasattr(model, "get_value_as_bool"):
-                value = bool(model.get_value_as_bool())
+            value = _read_model_value(model)
     except Exception:  # noqa: BLE001
         value = None
 
@@ -254,7 +280,7 @@ def _describe_widget(widget: Any, path: str, window_title: str) -> dict[str, Any
 
 
 class UiService:
-    """Widget introspection + invocation for live Isaac Sim windows."""
+    """Widget introspection + invocation for live Kit app windows."""
 
     async def _auto_show_window(self, name: str, settle_frames: int = 10) -> None:
         """Bring an omni.ui.Window to front + tick the layout.
@@ -282,7 +308,8 @@ class UiService:
         if target is None:
             return
         try:
-            target.visible = True
+            if not bool(getattr(target, "visible", False)):
+                target.visible = True
         except Exception:  # noqa: BLE001
             pass
         try:

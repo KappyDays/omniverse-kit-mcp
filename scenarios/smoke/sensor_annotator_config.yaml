@@ -2,8 +2,8 @@ apiVersion: isaacsim.validation/v1
 kind: Scenario
 metadata:
   id: sensor_annotator_config
-  name: "Phase G: NovaCarter → attach RTX Camera → set annotators (rgb/depth/semantic_segmentation)"
-  tags: [smoke, sensor, phase-g, annotator]
+  name: "Sensor annotator smoke: NovaCarter → attach RTX Camera → set annotators"
+  tags: [smoke, sensor, annotator]
 
 spec:
   defaults:

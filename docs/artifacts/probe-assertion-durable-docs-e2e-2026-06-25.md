@@ -1,5 +1,7 @@
 # Probe Assertion Durable Docs E2E
 
+> Historical baseline: this artifact preserves the tool surface observed when it was written. Do not copy its `152` tool-count probes as current instructions; use `docs/tool-catalog.md`, `tests/unit/test_tools_registration.py`, and `scripts/verify_mcp_sync.py` for the live surface.
+
 Date: 2026-06-25
 
 Scope: parent-side, workspace-local stdio validation that the durable docs and
@@ -23,11 +25,11 @@ orders without requiring first-class live tools in the parent host.
 - Official asset verify-live dry-run: passed.
   `scenario_id=official_asset_verify_live`, `total_steps=5`,
   `diagnostic_steps`, `evidence_steps`, and `stage_mutation_steps` were present,
-  with `scratch_stage_required=true` and the 9-tool live wrapper order.
+  with `scratch_stage_required=true` and the 9-tool live validation order.
 - Official asset read-only catalog diagnostics plan + dry-run: passed.
   `scenario_id=official_asset_catalog_diagnostics`, `total_steps=5`,
   `diagnostic_steps` and `stage_mutation_steps` were present, with
-  `scratch_stage_required=false` and the 8-tool read-only wrapper order.
+  `scratch_stage_required=false` and the 8-tool read-only validation order.
 
 ## Follow-up live assertion artifacts
 

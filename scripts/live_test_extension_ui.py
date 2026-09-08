@@ -138,8 +138,6 @@ def run() -> int:
         trigger_btn = _find_widget(lambda w: w.get("type") == "Button" and "Trigger" in (w.get("label") or ""))
         read_btn = _find_widget(lambda w: w.get("type") == "Button" and "Read" in (w.get("label") or ""))
         str_field = _find_widget(lambda w: w.get("type") == "StringField")
-        counter_label = _find_widget(lambda w: w.get("type") == "Label" and "Clicked" in (w.get("label") or ""))
-
         if trigger_btn is None:
             print("  !! Trigger button not found in ui_tree", file=sys.stderr)
             status_ok = False

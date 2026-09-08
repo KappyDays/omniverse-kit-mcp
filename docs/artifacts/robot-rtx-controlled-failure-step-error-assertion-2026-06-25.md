@@ -1,5 +1,7 @@
 # Robot RTX Controlled Failure Step/Error Assertion — 2026-06-25
 
+> Historical baseline: this artifact preserves the tool surface observed when it was written. Do not copy its `152` tool-count probes as current instructions; use `docs/tool-catalog.md`, `tests/unit/test_tools_registration.py`, and `scripts/verify_mcp_sync.py` for the live surface.
+
 Purpose: verify that `scripts/probe_mcp_surface.py` can assert the exact
 controlled-failure step, error code, and diagnostic next-action presence for
 the Robot + RTX lidar workflow.

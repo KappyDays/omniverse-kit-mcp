@@ -2,8 +2,8 @@ apiVersion: isaacsim.validation/v1
 kind: Scenario
 metadata:
   id: sensor_depth_camera_attach
-  name: "Phase E smoke: RTX Depth Camera attach (distance_to_camera annotator)"
-  tags: [smoke, sensor, phase-e, rtx-depth-camera]
+  name: "RTX depth camera smoke: attach distance_to_camera annotator"
+  tags: [smoke, sensor, rtx-depth-camera]
 
 spec:
   defaults:

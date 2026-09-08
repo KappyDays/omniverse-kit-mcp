@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import importlib.util
 import os
 import re
 import subprocess
@@ -10,7 +11,164 @@ import sys
 from datetime import date
 from pathlib import Path
 
+import pytest
+
 PROJECT = Path(__file__).resolve().parents[2]
+
+
+@pytest.fixture
+def hygiene(monkeypatch):
+    spec = importlib.util.spec_from_file_location(
+        "_hygiene_guard_tests", PROJECT / "scripts/review_public_hygiene.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, spec.name, module)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.parametrize("value, label", [
+    ("10" + ".21.34.56", "private_ip_literal"),
+    ("172" + ".20.30.40", "private_ip_literal"),
+    ("100" + ".64.2.3", "private_ip_literal"),
+    ("45" + ".67.89.23", "public_ip_literal"),
+    (":".join(("fd12", "3456", "", "1")), "private_ip_literal"),
+    (":".join(("fe80", "", "ab12%eth0")), "private_ip_literal"),
+    ("::ffff:" + "192" + ".168.2.3", "private_ip_literal"),
+    ("2001:" + ":".join(("4861", "", "1234")), "public_ip_literal"),
+    ("operator" + "@" + "mail-provider.com", "personal_email"),
+])
+def test_network_and_email_literals_are_classified_without_exposing_values(hygiene, value, label):
+    findings = hygiene._scan_text("current-tree", "config.txt", f"endpoint=[{value}]:8111")
+    assert [finding.label for finding in findings] == [label]
+    assert findings[0].detail == "config.txt:1"
+    assert value not in findings[0].format()
+    assert value not in hygiene._redact_output_text("path/" + value + "/record")
+
+
+@pytest.mark.parametrize("value", [
+    "127.0.0.1", "0.0.0.0", "::1", "::", "::ffff:127.0.0.1",
+    "192.0.2.25", "198.51.100.8", "203.0.113.12", "2001:db8::cafe",
+    "8.8.8.8", "1.1.1.1", "user@example.com", "test@example.invalid",
+    "123+developer@users.noreply.github.com", "@mcp.tool()", "name@1.2.3",
+])
+def test_documentation_local_bind_and_public_identity_examples_are_not_findings(hygiene, value):
+    assert hygiene._scan_text("current-tree", "guide.md", value) == []
+
+
+@pytest.mark.parametrize(("name", "label"), [
+    (".env", "environment_file"),
+    (".envrc", "environment_file"),
+    (".env.production", "environment_file"),
+    ("deployment.env", "environment_file"),
+    ("local_scene_defaults.json", "private_site_config"),
+    ("id_ed25519", "credential_file"),
+    ("tls.key", "credential_file"),
+    ("credentials.json", "credential_file"),
+    ("service-account-prod.json", "credential_file"),
+    ("signing.pfx", "credential_file"),
+])
+def test_sensitive_files_are_blocked_before_decoding_even_when_empty_or_binary(hygiene, tmp_path, name, label):
+    (tmp_path / name).write_bytes(b"\xff\x00")
+    findings = hygiene._scan_worktree_file(tmp_path, "untracked-tree", name)
+    assert len(findings) == 1
+    assert findings[0].label == label
+    assert findings[0].detail == name and findings[0].sample == ""
+
+
+def test_env_template_is_content_scanned_and_secret_sample_is_fully_redacted(hygiene, tmp_path):
+    secret = "synthetic-secret-value"
+    (tmp_path / ".env.example").write_text(
+        "AWS_" + "SECRET_ACCESS_KEY=" + secret, encoding="utf-8"
+    )
+    findings = hygiene._scan_worktree_file(tmp_path, "current-tree", ".env.example")
+    assert [finding.label for finding in findings] == ["aws_key"]
+    assert secret not in findings[0].format()
+    assert secret not in hygiene._redact_finding_for_output(findings[0]).format()
+
+
+def _run_guard(repo, *args):
+    result = subprocess.run(
+        [sys.executable, str(PROJECT / "scripts/review_public_hygiene.py"),
+         "--project", str(repo), "--format", "json", "--redact-samples", *args],
+        check=False, text=True, capture_output=True, timeout=30,
+    )
+    return result, json.loads(result.stdout)
+
+
+def test_staged_mode_reads_index_blob_even_when_worktree_was_cleaned(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init")
+    address = "10" + ".31.42.53"
+    path = repo / "deployment.txt"
+    path.write_text("endpoint=" + address, encoding="utf-8")
+    _git(repo, "add", path.name)
+    path.write_text("endpoint=<deployment-host>", encoding="utf-8")
+    result, payload = _run_guard(repo, "--staged")
+    assert result.returncode == 1 and payload["scan_mode"] == "staged-index"
+    assert payload["history_range"] == "skipped" and not payload["push_decision"]["normal_push_allowed"]
+    assert [(f["source"], f["label"]) for f in payload["findings"]] == [
+        ("staged-index", "private_ip_literal")
+    ]
+    assert address not in result.stdout
+    clean_result, clean = _run_guard(repo, "--skip-history")
+    assert clean_result.returncode == 0 and clean["finding_count"] == 0
+    assert "binary content is not inspected" in clean["content_scope"]
+
+
+def test_staged_mode_ignores_unstaged_changes_and_handles_sensitive_binary_files(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init")
+    path = repo / "deployment.txt"
+    path.write_text("endpoint=<deployment-host>", encoding="utf-8")
+    _git(repo, "add", path.name)
+    path.write_text("endpoint=" + "10" + ".31.42.53", encoding="utf-8")
+    result, payload = _run_guard(repo, "--staged")
+    assert result.returncode == 0 and payload["finding_count"] == 0
+    (repo / "credentials.pfx").write_bytes(b"\xff\x00")
+    _git(repo, "add", "credentials.pfx")
+    result, payload = _run_guard(repo, "--staged")
+    assert result.returncode == 1
+    assert [item["label"] for item in payload["findings"]] == ["credential_file"]
+
+
+def test_staged_mode_checks_unchanged_index_entries_and_accepts_skip_history(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init")
+    _git(repo, "config", "user.email", "test@example.invalid")
+    _git(repo, "config", "user.name", "Test User")
+    (repo / ".env").write_text("placeholder", encoding="utf-8")
+    _commit_all(repo, "existing configuration")
+    (repo / ".env").unlink()  # The index still has it; unrelated staged work must not hide it.
+    (repo / "README.md").write_text("new docs", encoding="utf-8")
+    _git(repo, "add", "README.md")
+    result, payload = _run_guard(repo, "--staged", "--skip-history")
+    assert result.returncode == 1 and payload["history_range"] == "skipped"
+    assert [(item["source"], item["label"], item["detail"]) for item in payload["findings"]] == [
+        ("staged-index", "environment_file", ".env")
+    ]
+
+
+def test_history_detects_empty_sensitive_file_that_was_added_then_removed(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init")
+    _git(repo, "config", "user.email", "test@example.invalid")
+    _git(repo, "config", "user.name", "Test User")
+    (repo / "README.md").write_text("baseline", encoding="utf-8")
+    _commit_all(repo, "baseline")
+    (repo / ".env.production").write_bytes(b"")
+    _commit_all(repo, "add configuration")
+    (repo / ".env.production").unlink()
+    _commit_all(repo, "remove configuration")
+    result, payload = _run_guard(repo, "--base", "HEAD~2")
+    assert result.returncode == 1
+    assert [(item["source"], item["label"]) for item in payload["findings"]] == [
+        ("history-path", "environment_file")
+    ]
 
 _DISALLOWED_PATH_PATTERNS = (
     (
@@ -109,6 +267,10 @@ def _tracked_text_files() -> list[tuple[str, str]]:
         path = PROJECT / rel
         try:
             files.append((rel, path.read_text(encoding="utf-8")))
+        except FileNotFoundError:
+            # Deleted paths remain in `git ls-files` until staged; there is no
+            # worktree text to scan for public hygiene.
+            continue
         except UnicodeDecodeError:
             continue
     return files
@@ -175,6 +337,41 @@ def _commit_all(
 ) -> None:
     _git(repo, "add", ".")
     _git(repo, "commit", "-m", message, env=env)
+
+
+def test_public_hygiene_script_scans_untracked_non_ascii_path(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init")
+    _git(repo, "config", "user.email", "test@example.invalid")
+    _git(repo, "config", "user.name", "Test User")
+
+    (repo / "README.md").write_text("baseline\n", encoding="utf-8")
+    _commit_all(repo, "baseline")
+
+    evidence_dir = repo / "한글 폴더"
+    evidence_dir.mkdir()
+    leaked_path = "C:" + "/Users/" + "localuser" + "/capture.png"
+    (evidence_dir / "증거.md").write_text(leaked_path, encoding="utf-8")
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(PROJECT / "scripts" / "review_public_hygiene.py"),
+            "--project",
+            str(repo),
+            "--redact-samples",
+        ],
+        text=True,
+        encoding="utf-8",
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+
+    assert result.returncode == 1
+    assert "untracked-tree" in result.stdout
+    assert "windows_user_path" in result.stdout
+    assert "Traceback" not in result.stderr
 
 
 def test_public_hygiene_script_flags_new_history_added_local_paths(tmp_path: Path) -> None:

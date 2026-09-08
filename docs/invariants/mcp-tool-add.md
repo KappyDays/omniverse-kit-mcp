@@ -8,8 +8,9 @@
 > Follow first. If you refer to this document without research,
 > Duplicate existing `@mcp.tool()` / Risk of selecting wrong Kit API.
 
-Adding a new MCP tool means modifying 8 places simultaneously + passing auto-regen catalog + drift test**
-3-step. If you miss even one place, `verify_mcp_sync.py` / drift pytest fails.
+Adding a new MCP tool means modifying 8 places simultaneously and passing
+auto-regeneration plus drift tests. If you miss even one place,
+`verify_mcp_sync.py` or drift pytest fails.
 
 ## Checklist for editing 8 places simultaneously
 
@@ -40,9 +41,12 @@ drift inspection
 ## Drift verification (required before commit)
 
 ```bash
+.venv/Scripts/python.exe scripts/generate_tool_catalog.py --check
 uv run pytest tests/unit/test_tools_registration.py tests/unit/test_tool_catalog_sync.py
 ```
 
+- `scripts/generate_tool_catalog.py --check` — Validate `docs/tool-catalog.md`
+without rewriting it
 - `tests/unit/test_tools_registration.py` — Registered tool set ↔ EXPECTED_*_TOOLS frozenset
 Exact match (FAIL for both missing/exceeded), plus `TOOL_METADATA` coverage
 - `tests/unit/test_tool_catalog_sync.py` — `docs/tool-catalog.md` is synchronous with the current registration state.

@@ -50,97 +50,97 @@ Scope: Includes only `.usd` directly under the model folder and excludes USD ins
 |  | Jackal | `jackal_basic.usd` ✓ | AMR/Mobile+Arm |
 |  | RidgebackFranka | `ridgeback_franka.usd` ✓ | AMR/Mobile+Arm |
 |  | RidgebackUr | `ridgeback_ur5.usd` ✓ | AMR/Mobile+Arm |
-| **comau** | n-220-27 | `n-220-27.usd` ✓ | industrial cancer |
+| **comau** | n-220-27 | `n-220-27.usd` ✓ | industrial arm |
 | **DeepRobotics** | Lite3 | `Lite3.usd` ✓ | 4 legs |
 |  | M20 | `M20.usd` ✓ | 4 legs |
 |  | X30 | `X30.usd` ✓ | 4 legs |
-| **Denso** | CobottaPro1300 | `cobotta_pro_1300.usd` ✓ | industrial cancer |
-|  | CobottaPro900 | `cobotta_pro_900.usd` ✓ | industrial cancer |
-| **Fanuc** | cr_50f_16b | `cr_50f_16b.usd` ✓ | industrial cancer |
-|  | crx10ia | `crx10ia.usd` ✓ | industrial cancer |
-|  | crx10ia_l | `crx10ia_l.usd` ✓ | industrial cancer |
-|  | crx10ia_lp | `crx10ia_lp.usd` ✓ | industrial cancer |
-|  | crx20ia_l | `crx20ia_l.usd` ✓ | industrial cancer |
-|  | crx30ia | `crx30ia.usd` ✓ | industrial cancer |
-|  | crx5ia | `crx5ia.usd` ✓ | industrial cancer |
-|  | er4ia | `er4ia.usd` ✓ | industrial cancer |
-|  | lrmate10-11a | `lrmate10-11a.usd` ✓ | industrial cancer |
-|  | lrmate10-11afc | `lrmate10-11afc.usd` ✓ | industrial cancer |
-|  | lrmate14-7d | `lrmate14-7d.usd` ✓ | industrial cancer |
-|  | lrmate200id | `lrmate200id.usd` ✓ | industrial cancer |
-|  | lrmate200id14l | `lrmate200id14l.usd` ✓ | industrial cancer |
-|  | lrmate200id4s | `lrmate200id4s.usd` ✓ | industrial cancer |
-|  | lrmate200id7c | `lrmate200id7c.usd` ✓ | industrial cancer |
-|  | lrmate200id7l | `lrmate200id7l.usd` ✓ | industrial cancer |
-|  | lrmate200id7lc | `lrmate200id7lc.usd` ✓ | industrial cancer |
-|  | lrmate200id7we | `lrmate200id7we.usd` ✓ | industrial cancer |
-|  | lrmate25-19a | `lrmate25-19a.usd` ✓ | industrial cancer |
-|  | lrmate25-19afc | `lrmate25-19afc.usd` ✓ | industrial cancer |
-|  | lrmate35-14a | `lrmate35-14a.usd` ✓ | industrial cancer |
-|  | m-1000_1000f-33a | `m-1000_1000f-33a.usd` ✓ | industrial cancer |
-|  | m-1000_550f-46a | `m-1000_550f-46a.usd` ✓ | industrial cancer |
-|  | m-2000_1200f-37a | `m-2000_1200f-37a.usd` ✓ | industrial cancer |
-|  | m-2000_1700f-47a | `m-2000_1700f-47a.usd` ✓ | industrial cancer |
-|  | m-2000_2300f-37a | `m-2000_2300f-37a.usd` ✓ | industrial cancer |
-|  | m-2000_900f-47a | `m-2000_900f-47a.usd` ✓ | industrial cancer |
-|  | m10_10-16d | `m10_10-16d.usd` ✓ | industrial cancer |
-|  | m10_12-14d | `m10_12-14d.usd` ✓ | industrial cancer |
-|  | m10_16-11d | `m10_16-11d.usd` ✓ | industrial cancer |
-|  | m10_8-20d | `m10_8-20d.usd` ✓ | industrial cancer |
-|  | m20_12-23d | `m20_12-23d.usd` ✓ | industrial cancer |
-|  | m20_25-18d | `m20_25-18d.usd` ✓ | industrial cancer |
-|  | m20_35-18d | `m20_35-18d.usd` ✓ | industrial cancer |
-|  | m710ic_12l | `m710ic_12l.usd` ✓ | industrial cancer |
-|  | m710ic_20l | `m710ic_20l.usd` ✓ | industrial cancer |
-|  | m710ic_20m | `m710ic_20m.usd` ✓ | industrial cancer |
-|  | m710ic_45m | `m710ic_45m.usd` ✓ | industrial cancer |
-|  | m710ic_50 | `m710ic_50.usd` ✓ | industrial cancer |
-|  | m710ic_50e | `m710ic_50e.usd` ✓ | industrial cancer |
-|  | m710ic_50s | `m710ic_50s.usd` ✓ | industrial cancer |
-|  | m710ic_70 | `m710ic_70.usd` ✓ | industrial cancer |
-|  | m710id_50m | `m710id_50m.usd` ✓ | industrial cancer |
-|  | m710id_70 | `m710id_70.usd` ✓ | industrial cancer |
-|  | m800_60_20b | `m800_60_20b.usd` ✓ | industrial cancer |
-|  | m900ia150p | `m900ia150p.usd` ✓ | industrial cancer |
-|  | m900ia200p | `m900ia200p.usd` ✓ | industrial cancer |
-|  | m900ib280 | `m900ib280.usd` ✓ | industrial cancer |
-|  | m900ib280l | `m900ib280l.usd` ✓ | industrial cancer |
-|  | m900ib330l | `m900ib330l.usd` ✓ | industrial cancer |
-|  | m900ib360e | `m900ib360e.usd` ✓ | industrial cancer |
-|  | m900ib400l | `m900ib400l.usd` ✓ | industrial cancer |
-|  | m900ib700 | `m900ib700.usd` ✓ | industrial cancer |
-|  | m900ib700e | `m900ib700e.usd` ✓ | industrial cancer |
-|  | m950_500f28a | `m950_500f28a.usd` ✓ | industrial cancer |
-|  | r1000ia_100f | `r1000ia_100f.usd` ✓ | industrial cancer |
-|  | r1000ia_130f | `r1000ia_130f.usd` ✓ | industrial cancer |
-|  | r1000ia_80f | `r1000ia_80f.usd` ✓ | industrial cancer |
-|  | r2000ic_100p | `r2000ic_100p.usd` ✓ | industrial cancer |
-|  | r2000ic_100ph | `r2000ic_100ph.usd` ✓ | industrial cancer |
-|  | r2000ic_125l | `r2000ic_125l.usd` ✓ | industrial cancer |
-|  | r2000ic_165f | `r2000ic_165f.usd` ✓ | industrial cancer |
-|  | r2000ic_165r | `r2000ic_165r.usd` ✓ | industrial cancer |
-|  | r2000ic_190s | `r2000ic_190s.usd` ✓ | industrial cancer |
-|  | r2000ic_190u | `r2000ic_190u.usd` ✓ | industrial cancer |
-|  | r2000ic_210f | `r2000ic_210f.usd` ✓ | industrial cancer |
-|  | r2000ic_210l | `r2000ic_210l.usd` ✓ | industrial cancer |
-|  | r2000ic_210r | `r2000ic_210r.usd` ✓ | industrial cancer |
-|  | r2000ic_210we | `r2000ic_210we.usd` ✓ | industrial cancer |
-|  | r2000ic_220u | `r2000ic_220u.usd` ✓ | industrial cancer |
-|  | r2000ic_240f | `r2000ic_240f.usd` ✓ | industrial cancer |
-|  | r2000ic_270f | `r2000ic_270f.usd` ✓ | industrial cancer |
-|  | r2000ic_270r | `r2000ic_270r.usd` ✓ | industrial cancer |
-|  | r2000id_100fh | `r2000id_100fh.usd` ✓ | industrial cancer |
-|  | r2000id_165fh | `r2000id_165fh.usd` ✓ | industrial cancer |
-|  | r2000id_210fh | `r2000id_210fh.usd` ✓ | industrial cancer |
-|  | sr12ia | `sr12ia.usd` ✓ | industrial cancer |
-|  | sr12iac | `sr12iac.usd` ✓ | industrial cancer |
-|  | sr20ia | `sr20ia.usd` ✓ | industrial cancer |
-|  | sr3ia | `sr3ia.usd` ✓ | industrial cancer |
-|  | sr3iac | `sr3iac.usd` ✓ | industrial cancer |
-|  | sr3iau | `sr3iau.usd` ✓ | industrial cancer |
-|  | sr6ia | `sr6ia.usd` ✓ | industrial cancer |
-|  | sr6iac | `sr6iac.usd` ✓ | industrial cancer |
-|  | sr9iar | `sr9iar.usd` ✓ | industrial cancer |
+| **Denso** | CobottaPro1300 | `cobotta_pro_1300.usd` ✓ | industrial arm |
+|  | CobottaPro900 | `cobotta_pro_900.usd` ✓ | industrial arm |
+| **Fanuc** | cr_50f_16b | `cr_50f_16b.usd` ✓ | industrial arm |
+|  | crx10ia | `crx10ia.usd` ✓ | industrial arm |
+|  | crx10ia_l | `crx10ia_l.usd` ✓ | industrial arm |
+|  | crx10ia_lp | `crx10ia_lp.usd` ✓ | industrial arm |
+|  | crx20ia_l | `crx20ia_l.usd` ✓ | industrial arm |
+|  | crx30ia | `crx30ia.usd` ✓ | industrial arm |
+|  | crx5ia | `crx5ia.usd` ✓ | industrial arm |
+|  | er4ia | `er4ia.usd` ✓ | industrial arm |
+|  | lrmate10-11a | `lrmate10-11a.usd` ✓ | industrial arm |
+|  | lrmate10-11afc | `lrmate10-11afc.usd` ✓ | industrial arm |
+|  | lrmate14-7d | `lrmate14-7d.usd` ✓ | industrial arm |
+|  | lrmate200id | `lrmate200id.usd` ✓ | industrial arm |
+|  | lrmate200id14l | `lrmate200id14l.usd` ✓ | industrial arm |
+|  | lrmate200id4s | `lrmate200id4s.usd` ✓ | industrial arm |
+|  | lrmate200id7c | `lrmate200id7c.usd` ✓ | industrial arm |
+|  | lrmate200id7l | `lrmate200id7l.usd` ✓ | industrial arm |
+|  | lrmate200id7lc | `lrmate200id7lc.usd` ✓ | industrial arm |
+|  | lrmate200id7we | `lrmate200id7we.usd` ✓ | industrial arm |
+|  | lrmate25-19a | `lrmate25-19a.usd` ✓ | industrial arm |
+|  | lrmate25-19afc | `lrmate25-19afc.usd` ✓ | industrial arm |
+|  | lrmate35-14a | `lrmate35-14a.usd` ✓ | industrial arm |
+|  | m-1000_1000f-33a | `m-1000_1000f-33a.usd` ✓ | industrial arm |
+|  | m-1000_550f-46a | `m-1000_550f-46a.usd` ✓ | industrial arm |
+|  | m-2000_1200f-37a | `m-2000_1200f-37a.usd` ✓ | industrial arm |
+|  | m-2000_1700f-47a | `m-2000_1700f-47a.usd` ✓ | industrial arm |
+|  | m-2000_2300f-37a | `m-2000_2300f-37a.usd` ✓ | industrial arm |
+|  | m-2000_900f-47a | `m-2000_900f-47a.usd` ✓ | industrial arm |
+|  | m10_10-16d | `m10_10-16d.usd` ✓ | industrial arm |
+|  | m10_12-14d | `m10_12-14d.usd` ✓ | industrial arm |
+|  | m10_16-11d | `m10_16-11d.usd` ✓ | industrial arm |
+|  | m10_8-20d | `m10_8-20d.usd` ✓ | industrial arm |
+|  | m20_12-23d | `m20_12-23d.usd` ✓ | industrial arm |
+|  | m20_25-18d | `m20_25-18d.usd` ✓ | industrial arm |
+|  | m20_35-18d | `m20_35-18d.usd` ✓ | industrial arm |
+|  | m710ic_12l | `m710ic_12l.usd` ✓ | industrial arm |
+|  | m710ic_20l | `m710ic_20l.usd` ✓ | industrial arm |
+|  | m710ic_20m | `m710ic_20m.usd` ✓ | industrial arm |
+|  | m710ic_45m | `m710ic_45m.usd` ✓ | industrial arm |
+|  | m710ic_50 | `m710ic_50.usd` ✓ | industrial arm |
+|  | m710ic_50e | `m710ic_50e.usd` ✓ | industrial arm |
+|  | m710ic_50s | `m710ic_50s.usd` ✓ | industrial arm |
+|  | m710ic_70 | `m710ic_70.usd` ✓ | industrial arm |
+|  | m710id_50m | `m710id_50m.usd` ✓ | industrial arm |
+|  | m710id_70 | `m710id_70.usd` ✓ | industrial arm |
+|  | m800_60_20b | `m800_60_20b.usd` ✓ | industrial arm |
+|  | m900ia150p | `m900ia150p.usd` ✓ | industrial arm |
+|  | m900ia200p | `m900ia200p.usd` ✓ | industrial arm |
+|  | m900ib280 | `m900ib280.usd` ✓ | industrial arm |
+|  | m900ib280l | `m900ib280l.usd` ✓ | industrial arm |
+|  | m900ib330l | `m900ib330l.usd` ✓ | industrial arm |
+|  | m900ib360e | `m900ib360e.usd` ✓ | industrial arm |
+|  | m900ib400l | `m900ib400l.usd` ✓ | industrial arm |
+|  | m900ib700 | `m900ib700.usd` ✓ | industrial arm |
+|  | m900ib700e | `m900ib700e.usd` ✓ | industrial arm |
+|  | m950_500f28a | `m950_500f28a.usd` ✓ | industrial arm |
+|  | r1000ia_100f | `r1000ia_100f.usd` ✓ | industrial arm |
+|  | r1000ia_130f | `r1000ia_130f.usd` ✓ | industrial arm |
+|  | r1000ia_80f | `r1000ia_80f.usd` ✓ | industrial arm |
+|  | r2000ic_100p | `r2000ic_100p.usd` ✓ | industrial arm |
+|  | r2000ic_100ph | `r2000ic_100ph.usd` ✓ | industrial arm |
+|  | r2000ic_125l | `r2000ic_125l.usd` ✓ | industrial arm |
+|  | r2000ic_165f | `r2000ic_165f.usd` ✓ | industrial arm |
+|  | r2000ic_165r | `r2000ic_165r.usd` ✓ | industrial arm |
+|  | r2000ic_190s | `r2000ic_190s.usd` ✓ | industrial arm |
+|  | r2000ic_190u | `r2000ic_190u.usd` ✓ | industrial arm |
+|  | r2000ic_210f | `r2000ic_210f.usd` ✓ | industrial arm |
+|  | r2000ic_210l | `r2000ic_210l.usd` ✓ | industrial arm |
+|  | r2000ic_210r | `r2000ic_210r.usd` ✓ | industrial arm |
+|  | r2000ic_210we | `r2000ic_210we.usd` ✓ | industrial arm |
+|  | r2000ic_220u | `r2000ic_220u.usd` ✓ | industrial arm |
+|  | r2000ic_240f | `r2000ic_240f.usd` ✓ | industrial arm |
+|  | r2000ic_270f | `r2000ic_270f.usd` ✓ | industrial arm |
+|  | r2000ic_270r | `r2000ic_270r.usd` ✓ | industrial arm |
+|  | r2000id_100fh | `r2000id_100fh.usd` ✓ | industrial arm |
+|  | r2000id_165fh | `r2000id_165fh.usd` ✓ | industrial arm |
+|  | r2000id_210fh | `r2000id_210fh.usd` ✓ | industrial arm |
+|  | sr12ia | `sr12ia.usd` ✓ | industrial arm |
+|  | sr12iac | `sr12iac.usd` ✓ | industrial arm |
+|  | sr20ia | `sr20ia.usd` ✓ | industrial arm |
+|  | sr3ia | `sr3ia.usd` ✓ | industrial arm |
+|  | sr3iac | `sr3iac.usd` ✓ | industrial arm |
+|  | sr3iau | `sr3iau.usd` ✓ | industrial arm |
+|  | sr6ia | `sr6ia.usd` ✓ | industrial arm |
+|  | sr6iac | `sr6iac.usd` ✓ | industrial arm |
+|  | sr9iar | `sr9iar.usd` ✓ | industrial arm |
 | **Flexiv** | Rizon4 | `flexiv_rizon4.usd` ✓ | cooperative arm |
 | **FrankaRobotics** | FactoryFranka | `factory_franka.usd` ✓ | cooperative arm |
 |  | FactoryFranka | `factory_franka_instanceable.usd` ✓ | cooperative arm |
@@ -176,15 +176,15 @@ Scope: Includes only `.usd` directly under the model folder and excludes USD ins
 |  | SimpleArticulation | `revolute_articulation.usd` ✓ | Training/Simulation |
 |  | SimpleArticulation | `simple_articulation.usd` ✓ | Training/Simulation |
 |  | Vehicle | `basic_vehicle_m.usd` ✓ | Training/Simulation |
-| **Kawasaki** | RS007L | `rs007l_onrobot_rg2.usd` ✓ | industrial cancer |
-|  | RS007N | `rs007n_onrobot_rg2.usd` ✓ | industrial cancer |
-|  | RS013N | `rs013n_onrobot_rg2.usd` ✓ | industrial cancer |
-|  | RS025N | `rs025n_onrobot_rg2.usd` ✓ | industrial cancer |
-|  | RS080N | `rs080n_onrobot_rg2.usd` ✓ | industrial cancer |
+| **Kawasaki** | RS007L | `rs007l_onrobot_rg2.usd` ✓ | industrial arm |
+|  | RS007N | `rs007n_onrobot_rg2.usd` ✓ | industrial arm |
+|  | RS013N | `rs013n_onrobot_rg2.usd` ✓ | industrial arm |
+|  | RS025N | `rs025n_onrobot_rg2.usd` ✓ | industrial arm |
+|  | RS080N | `rs080n_onrobot_rg2.usd` ✓ | industrial arm |
 | **Kinova** | Gen3 | `gen3n7_instanceable.usd` ✓ | cooperative arm |
 |  | Jaco2/J2N6S300 | `Jaco2/J2N6S300/j2n6s300_instanceable.usd` ✓ | cooperative arm |
 |  | Jaco2/J2N7S300 | `Jaco2/J2N7S300/j2n7s300_instanceable.usd` ✓ | cooperative arm |
-| **Kuka** | KR210_L150 | `kr210_l150.usd` ✓ | industrial cancer |
+| **Kuka** | KR210_L150 | `kr210_l150.usd` ✓ | industrial arm |
 | **Mecademic** | meca500 | `meca500.usda` ✓ | small industrial arm |
 | **NASA** | Ingenuity | `ingenuity.usd` ✓ | drone |
 | **NTNU** | ARL-Robot-1 | `arl_robot_1.usd` ✓ | Research AMR |
@@ -263,5 +263,5 @@ Scope: Includes only `.usd` directly under the model folder and excludes USD ins
 | **XHumanoid** | Tien Kung | `tienkung.usd` ✓ | humanoid |
 | **XiaoPeng** | PX5 | `px5.usd` ✓ | humanoid |
 |  | PX5 | `px5_without_housing.usd` ✓ | humanoid |
-| **Yaskawa** | Motoman Next/NEX10 | `Motoman Next/NEX10/NEX10_C00.usd` ✓ | industrial cancer |
-| **Yahboom** | Dofbot | `dofbot.usd` ✓ | education cancer |
+| **Yaskawa** | Motoman Next/NEX10 | `Motoman Next/NEX10/NEX10_C00.usd` ✓ | industrial arm |
+| **Yahboom** | Dofbot | `dofbot.usd` ✓ | education arm |

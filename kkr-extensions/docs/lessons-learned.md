@@ -18,16 +18,16 @@ Entry format (historical entries):
 
 ## 2026-05-04 — `branch/` External Kit app `.bat` direct execution fails (directory rename aftereffects)
 
-###L18. The absolute path of `[settings.app.exts.folders]` of `.kit` is stale after repo rename → dependency solver terminates immediately
+### L18. The absolute path of `[settings.app.exts.folders]` of `.kit` is stale after repo rename → dependency solver terminates immediately
 
 - **Cause**: Commit `be4aced refactor: rename Isaac-sim-MCP -> omniverse-kit-mcp` renames only the working directory, and the absolute path of `.kit` embedded in the external kit app build of `branch/` (`<old-repo>/kkr-extensions`, etc.) is missing from update. In the old path, only an empty folder remains, and the actual extension moves to `omniverse-kit-mcp/kkr-extensions/` → Kit does not find `omni.mycompany.*` in the ext folder → Solver terminates immediately.
 - **Files affected** (3 locations, all stale pattern):
-  -`branch/isaac-sim-standalone-5.1.0-windows-x86_64/apps/isaacsim.exp.full.kit` line 191
+  - `branch/isaac-sim-standalone-5.1.0-windows-x86_64/apps/isaacsim.exp.full.kit` line 191
   - `branch/kit-app-template/source/apps/kkr_usd_composer.kit` line 188 (hardlink with `_build/.../release/apps/`)
   - `branch/usd-composer-webrtc-streaming/kit-app-template/source/apps/kkr_usd_composer.kit` line 189 (old path is `isaac_extension`, but same stale pattern)
 - **Symptoms (actual measurement 2026-05-04)**:
   - Direct execution of `.bat` closes cmd window in about 3 seconds (before kit.exe shows GUI)
-  -stderr last line:
+  - stderr last line:
     ```
     [3,235ms] [Error] [omni.ext.plugin] Failed to resolve extension dependencies. Failure hints:
       [isaacsim.exp.full-5.1.0] dependency: 'omni.mycompany.navmesh_playground' = { version='^' } can't be satisfied. ...
@@ -38,7 +38,7 @@ Entry format (historical entries):
   - `%%` of `"%%~dp0apps/..."` in kkr_usd_composer.kit.bat line 3 is batch escape — evaluated normally as the second expansion within `call`. **Do not touch here** (First hypothesis, but wrong answer)
   - "Extension registry sync problem" / "registry URL incorrect" are also just post-symptoms — the `Synced registries: ... found N packages` message in the solver is normal, and the real cause is that the ext folder is an empty directory.
 - **Prevention of recurrence**:
-  - When renaming / repo moving a directory, read the `## .kit ext folder absolute path` section of [`docs/invariants/multi-app.md`](../../docs/invariants/multi-app.md)] before starting work.
+  - When renaming / repo moving a directory, read the `## .kit ext folder absolute path` section of [`docs/invariants/multi-app.md`](../../docs/invariants/multi-app.md) before starting work.
   - Batch detection of stale paths with `grep -rn '"<workspace>/' --include='*.kit' branch/` immediately after rename
   - Diagnostic/recovery procedure text: [`docs/runbooks/kit-dep-solver-fail.md`](../../docs/runbooks/kit-dep-solver-fail.md)
 - **Residual cleanup (concurrent processing on 2026-05-04)**:
@@ -49,7 +49,9 @@ Entry format (historical entries):
 
 ## 2026-04-24 — ProcessModule cold boot hang root cause
 
-### L17. Omission of `stdin` in `subprocess.Popen` = boot stop in MCP server child process- **Cause**: `subprocess.Popen(...)` of `src/omniverse_kit_mcp/modules/process_module.py::start()` does not specify the `stdin` factor. MCP server (`omniverse-kit-mcp`) is a stdio child of Claude Code, so stdin = MCP protocol two-way pipe. The child kit.exe inherits the pipe stdin → cold boot Attempts to read stdin at some init stage → indefinite block in the MCP pipe → the thread + join waiting threads all stop → the entire boot stops.
+### L17. Omission of `stdin` in `subprocess.Popen` = boot stop in MCP server child process
+
+- **Cause**: `subprocess.Popen(...)` of `src/omniverse_kit_mcp/modules/process_module.py::start()` does not specify the `stdin` factor. MCP server (`omniverse-kit-mcp`) is a stdio child of Claude Code, so stdin = MCP protocol two-way pipe. The child kit.exe inherits the pipe stdin → cold boot Attempts to read stdin at some init stage → indefinite block in the MCP pipe → the thread + join waiting threads all stop → the entire boot stops.
 - **Symptoms (actual hang twice on 2026-04-23, root cause confirmed on 2026-04-24)**:
   - `isaac_sim_start` response `status=timeout` (after 240s) or `status=still_loading`
   - PowerShell `Get-Process kit`: alive (PID normal), CPU < 5s (idle for 5 minutes), WS ~60MB (failed to boot)
@@ -76,7 +78,11 @@ Entry format (historical entries):
 
 ---
 
-## 2026-04-23 — NavMesh Playground (Phase J) implementation session### L15. `ext_ui_invoke` Real cause of "float division by zero" = Panel layout not initialized- **Cause**: `omni.kit.ui_test.input.emulate_mouse:49` calls `pos.x / window_width`. `window_width = ui.Workspace.get_main_window_width()` **returns 0 for 1 to 10 frames immediately after panel creation (or immediately after `extension_activate(reload=True)`) → `ZeroDivisionError`. OS window is normal (3864×2100, check `window_list`).
+## 2026-04-23 — NavMesh Playground (Phase J) implementation session
+
+### L15. `ext_ui_invoke` Real cause of "float division by zero" = Panel layout not initialized
+
+- **Cause**: `omni.kit.ui_test.input.emulate_mouse:49` calls `pos.x / window_width`. `window_width = ui.Workspace.get_main_window_width()` **returns 0 for 1 to 10 frames immediately after panel creation (or immediately after `extension_activate(reload=True)`) → `ZeroDivisionError`. OS window is normal (3864×2100, check `window_list`).
 - **Symptoms (Actual measurement 2026-04-23)**:
   - First `ext_ui_invoke` failure: HTTP 500 "float division by zero"
   - Recalling the same path also fails (workspace does not settle)
@@ -115,7 +121,7 @@ Entry format (historical entries):
   - When controller / usd_loader uses validation_api singleton, prevent dual-path drift by directly matching the method name + signature + response dict key with **service code SoT**. Example: `vr._job.get_status` (sync) vs `vr._job.status` (X). `_ANIM_GRAPH_SUFFIX` also follows character_service.py SoT.
   - If there are two types of paths (parent payload vs SkelRoot) like AgentRecord, separate them into separate fields (`prim_path` + `skel_root_path`) — Reusing a single field causes delete vs animation API conflict.
 
-###L7. `tasklist //FI "IMAGENAME eq kit.exe"` (git bash) is false negative
+### L7. `tasklist //FI "IMAGENAME eq kit.exe"` (git bash) is false negative
 
 - **Cause**: The `tasklist //FI` call in git bash has a timing/filter processing buggy. alive Kit also returns an empty result.
 - **Symptom**: During this session, all 8+ “silent crash” diagnoses were incorrect. Kit was alive (confirmed by PowerShell `Get-Process -Name kit` + MCP `simulation_get_status` 200 response).
@@ -125,7 +131,9 @@ Entry format (historical entries):
   - **`curl http://127.0.0.1:8111/validation/v1/health`** (200 = alive)
   - Never use `tasklist //FI` (git bash). Correction in `src/omniverse_kit_mcp/modules/CLAUDE.md §"ProcessModule hang recovery"`.
 
-###L8. `extension_ui_invoke` callback call inconsistency (after hot-reload)- **Cause**: Mouse event simulation of `omni.kit.ui_test.click` points to stale button widget reference when hot-reload accumulates (closure of previous panel instance).
+### L8. `extension_ui_invoke` callback call inconsistency (after hot-reload)
+
+- **Cause**: Mouse event simulation of `omni.kit.ui_test.click` points to stale button widget reference when hot-reload accumulates (closure of previous panel instance).
 - **Symptom**: ext_ui_invoke response OK + post_state normal, but button callback itself is not called (no carb.log_warn log, prim not created). User mouse direct click only stable.
 - **Prevention of recurrence**: Autonomous verification creates equivalent results through **MCP direct operation** (`stage_load_usd`, `character_load`, `navigation_*`, etc.) (spec §14 intent). Extension UI button is for user demonstration. Automatic verification is blocked when multiple `extension_ui_invoke` are used in the spec's scenarios YAML — Rewrite as an equivalent MCP action if necessary.
 
@@ -140,10 +148,10 @@ Entry format (historical entries):
   - MCP `extension_activate(ext_id, reload=True)` also does not cleanup sys.modules — same limitations as fswatcher
   - **Change verification pattern**: Call with a hard-coded marker (e.g. add a response field) to the code → If the marker is not visible, reload fails → Kit restart
 
-###L16. fswatcher auto reload + ui.Window orphan zombie
+### L16. fswatcher auto reload + ui.Window orphan zombie
 
 - **Cause**: omni.ext.plugin fswatcher automatically disable→enable when saving .py. Just calling `self._window.destroy()` from `on_shutdown` does not immediately unregister it from the window registry of `ui.Workspace`, but is processed at the **next update tick**. Next `on_startup` creates a new `ui.Window` with the same name within the same tick → 2 entries with the same name in the registry (OLD-being-destroyed + NEW).
--**Symptoms**:
+- **Symptoms**:
   - kit log: `[Warning] [omni.ui_query.query] found 2 windows named "<name>". Using first visible window found`
   - `extension_get_ui_tree` reports two matches as `matched_windows: ["<name>", "<name>"]`
   - When Walker walks OLD (visible), stale widget tree is returned → MCP UI automation calls old widget path → callback is not fired
@@ -178,14 +186,18 @@ Entry format (historical entries):
       jv = np.asarray(wv.joint_velocities, dtype=np.float32)
   else:
       jv = np.asarray(wv, dtype=np.float32)
-  ```### L11. CreatePayloadCommand silently fails when the nested parent is not created- **Cause**: When `CreatePayloadCommand(path_to="/World/People/People_01")` is called, if `/World/People` Xform does not exist, silent fail. prim not created, error not raised.
+  ```
+
+### L11. CreatePayloadCommand silently fails when the nested parent is not created
+
+- **Cause**: When `CreatePayloadCommand(path_to="/World/People/People_01")` is called, if `/World/People` Xform does not exist, silent fail. prim not created, error not raised.
 - **Symptom**: The callback log outputs "safe_load_usd_sync OK", but prim does not exist in the stage. It was caught next time by strengthening validation (raise if `prim.GetTypeName()` is empty).
 - **Prevention of recurrence**:
   - Automatic creation of nested intermediate Xform with `_ensure_parent_xform(stage, prim_path)`
   - Or use a simple 1-step path (`/World/People/People_01` instead of `/World/People_01`) — User Insight (same pattern as Load Warehouse)
   - When checking prim validity, only `IsValid()` is not enough — `GetTypeName()` is also verified
 
-###L12. `stage_capture_snapshot` glob `*` does not match `/`
+### L12. `stage_capture_snapshot` glob `*` does not match `/`
 
 - **Cause**: `*` of glob does not cross the path separator (`/`).
 - **Symptom**: `include_prim_patterns=["/World/People*"]` does not match `/World/People/People_01`.
@@ -195,13 +207,13 @@ Entry format (historical entries):
 
 ## 2026-04-22 — isaac_tutorial first implementation session
 
-###L1. Service signature is called as an assumption in the plan step
+### L1. Service signature is called as an assumption in the plan step
 
-**Cause**: Instead of directly checking the `validation_api.services.*` method signature, the calling code was written as “I would usually use this kwarg.” In reality, most methods have a single `request: dict` argument + Pydantic `ConfigDict(extra="forbid")` and one unfamiliar key will immediately throw a TypeError.
+- **Cause**: Instead of directly checking the `validation_api.services.*` method signature, the calling code was written as “I would usually use this kwarg.” In reality, most methods have a single `request: dict` argument + Pydantic `ConfigDict(extra="forbid")` and one unfamiliar key will immediately throw a TypeError.
 
 **Symptoms**:
--`StageService.load_usd() got an unexpected keyword argument 'url'`
--`TypeError: RobotService.__init__() missing 1 required positional argument: 'job_service'`
+- `StageService.load_usd() got an unexpected keyword argument 'url'`
+- `TypeError: RobotService.__init__() missing 1 required positional argument: 'job_service'`
 
 Both only work with the live kit. pytest cannot detect MagicMock because it accepts all signatures.
 
@@ -211,9 +223,9 @@ Both only work with the live kit. pytest cannot detect MagicMock because it acce
 3. To confirm the return, check the dict key with `grep "return {"`
 4. Assert **positional dict argument + correct key** in test (`call_args.args[0] == {...}` form)
 
-###L2. Trying to create a Service instance directly
+### L2. Trying to create a Service instance directly
 
-**Cause**: Instantiated without arg like `RobotService()`, `CharacterService()`. Actually `RobotService(job_service)`, `CharacterService(job_service, stage_service)` dependency chain.
+- **Cause**: Instantiated without arg like `RobotService()`, `CharacterService()`. Actually `RobotService(job_service)`, `CharacterService(job_service, stage_service)` dependency chain.
 
 **Symptom**: `TypeError: RobotService.__init__() missing 1 required positional argument: 'job_service'` (live Kit only)
 
@@ -223,9 +235,9 @@ Both only work with the live kit. pytest cannot detect MagicMock because it acce
 - This reuse guide is obsolete. Current extension policy is validation_api service import
   Instead, call the Kit SDK directly.
 
-###L3. Kit 107 omni.ui font atlas does not have CJK glyph
+### L3. Kit 107 omni.ui font atlas does not have CJK glyph
 
-**Cause**: Inserting Korean into UI label / tooltip / status. Kit 107 `omni.ui` font atlas only loads ASCII + Latin glyph when starting kit.exe, and there is no font replacement path at the time of Extension `on_startup`.
+- **Cause**: Inserting Korean into UI label / tooltip / status. Kit 107 `omni.ui` font atlas only loads ASCII + Latin glyph when starting kit.exe, and there is no font replacement path at the time of Extension `on_startup`.
 
 **Symptom**: All Korean characters are rendered as mojibake (□□□ / broken square). The function works, but the student cannot read it.
 
@@ -235,9 +247,9 @@ Both only work with the live kit. pytest cannot detect MagicMock because it acce
 - Korean is only allowed in docstring / code comment / git commit message (Kit Console output is OK, not UI widget)
 - Actual measurement: Inspection with `grep "[Hangul]" kkr-extensions/omni.mycompany.<ext>/`, leaving only the runtime string
 
-###L4. omni.ui widget cannot be unit verified in pytest
+### L4. omni.ui widget cannot be unit verified in pytest
 
-**Cause**: Attempting to write a pytest test in a UI panel (env_setup_panel, steps_panel, main_window). `omni.ui` is an empty ModuleType stubbed in conftest.py — does not simulate the actual behavior of the widget.
+- **Cause**: Attempting to write a pytest test in a UI panel (env_setup_panel, steps_panel, main_window). `omni.ui` is an empty ModuleType stubbed in conftest.py — does not simulate the actual behavior of the widget.
 
 **Symptom**: UI-related tests such as `assert btn.text == "..."` are in the state of “the test passes, but the actual behavior is unknown.” Or the import fails altogether due to stub limitations.
 
@@ -246,9 +258,9 @@ Both only work with the live kit. pytest cannot detect MagicMock because it acce
 - The UI part is verified with **live Kit + Extension’s unique QA_CHECKLIST**
 - The stub in conftest.py is at the “import only” level — it is stated in the comment that it is not for verifying widget behavior.
 
-###L5. New extension is independent structure (policy)
+### L5. New extension is independent structure (policy)
 
-**Cause**: When initially designing `isaac_tutorial`, "validation_api services in-process import" was suggested as the default pattern. But this is due to the special situation of tutorial_ext (heavy orchestration — office load, sit_on_prim, NavMesh navigate needs to be reused).
+- **Cause**: When initially designing `isaac_tutorial`, "validation_api services in-process import" was suggested as the default pattern. But this is due to the special situation of tutorial_ext (heavy orchestration — office load, sit_on_prim, NavMesh navigate needs to be reused).
 
 **Symptom**: If all new extensions follow this pattern, the dependency graph increases, student distribution 2-Extension is required, and validation_api updates risk breaking downstream.**Reoccurrence Prevention (Policy)**:
 - New Extension calls **Kit SDK directly (independent structure)** by default
@@ -257,7 +269,9 @@ Both only work with the live kit. pytest cannot detect MagicMock because it acce
   Implemented by direct call
 - Copy and paste the “New Independent Extension Skeleton” template from `extension-basics.md` when starting a new extension.
 
-### L6. Large single CLAUDE.md is not maintained**Cause**: `kkr-extensions/CLAUDE.md` contains all validation_api internal implementation + domain trap + Extension common rules + tutorial_ext section in a single file, resulting in a bloat of 275+ lines.
+### L6. Large single CLAUDE.md is not maintained
+
+- **Cause**: `kkr-extensions/CLAUDE.md` contains all validation_api internal implementation + domain trap + Extension common rules + tutorial_ext section in a single file, resulting in a bloat of 275+ lines.
 
 **Symptoms**:
 - It is difficult for the person creating a new extension to determine “what to read” (even unrelated content in validation_api is read)

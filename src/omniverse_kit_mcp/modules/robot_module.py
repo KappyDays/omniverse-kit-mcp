@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from contextvars import ContextVar
 from typing import Any
 
@@ -243,15 +243,15 @@ _KNOWN_DYNAMIC_TIMEOUT_PROFILE_REASONS = {
 _KNOWN_PICK_PLACE_BLOCKER_PROFILE_REASONS = {
     # Direct live playback blocker evidence is recorded in
     # docs/artifacts/robot-pickplace/robot-arm-mcp-probe-matrix-2026-06-15.md.
-    # These rows are about manipulation playback proof only; they do not change
+    # These rows are about manipulation playback validation only; they do not change
     # probe-level MCP controllability claims.
     "franka_panda": (
-        "profile-selected playback repeatability proof failed on cycle 2: "
+        "profile-selected playback repeatability validation failed on cycle 2: "
         "the cache-fix rerun avoided the prior ParallelGripper NoneType crash "
-        "but failed with insufficient lift for durable proof"
+        "but failed with insufficient lift for durable validation"
     ),
     "factory_franka": (
-        "direct Franka-family playback trials reached no durable lift/place proof, "
+        "direct Franka-family playback trials reached no durable lift/place validation, "
         "and a deeper combined-Z offset trial degraded simulation/status/log calls"
     ),
 }
@@ -313,16 +313,12 @@ class RobotModule:
             known_dynamic_timeout_reasons = {
                 profile.profile_name: reason
                 for profile in profiles
-                if (reason := _known_dynamic_timeout_reason(profile.profile_name))
-                is not None
+                if (reason := _known_dynamic_timeout_reason(profile.profile_name)) is not None
             }
             known_pick_place_blocker_reasons = {
                 profile.profile_name: reason
                 for profile in profiles
-                if (
-                    reason := _known_pick_place_blocker_reason(profile.profile_name)
-                )
-                is not None
+                if (reason := _known_pick_place_blocker_reason(profile.profile_name)) is not None
             }
             static_only_probe_profiles = tuple(known_dynamic_timeout_reasons.keys())
             dynamic_probe_profiles = tuple(
@@ -373,22 +369,16 @@ class RobotModule:
                         for profile in profiles
                         if profile.support_status == "profile_only"
                     ),
-                    known_dynamic_timeout_profiles=tuple(
-                        known_dynamic_timeout_reasons.keys()
-                    ),
+                    known_dynamic_timeout_profiles=tuple(known_dynamic_timeout_reasons.keys()),
                     known_dynamic_timeout_profile_reasons=known_dynamic_timeout_reasons,
                     dynamic_probe_recommended_profiles=dynamic_probe_profiles,
                     static_only_probe_recommended_profiles=static_only_probe_profiles,
-                    recommended_probe_mode_by_profile=(
-                        recommended_probe_mode_by_profile
-                    ),
+                    recommended_probe_mode_by_profile=(recommended_probe_mode_by_profile),
                     recommended_probe_mode_reasons=recommended_probe_mode_reasons,
                     known_pick_place_blocker_profiles=tuple(
                         known_pick_place_blocker_reasons.keys()
                     ),
-                    known_pick_place_blocker_profile_reasons=(
-                        known_pick_place_blocker_reasons
-                    ),
+                    known_pick_place_blocker_profile_reasons=(known_pick_place_blocker_reasons),
                     profiles=profiles,
                 ),
                 started_ms=started,
@@ -408,12 +398,14 @@ class RobotModule:
     ) -> ModuleResult[RobotLoadResult]:
         started = int(time.time() * 1000)
         try:
-            raw = await self._client.robot_load({
-                "usd_url": request.usd_url,
-                "prim_path": request.prim_path,
-                "position": list(request.position) if request.position else None,
-                "rotation": list(request.rotation) if request.rotation else None,
-            })
+            raw = await self._client.robot_load(
+                {
+                    "usd_url": request.usd_url,
+                    "prim_path": request.prim_path,
+                    "position": list(request.position) if request.position else None,
+                    "rotation": list(request.rotation) if request.rotation else None,
+                }
+            )
             return ok_result(
                 RobotLoadResult(
                     ok=raw.get("ok", True),
@@ -422,9 +414,7 @@ class RobotModule:
                     type_name=raw.get("type_name", "unknown"),
                     has_articulation=raw.get("has_articulation", False),
                     diagnostics=(
-                        dict(raw["diagnostics"])
-                        if isinstance(raw.get("diagnostics"), dict)
-                        else {}
+                        dict(raw["diagnostics"]) if isinstance(raw.get("diagnostics"), dict) else {}
                     ),
                 ),
                 started_ms=started,
@@ -469,9 +459,7 @@ class RobotModule:
                     prim_path=raw.get("prim_path", prim_path),
                     positions=positions,
                     diagnostics=(
-                        dict(raw["diagnostics"])
-                        if isinstance(raw.get("diagnostics"), dict)
-                        else {}
+                        dict(raw["diagnostics"]) if isinstance(raw.get("diagnostics"), dict) else {}
                     ),
                 ),
                 started_ms=started,
@@ -568,18 +556,18 @@ class RobotModule:
     ) -> ModuleResult[JointPositionsSetResult]:
         started = int(time.time() * 1000)
         try:
-            raw = await self._client.robot_set_joint_positions({
-                "prim_path": request.prim_path,
-                "positions": list(request.positions),
-            })
+            raw = await self._client.robot_set_joint_positions(
+                {
+                    "prim_path": request.prim_path,
+                    "positions": list(request.positions),
+                }
+            )
             return ok_result(
                 JointPositionsSetResult(
                     prim_path=raw.get("prim_path", request.prim_path),
                     positions_count=int(raw.get("positions_count", len(request.positions))),
                     diagnostics=(
-                        dict(raw["diagnostics"])
-                        if isinstance(raw.get("diagnostics"), dict)
-                        else {}
+                        dict(raw["diagnostics"]) if isinstance(raw.get("diagnostics"), dict) else {}
                     ),
                 ),
                 started_ms=started,
@@ -610,20 +598,20 @@ class RobotModule:
     ) -> ModuleResult[RobotNavigateResult]:
         started = int(time.time() * 1000)
         try:
-            raw = await self._client.robot_navigate({
-                "prim_path": request.prim_path,
-                "target": list(request.target),
-                "duration_s": request.duration_s,
-            })
+            raw = await self._client.robot_navigate(
+                {
+                    "prim_path": request.prim_path,
+                    "target": list(request.target),
+                    "duration_s": request.duration_s,
+                }
+            )
             return ok_result(
                 RobotNavigateResult(
                     job_id=raw["job_id"],
                     prim_path=raw.get("prim_path", request.prim_path),
                     target=tuple(raw.get("target", list(request.target))),
                     diagnostics=(
-                        dict(raw["diagnostics"])
-                        if isinstance(raw.get("diagnostics"), dict)
-                        else {}
+                        dict(raw["diagnostics"]) if isinstance(raw.get("diagnostics"), dict) else {}
                     ),
                 ),
                 started_ms=started,
@@ -655,11 +643,13 @@ class RobotModule:
     ) -> ModuleResult[RobotNavigatePathResult]:
         started = int(time.time() * 1000)
         try:
-            raw = await self._client.robot_navigate_path({
-                "prim_path": request.prim_path,
-                "points": [list(p) for p in request.waypoints],
-                "duration_s": request.duration_s,
-            })
+            raw = await self._client.robot_navigate_path(
+                {
+                    "prim_path": request.prim_path,
+                    "points": [list(p) for p in request.waypoints],
+                    "duration_s": request.duration_s,
+                }
+            )
             return ok_result(
                 RobotNavigatePathResult(
                     job_id=raw["job_id"],
@@ -667,9 +657,7 @@ class RobotModule:
                     num_waypoints=int(raw.get("num_waypoints", len(request.waypoints))),
                     duration_s=float(raw.get("duration_s", request.duration_s)),
                     diagnostics=(
-                        dict(raw["diagnostics"])
-                        if isinstance(raw.get("diagnostics"), dict)
-                        else {}
+                        dict(raw["diagnostics"]) if isinstance(raw.get("diagnostics"), dict) else {}
                     ),
                 ),
                 started_ms=started,
@@ -702,11 +690,13 @@ class RobotModule:
     ) -> ModuleResult[RobotGripperControlResult]:
         started = int(time.time() * 1000)
         try:
-            raw = await self._client.robot_gripper_control({
-                "prim_path": request.prim_path,
-                "action": request.action,
-                "target": request.target,
-            })
+            raw = await self._client.robot_gripper_control(
+                {
+                    "prim_path": request.prim_path,
+                    "action": request.action,
+                    "target": request.target,
+                }
+            )
             return ok_result(
                 RobotGripperControlResult(
                     prim_path=raw.get("prim_path", request.prim_path),
@@ -718,9 +708,7 @@ class RobotModule:
                     ),
                     dof_count=int(raw.get("dof_count", 0)),
                     diagnostics=(
-                        dict(raw["diagnostics"])
-                        if isinstance(raw.get("diagnostics"), dict)
-                        else {}
+                        dict(raw["diagnostics"]) if isinstance(raw.get("diagnostics"), dict) else {}
                     ),
                 ),
                 started_ms=started,
@@ -755,12 +743,14 @@ class RobotModule:
     ) -> ModuleResult[RobotSetEETargetResult]:
         started = int(time.time() * 1000)
         try:
-            raw = await self._client.robot_set_ee_target({
-                "prim_path": request.prim_path,
-                "target_pose": list(request.target_pose),
-                "robot_description": request.robot_description,
-                "end_effector_frame": request.end_effector_frame,
-            })
+            raw = await self._client.robot_set_ee_target(
+                {
+                    "prim_path": request.prim_path,
+                    "target_pose": list(request.target_pose),
+                    "robot_description": request.robot_description,
+                    "end_effector_frame": request.end_effector_frame,
+                }
+            )
             pose = raw.get("target_pose", list(request.target_pose))
             return ok_result(
                 RobotSetEETargetResult(
@@ -774,9 +764,7 @@ class RobotModule:
                     ik_success=bool(raw.get("ik_success", False)),
                     solution=tuple(float(v) for v in raw.get("solution", ())),
                     diagnostics=(
-                        dict(raw["diagnostics"])
-                        if isinstance(raw.get("diagnostics"), dict)
-                        else {}
+                        dict(raw["diagnostics"]) if isinstance(raw.get("diagnostics"), dict) else {}
                     ),
                 ),
                 started_ms=started,
@@ -829,9 +817,7 @@ class RobotModule:
                     orientation=tuple(float(v) for v in orientation),  # type: ignore[arg-type]
                     source=str(raw.get("source", "")),
                     diagnostics=(
-                        dict(raw["diagnostics"])
-                        if isinstance(raw.get("diagnostics"), dict)
-                        else {}
+                        dict(raw["diagnostics"]) if isinstance(raw.get("diagnostics"), dict) else {}
                     ),
                 ),
                 started_ms=started,
@@ -852,7 +838,9 @@ class RobotModule:
                 ),
             )
             return error_result(
-                str(exc), started_ms=started, exc=exc,
+                str(exc),
+                started_ms=started,
+                exc=exc,
                 error_code=error_code,
                 data=data,
             )
@@ -865,9 +853,7 @@ class RobotModule:
         started = int(time.time() * 1000)
         profile = get_robot_arm_profile(request.profile_name)
         if profile is None:
-            data = _build_unknown_profile_result(
-                _unknown_robot_arm_profile(request.profile_name)
-            )
+            data = _build_unknown_profile_result(_unknown_robot_arm_profile(request.profile_name))
             return error_result(
                 f"Unknown robot arm profile: {data.profile_name}",
                 started_ms=started,
@@ -909,7 +895,7 @@ class RobotModule:
                     timeout=request.timeout_s,
                 )
             except asyncio.TimeoutError:
-                checks = {
+                timeout_checks = {
                     "probe_timeout": _probe_timeout_check(
                         timeout_s=request.timeout_s,
                         timeout_kind="single_profile",
@@ -921,8 +907,8 @@ class RobotModule:
                     cleanup=request.cleanup,
                     progress=progress,
                 )
-                checks.update(timeout_cleanup)
-                result = _build_probe_result(profile, prim_path, checks)
+                timeout_checks.update(timeout_cleanup)
+                result = _build_probe_result(profile, prim_path, timeout_checks)
                 return ok_result(result, started_ms=started)
             finally:
                 _PROBE_PROGRESS.reset(progress_token)
@@ -930,9 +916,7 @@ class RobotModule:
         checks: dict[str, RobotProbeCheck] = {}
         joint_config: JointConfig | None = None
         joint_positions: JointPositions | None = None
-        effective_dynamic_checks = (
-            request.dynamic_checks and not static_only_known_timeout
-        )
+        effective_dynamic_checks = request.dynamic_checks and not static_only_known_timeout
 
         if request.reset_stage:
             _set_probe_phase("stage_reset_stop")
@@ -1189,19 +1173,21 @@ class RobotModule:
             if request.status_filter:
                 allowed = {status.lower() for status in request.status_filter}
                 profiles = [
-                    profile for profile in profiles
+                    profile
+                    for profile in profiles
                     if _profile_is_unknown(profile)
                     or str(getattr(profile, "support_status", "")).lower() in allowed
                 ]
             if request.family_filter:
                 allowed = {family.lower() for family in request.family_filter}
                 profiles = [
-                    profile for profile in profiles
+                    profile
+                    for profile in profiles
                     if _profile_is_unknown(profile)
                     or str(getattr(profile, "family", "")).lower() in allowed
                 ]
             if request.limit is not None:
-                profiles = profiles[:max(0, request.limit)]
+                profiles = profiles[: max(0, request.limit)]
 
             batch_deadline = (
                 time.monotonic() + request.batch_timeout_s
@@ -1287,7 +1273,7 @@ class RobotModule:
                     if abort_reason is not None:
                         results.extend(
                             _build_batch_aborted_results(
-                                profiles[index + 1:],
+                                profiles[index + 1 :],
                                 blocked_by_profile=profile.profile_name,
                                 reason=abort_reason,
                                 checks=profile_result.checks,
@@ -1323,10 +1309,7 @@ class RobotModule:
                             ok=False,
                             skipped=False,
                             error_code="ROBOT_PROBE_PROFILE_EMPTY_RESULT",
-                            message=(
-                                "Profile probe returned ok=true without a "
-                                "result payload"
-                            ),
+                            message=("Profile probe returned ok=true without a result payload"),
                             evidence={
                                 "batch_profile": profile.profile_name,
                                 "hard_failure": True,
@@ -1350,12 +1333,8 @@ class RobotModule:
                     profile_names=request.profile_names,
                     status_filter=request.status_filter,
                     family_filter=request.family_filter,
-                    mcp_controllability_counts=summary[
-                        "mcp_controllability_counts"
-                    ],
-                    mcp_controllability_profiles=summary[
-                        "mcp_controllability_profiles"
-                    ],
+                    mcp_controllability_counts=summary["mcp_controllability_counts"],
+                    mcp_controllability_profiles=summary["mcp_controllability_profiles"],
                     probe_capability_level_name_counts=summary[
                         "probe_capability_level_name_counts"
                     ],
@@ -1368,30 +1347,20 @@ class RobotModule:
                     pick_place_validation_status_profiles=summary[
                         "pick_place_validation_status_profiles"
                     ],
-                    unsupported_capability_counts=summary[
-                        "unsupported_capability_counts"
-                    ],
+                    unsupported_capability_counts=summary["unsupported_capability_counts"],
                     timed_out_profiles=summary["timed_out_profiles"],
                     batch_timeout_profiles=summary["batch_timeout_profiles"],
                     batch_aborted_profiles=summary["batch_aborted_profiles"],
                     blocked_profiles=summary["blocked_profiles"],
                     hard_failure_profiles=summary["hard_failure_profiles"],
-                    lifecycle_recovery_profiles=summary[
-                        "lifecycle_recovery_profiles"
-                    ],
-                    unsupported_capability_profiles=summary[
-                        "unsupported_capability_profiles"
-                    ],
-                    ik_target_failure_profiles=summary[
-                        "ik_target_failure_profiles"
-                    ],
+                    lifecycle_recovery_profiles=summary["lifecycle_recovery_profiles"],
+                    unsupported_capability_profiles=summary["unsupported_capability_profiles"],
+                    ik_target_failure_profiles=summary["ik_target_failure_profiles"],
                     static_metadata_profiles=summary["static_metadata_profiles"],
                     known_dynamic_timeout_routed_profiles=summary[
                         "known_dynamic_timeout_routed_profiles"
                     ],
-                    dynamic_joint_control_profiles=summary[
-                        "dynamic_joint_control_profiles"
-                    ],
+                    dynamic_joint_control_profiles=summary["dynamic_joint_control_profiles"],
                     results=tuple(results),
                 ),
                 started_ms=started,
@@ -1498,7 +1467,9 @@ class RobotModule:
             message=message,
             evidence={
                 "joint_index": idx,
-                "joint_name": joint_config.dof_names[idx] if len(joint_config.dof_names) > idx else "",
+                "joint_name": joint_config.dof_names[idx]
+                if len(joint_config.dof_names) > idx
+                else "",
                 "original": original[idx],
                 "target": target,
                 "readback": readback_value,
@@ -1573,12 +1544,9 @@ class RobotModule:
                 ),
             )
             last_result = result
-            if (
-                first_non_unsupported_result is None
-                and not _module_result_looks_unsupported(
-                    result,
-                    _IK_UNSUPPORTED_MARKERS,
-                )
+            if first_non_unsupported_result is None and not _module_result_looks_unsupported(
+                result,
+                _IK_UNSUPPORTED_MARKERS,
             ):
                 first_non_unsupported_result = result
             if result.ok and result.data is not None:
@@ -1627,12 +1595,9 @@ class RobotModule:
             attempted_frames.append(frame)
             result = await self.get_ee_pose(meta, prim_path, frame)
             last_result = result
-            if (
-                first_non_unsupported_result is None
-                and not _module_result_looks_unsupported(
-                    result,
-                    _EE_POSE_UNSUPPORTED_MARKERS,
-                )
+            if first_non_unsupported_result is None and not _module_result_looks_unsupported(
+                result,
+                _EE_POSE_UNSUPPORTED_MARKERS,
             ):
                 first_non_unsupported_result = result
             if result.ok and result.data is not None:
@@ -1743,22 +1708,24 @@ class RobotModule:
         request: RobotDrivePhysicsRequest,
     ) -> ModuleResult[RobotDrivePhysicsResult]:
         """Drive a wheel-based articulation along ``waypoints`` via
-        DifferentialController + Pure Pursuit (spec §8.2). Returns Job
+        DifferentialController + Pure Pursuit. Returns Job
         ``{job_id}``; poll ``job_status``. Requires timeline playing (R2).
         """
         started = int(time.time() * 1000)
         try:
-            raw = await self._client.robot_drive_physics({
-                "prim_path": request.prim_path,
-                "waypoints": [list(p) for p in request.waypoints],
-                "max_linear": request.max_linear,
-                "max_angular": request.max_angular,
-                "wheel_radius": request.wheel_radius,
-                "wheel_base": request.wheel_base,
-                "arrival_tolerance": request.arrival_tolerance,
-                "timeout_s": request.timeout_s,
-                "lookahead": request.lookahead,
-            })
+            raw = await self._client.robot_drive_physics(
+                {
+                    "prim_path": request.prim_path,
+                    "waypoints": [list(p) for p in request.waypoints],
+                    "max_linear": request.max_linear,
+                    "max_angular": request.max_angular,
+                    "wheel_radius": request.wheel_radius,
+                    "wheel_base": request.wheel_base,
+                    "arrival_tolerance": request.arrival_tolerance,
+                    "timeout_s": request.timeout_s,
+                    "lookahead": request.lookahead,
+                }
+            )
             if not raw.get("ok", False):
                 error_code = "ROBOT_DRIVE_PHYSICS_ERROR"
                 message = str(raw.get("reason", "drive_physics failed"))
@@ -1785,9 +1752,7 @@ class RobotModule:
                     job_id=str(raw.get("job_id", "")),
                     prim_path=raw.get("prim_path", request.prim_path),
                     diagnostics=(
-                        dict(raw["diagnostics"])
-                        if isinstance(raw.get("diagnostics"), dict)
-                        else {}
+                        dict(raw["diagnostics"]) if isinstance(raw.get("diagnostics"), dict) else {}
                     ),
                 ),
                 started_ms=started,
@@ -1820,32 +1785,34 @@ class RobotModule:
         """Run Isaac Sim's official Franka PickPlaceController against an object."""
         started = int(time.time() * 1000)
         try:
-            raw = await self._client.robot_run_franka_pick_place({
-                "robot_prim_path": request.robot_prim_path,
-                "object_prim_path": request.object_prim_path,
-                "target_position": list(request.target_position),
-                "robot_description": request.robot_description,
-                "picking_position": (
-                    list(request.picking_position)
-                    if request.picking_position is not None
-                    else None
-                ),
-                "end_effector_initial_height": request.end_effector_initial_height,
-                "end_effector_offset": (
-                    list(request.end_effector_offset)
-                    if request.end_effector_offset is not None
-                    else None
-                ),
-                "end_effector_orientation": (
-                    list(request.end_effector_orientation)
-                    if request.end_effector_orientation is not None
-                    else None
-                ),
-                "events_dt": list(request.events_dt) if request.events_dt is not None else None,
-                "max_steps": request.max_steps,
-                "position_tolerance": request.position_tolerance,
-                "lift_height_tolerance": request.lift_height_tolerance,
-            })
+            raw = await self._client.robot_run_franka_pick_place(
+                {
+                    "robot_prim_path": request.robot_prim_path,
+                    "object_prim_path": request.object_prim_path,
+                    "target_position": list(request.target_position),
+                    "robot_description": request.robot_description,
+                    "picking_position": (
+                        list(request.picking_position)
+                        if request.picking_position is not None
+                        else None
+                    ),
+                    "end_effector_initial_height": request.end_effector_initial_height,
+                    "end_effector_offset": (
+                        list(request.end_effector_offset)
+                        if request.end_effector_offset is not None
+                        else None
+                    ),
+                    "end_effector_orientation": (
+                        list(request.end_effector_orientation)
+                        if request.end_effector_orientation is not None
+                        else None
+                    ),
+                    "events_dt": list(request.events_dt) if request.events_dt is not None else None,
+                    "max_steps": request.max_steps,
+                    "position_tolerance": request.position_tolerance,
+                    "lift_height_tolerance": request.lift_height_tolerance,
+                }
+            )
             result = RobotFrankaPickPlaceResult(
                 ok=bool(raw.get("ok", False)),
                 robot_prim_path=str(raw.get("robot_prim_path", request.robot_prim_path)),
@@ -1872,26 +1839,32 @@ class RobotModule:
                     float(v) for v in raw.get("object_bbox_size", (0.0, 0.0, 0.0))
                 ),  # type: ignore[arg-type]
                 picking_position=tuple(
-                    float(v) for v in raw.get("picking_position", request.picking_position or (0.0, 0.0, 0.0))
+                    float(v)
+                    for v in raw.get(
+                        "picking_position", request.picking_position or (0.0, 0.0, 0.0)
+                    )
                 ),  # type: ignore[arg-type]
                 picking_position_source=str(raw.get("picking_position_source", "unknown")),
                 end_effector_initial_height=float(
-                    raw.get("end_effector_initial_height", request.end_effector_initial_height or 0.0)
+                    raw.get(
+                        "end_effector_initial_height", request.end_effector_initial_height or 0.0
+                    )
                 ),
                 end_effector_initial_height_source=str(
                     raw.get("end_effector_initial_height_source", "unknown")
                 ),
                 end_effector_orientation=(
-                    tuple(float(v) for v in raw["end_effector_orientation"])
+                    (
+                        float(raw["end_effector_orientation"][0]),
+                        float(raw["end_effector_orientation"][1]),
+                        float(raw["end_effector_orientation"][2]),
+                        float(raw["end_effector_orientation"][3]),
+                    )
                     if raw.get("end_effector_orientation") is not None
                     else None
-                ),  # type: ignore[arg-type]
-                diagnostics=dict(raw.get("diagnostics", {})),
-                reason=(
-                    str(raw.get("reason"))
-                    if raw.get("reason") is not None
-                    else None
                 ),
+                diagnostics=dict(raw.get("diagnostics", {})),
+                reason=(str(raw.get("reason")) if raw.get("reason") is not None else None),
             )
             if not result.ok:
                 return fail_result(
@@ -1924,41 +1897,43 @@ class RobotModule:
         """Install a playback-tick Franka pick/place demo controlled by GUI Play."""
         started = int(time.time() * 1000)
         try:
-            raw = await self._client.robot_install_franka_pick_place_playback_demo({
-                "robot_prim_path": request.robot_prim_path,
-                "object_prim_path": request.object_prim_path,
-                "target_position": list(request.target_position),
-                "object_initial_position": list(request.object_initial_position),
-                "object_size": request.object_size,
-                "object_asset_url": request.object_asset_url,
-                "max_grasp_width_m": request.max_grasp_width_m,
-                "fit_clearance_m": request.fit_clearance_m,
-                "grid_asset_url": request.grid_asset_url
-                or resolve_catalog_asset_url("environments", _DEFAULT_DEMO_GRID_CATALOG_PATH),
-                "robot_description": request.robot_description,
-                "picking_position": (
-                    list(request.picking_position)
-                    if request.picking_position is not None
-                    else None
-                ),
-                "end_effector_initial_height": request.end_effector_initial_height,
-                "end_effector_offset": (
-                    list(request.end_effector_offset)
-                    if request.end_effector_offset is not None
-                    else None
-                ),
-                "end_effector_orientation": (
-                    list(request.end_effector_orientation)
-                    if request.end_effector_orientation is not None
-                    else None
-                ),
-                "events_dt": list(request.events_dt) if request.events_dt is not None else None,
-                "max_steps": request.max_steps,
-                "position_tolerance": request.position_tolerance,
-                "lift_height_tolerance": request.lift_height_tolerance,
-                "create_demo_scene": request.create_demo_scene,
-                "reset_on_play": request.reset_on_play,
-            })
+            raw = await self._client.robot_install_franka_pick_place_playback_demo(
+                {
+                    "robot_prim_path": request.robot_prim_path,
+                    "object_prim_path": request.object_prim_path,
+                    "target_position": list(request.target_position),
+                    "object_initial_position": list(request.object_initial_position),
+                    "object_size": request.object_size,
+                    "object_asset_url": request.object_asset_url,
+                    "max_grasp_width_m": request.max_grasp_width_m,
+                    "fit_clearance_m": request.fit_clearance_m,
+                    "grid_asset_url": request.grid_asset_url
+                    or resolve_catalog_asset_url("environments", _DEFAULT_DEMO_GRID_CATALOG_PATH),
+                    "robot_description": request.robot_description,
+                    "picking_position": (
+                        list(request.picking_position)
+                        if request.picking_position is not None
+                        else None
+                    ),
+                    "end_effector_initial_height": request.end_effector_initial_height,
+                    "end_effector_offset": (
+                        list(request.end_effector_offset)
+                        if request.end_effector_offset is not None
+                        else None
+                    ),
+                    "end_effector_orientation": (
+                        list(request.end_effector_orientation)
+                        if request.end_effector_orientation is not None
+                        else None
+                    ),
+                    "events_dt": list(request.events_dt) if request.events_dt is not None else None,
+                    "max_steps": request.max_steps,
+                    "position_tolerance": request.position_tolerance,
+                    "lift_height_tolerance": request.lift_height_tolerance,
+                    "create_demo_scene": request.create_demo_scene,
+                    "reset_on_play": request.reset_on_play,
+                }
+            )
             status = _parse_pick_place_demo_status(raw, request)
             if status.status == "failed":
                 return fail_result(
@@ -1966,7 +1941,7 @@ class RobotModule:
                     started_ms=started,
                     error_code="ROBOT_FRANKA_PICK_PLACE_DEMO_FAILED",
                     data=status,
-            )
+                )
             return ok_result(status, started_ms=started)
         except Exception as exc:
             error_code = "ROBOT_FRANKA_PICK_PLACE_DEMO_INSTALL_ERROR"
@@ -1990,7 +1965,7 @@ class RobotModule:
     ) -> ModuleResult[RobotFrankaPickPlaceDemoStatus]:
         """Install a profile-selected pick/place playback demo.
 
-        Only profiles with durable live proof are routed to an executable
+        Only profiles with durable live validation are routed to an executable
         adapter. Candidate/IK/profile-only records return an explicit
         unsupported status rather than launching a risky unvalidated playback
         path.
@@ -2008,17 +1983,17 @@ class RobotModule:
 
         if _uses_franka_pick_place_adapter(profile):
             if request.create_demo_scene:
-                robot_raw = await self._client.robot_load({
-                    "usd_url": profile.asset_url,
-                    "prim_path": request.robot_prim_path,
-                    "position": None,
-                    "rotation": None,
-                })
+                robot_raw = await self._client.robot_load(
+                    {
+                        "usd_url": profile.asset_url,
+                        "prim_path": request.robot_prim_path,
+                        "position": None,
+                        "rotation": None,
+                    }
+                )
                 if not bool(robot_raw.get("ok", True)):
                     error_code = "ROBOT_PICK_PLACE_PROFILE_LOAD_ERROR"
-                    message = (
-                        f"Failed to load robot profile asset for {profile.profile_name}"
-                    )
+                    message = f"Failed to load robot profile asset for {profile.profile_name}"
                     return error_result(
                         message,
                         started_ms=started,
@@ -2034,8 +2009,7 @@ class RobotModule:
                 if not bool(robot_raw.get("has_articulation", True)):
                     error_code = "ROBOT_PICK_PLACE_PROFILE_LOAD_ERROR"
                     message = (
-                        "Loaded robot profile asset has no articulation: "
-                        f"{profile.profile_name}"
+                        f"Loaded robot profile asset has no articulation: {profile.profile_name}"
                     )
                     return error_result(
                         message,
@@ -2082,7 +2056,7 @@ class RobotModule:
                 return fail_result(
                     franka_result.message or "Profile pick-place demo failed",
                     started_ms=started,
-                    error_code=franka_result.error_code,
+                    error_code=(franka_result.error_code or "ROBOT_PICK_PLACE_DEMO_FAILED"),
                     data=profiled_status,
                 )
             return ok_result(profiled_status, started_ms=started)
@@ -2187,10 +2161,10 @@ def _parse_pick_place_demo_status(
         ok=bool(raw.get("ok", raw.get("status") != "failed")),
         status=str(raw.get("status", "idle")),
         robot_prim_path=str(raw.get("robot_prim_path", request.robot_prim_path if request else "")),
-        object_prim_path=str(raw.get("object_prim_path", request.object_prim_path if request else "")),
-        target_position=tuple(
-            float(v) for v in raw.get("target_position", target_default)
-        ),  # type: ignore[arg-type]
+        object_prim_path=str(
+            raw.get("object_prim_path", request.object_prim_path if request else "")
+        ),
+        target_position=tuple(float(v) for v in raw.get("target_position", target_default)),  # type: ignore[arg-type]
         uses_kinematic_carry=bool(raw.get("uses_kinematic_carry", True)),
         steps=int(raw.get("steps", 0)),
         controller_event=int(raw.get("controller_event", 0)),
@@ -2201,7 +2175,10 @@ def _parse_pick_place_demo_status(
             float(v) for v in raw.get("initial_object_position", initial_default)
         ),  # type: ignore[arg-type]
         final_object_position=tuple(
-            float(v) for v in raw.get("final_object_position", raw.get("object_bbox_center", initial_default))
+            float(v)
+            for v in raw.get(
+                "final_object_position", raw.get("object_bbox_center", initial_default)
+            )
         ),  # type: ignore[arg-type]
         final_distance=float(raw.get("final_distance", 0.0)),
         max_lift_delta=float(raw.get("max_lift_delta", 0.0)),
@@ -2222,46 +2199,28 @@ def _parse_pick_place_demo_status(
             if raw.get("object_fit_axis", fit_info.get("axis")) is not None
             else None
         ),
-        object_fit_limit_m=(
-            float(raw.get("object_fit_limit_m", fit_info.get("limit_m")))
-            if raw.get("object_fit_limit_m", fit_info.get("limit_m")) is not None
-            else None
+        object_fit_limit_m=_optional_float(raw.get("object_fit_limit_m", fit_info.get("limit_m"))),
+        object_fit_measured_m=_optional_float(
+            raw.get("object_fit_measured_m", fit_info.get("measured_m"))
         ),
-        object_fit_measured_m=(
-            float(raw.get("object_fit_measured_m", fit_info.get("measured_m")))
-            if raw.get("object_fit_measured_m", fit_info.get("measured_m")) is not None
-            else None
-        ),
-        picking_position=tuple(
-            float(v) for v in raw.get("picking_position", initial_default)
-        ),  # type: ignore[arg-type]
+        picking_position=tuple(float(v) for v in raw.get("picking_position", initial_default)),  # type: ignore[arg-type]
         end_effector_initial_height=float(raw.get("end_effector_initial_height", 0.0)),
         diagnostics=diagnostics,
         profile_name=(
-            str(raw.get("profile_name"))
-            if raw.get("profile_name") is not None
-            else None
+            str(raw.get("profile_name")) if raw.get("profile_name") is not None else None
         ),
         support_status=(
-            str(raw.get("support_status"))
-            if raw.get("support_status") is not None
-            else None
+            str(raw.get("support_status")) if raw.get("support_status") is not None else None
         ),
         support_reason=(
-            str(raw.get("support_reason"))
-            if raw.get("support_reason") is not None
-            else None
+            str(raw.get("support_reason")) if raw.get("support_reason") is not None else None
         ),
         controller_strategy=(
             str(raw.get("controller_strategy"))
             if raw.get("controller_strategy") is not None
             else None
         ),
-        last_error=(
-            str(raw.get("last_error"))
-            if raw.get("last_error") is not None
-            else None
-        ),
+        last_error=(str(raw.get("last_error")) if raw.get("last_error") is not None else None),
     )
 
 
@@ -2279,11 +2238,10 @@ def _pick_place_demo_status_error_data(
         "upstream_message": message,
         "timeout_s": timeout_s,
         "suggested_next": [
-            "Check simulation_get_status before treating the proof loop as valid.",
+            "Check simulation_get_status before treating the validation loop as valid.",
             "Retry robot_get_pick_place_demo_status with a short timeout to "
             "confirm the status endpoint recovers.",
-            "Capture WARN/ERROR logs if the status endpoint keeps timing out "
-            "or raising errors.",
+            "Capture WARN/ERROR logs if the status endpoint keeps timing out or raising errors.",
         ],
         "fallback_tool_order": list(_PICK_PLACE_STATUS_FALLBACK_TOOL_ORDER),
     }
@@ -2610,11 +2568,7 @@ def _robot_get_joint_config_error_diagnostics(
     upstream_message: str,
     static: bool,
 ) -> dict[str, Any]:
-    reason = (
-        "robot_get_static_joint_config_error"
-        if static
-        else "robot_get_joint_config_error"
-    )
+    reason = "robot_get_static_joint_config_error" if static else "robot_get_joint_config_error"
     fallback = (
         _ROBOT_GET_STATIC_JOINT_CONFIG_FALLBACK_TOOL_ORDER
         if static
@@ -2677,32 +2631,30 @@ def _robot_drive_physics_error_diagnostics(
     upstream_message: str,
     raw_diagnostics: object | None = None,
 ) -> dict[str, Any]:
-    diagnostics = (
-        dict(raw_diagnostics)
-        if isinstance(raw_diagnostics, dict)
-        else {}
-    )
+    diagnostics = dict(raw_diagnostics) if isinstance(raw_diagnostics, dict) else {}
     raw_reason = diagnostics.get("reason")
-    diagnostics.update({
-        "reason": "robot_drive_physics_error",
-        "upstream_error_code": upstream_error_code,
-        "upstream_message": upstream_message,
-        "prim_path": request.prim_path,
-        "waypoint_count": len(request.waypoints),
-        "max_linear": request.max_linear,
-        "max_angular": request.max_angular,
-        "wheel_radius": request.wheel_radius,
-        "wheel_base": request.wheel_base,
-        "arrival_tolerance": request.arrival_tolerance,
-        "timeout_s": request.timeout_s,
-        "lookahead": request.lookahead,
-        "suggested_next": [
-            "Run simulation_get_status to confirm the timeline is playing before retrying physics drive.",
-            "Run stage_capture_snapshot and robot_get_joint_config_static to confirm the mobile base articulation and wheel joints.",
-            "Retry robot_drive_physics only after correcting prim path, waypoints, or wheel geometry parameters.",
-        ],
-        "fallback_tool_order": list(_ROBOT_DRIVE_PHYSICS_FALLBACK_TOOL_ORDER),
-    })
+    diagnostics.update(
+        {
+            "reason": "robot_drive_physics_error",
+            "upstream_error_code": upstream_error_code,
+            "upstream_message": upstream_message,
+            "prim_path": request.prim_path,
+            "waypoint_count": len(request.waypoints),
+            "max_linear": request.max_linear,
+            "max_angular": request.max_angular,
+            "wheel_radius": request.wheel_radius,
+            "wheel_base": request.wheel_base,
+            "arrival_tolerance": request.arrival_tolerance,
+            "timeout_s": request.timeout_s,
+            "lookahead": request.lookahead,
+            "suggested_next": [
+                "Run simulation_get_status to confirm the timeline is playing before retrying physics drive.",
+                "Run stage_capture_snapshot and robot_get_joint_config_static to confirm the mobile base articulation and wheel joints.",
+                "Retry robot_drive_physics only after correcting prim path, waypoints, or wheel geometry parameters.",
+            ],
+            "fallback_tool_order": list(_ROBOT_DRIVE_PHYSICS_FALLBACK_TOOL_ORDER),
+        }
+    )
     if raw_reason is not None:
         diagnostics.setdefault("raw_reason", raw_reason)
     return diagnostics
@@ -2723,9 +2675,7 @@ def _franka_pick_place_error_data(
         "target_position": list(request.target_position),
         "robot_description": request.robot_description,
         "picking_position": (
-            list(request.picking_position)
-            if request.picking_position is not None
-            else None
+            list(request.picking_position) if request.picking_position is not None else None
         ),
         "max_steps": request.max_steps,
         "position_tolerance": request.position_tolerance,
@@ -2758,9 +2708,7 @@ def _franka_pick_place_error_data(
         picking_position_source="request" if request.picking_position else "unknown",
         end_effector_initial_height=request.end_effector_initial_height or 0.0,
         end_effector_initial_height_source=(
-            "request"
-            if request.end_effector_initial_height is not None
-            else "unknown"
+            "request" if request.end_effector_initial_height is not None else "unknown"
         ),
         end_effector_orientation=request.end_effector_orientation,
         diagnostics=diagnostics,
@@ -2888,9 +2836,7 @@ def _build_unknown_profile_result(profile: RobotArmProfile) -> RobotArmProfilePr
                     "robot_probe_arm_profile with one listed profile name; "
                     "for direct USD robot assets use robot_load."
                 ),
-                "fallback_tool_order": list(
-                    _ROBOT_PROBE_UNKNOWN_PROFILE_FALLBACK_TOOL_ORDER
-                ),
+                "fallback_tool_order": list(_ROBOT_PROBE_UNKNOWN_PROFILE_FALLBACK_TOOL_ORDER),
             },
         )
     }
@@ -3235,11 +3181,7 @@ def _joint_config_from_raw(raw: dict[str, Any], prim_path: str) -> JointConfig:
         max_velocity=_float_tuple(raw.get("max_velocity", ())),
         static_only=bool(raw.get("static_only", False)),
         order_reliable=bool(raw.get("order_reliable", True)),
-        diagnostics=(
-            dict(raw["diagnostics"])
-            if isinstance(raw.get("diagnostics"), dict)
-            else {}
-        ),
+        diagnostics=(dict(raw["diagnostics"]) if isinstance(raw.get("diagnostics"), dict) else {}),
     )
 
 
@@ -3251,6 +3193,10 @@ def _float_tuple(values: Any) -> tuple[float, ...]:
         except (TypeError, ValueError):
             out.append(0.0)
     return tuple(out)
+
+
+def _optional_float(value: Any) -> float | None:
+    return None if value is None else float(value)
 
 
 def _static_joint_config_probe_check(
@@ -3386,29 +3332,37 @@ def _profile_probe_ik_targets(
     family = str(getattr(profile, "family", "") or "").lower()
     profile_name = str(getattr(profile, "profile_name", "") or "").lower()
     if family == "kawasaki":
-        targets.append((
-            "kawasaki_relaxed_orientation",
-            _PROBE_IK_KAWASAKI_RELAXED_TARGET_POSE,
-            None,
-        ))
+        targets.append(
+            (
+                "kawasaki_relaxed_orientation",
+                _PROBE_IK_KAWASAKI_RELAXED_TARGET_POSE,
+                None,
+            )
+        )
         if profile_name == "kawasaki_rs080n":
-            targets.append((
-                "kawasaki_rs080n_relaxed_forward",
-                _PROBE_IK_KAWASAKI_RS080N_RELAXED_FORWARD_TARGET_POSE,
-                None,
-            ))
+            targets.append(
+                (
+                    "kawasaki_rs080n_relaxed_forward",
+                    _PROBE_IK_KAWASAKI_RS080N_RELAXED_FORWARD_TARGET_POSE,
+                    None,
+                )
+            )
     elif family in {"denso", "kuka"}:
-        targets.append((
-            "relaxed_orientation",
-            _PROBE_IK_RELAXED_Z_TARGET_POSE,
-            None,
-        ))
-        if family == "kuka":
-            targets.append((
-                "kuka_forward_high_identity",
-                _PROBE_IK_KUKA_FORWARD_HIGH_IDENTITY_TARGET_POSE,
+        targets.append(
+            (
+                "relaxed_orientation",
+                _PROBE_IK_RELAXED_Z_TARGET_POSE,
                 None,
-            ))
+            )
+        )
+        if family == "kuka":
+            targets.append(
+                (
+                    "kuka_forward_high_identity",
+                    _PROBE_IK_KUKA_FORWARD_HIGH_IDENTITY_TARGET_POSE,
+                    None,
+                )
+            )
 
     return tuple(targets)
 
@@ -3490,10 +3444,7 @@ def _is_safe_nudge_joint_name_candidate(name: str) -> bool:
     if not name:
         return True
     normalized = name.lower()
-    return not any(
-        marker in normalized
-        for marker in _PROBE_NUDGE_EXCLUDED_JOINT_NAME_MARKERS
-    )
+    return not any(marker in normalized for marker in _PROBE_NUDGE_EXCLUDED_JOINT_NAME_MARKERS)
 
 
 def _build_probe_result(
@@ -3504,11 +3455,8 @@ def _build_probe_result(
     recommended = _recommended_next_status(profile, checks)
     critical_names = ("load", "articulation", "joint_config", "joint_read", "safe_nudge")
     critical_checks = [checks.get(name, _missing_probe_check()) for name in critical_names]
-    overall_ok = all(
-        check.ok or check.skipped for check in critical_checks
-    ) and not any(
-        check.error_code == "ROBOT_PROBE_DYNAMIC_CHECKS_DISABLED"
-        for check in critical_checks
+    overall_ok = all(check.ok or check.skipped for check in critical_checks) and not any(
+        check.error_code == "ROBOT_PROBE_DYNAMIC_CHECKS_DISABLED" for check in critical_checks
     )
     controllability, controllability_reason = _mcp_controllability(checks)
     capability_level, capability_name, capability_reason = _probe_capability_level(checks)
@@ -3561,7 +3509,7 @@ def _probe_pick_place_validation_boundary(
             "catalog_validated_pick_place",
             (
                 "Catalog support_status is validated_pick_place from durable "
-                "live proof; this probe row is capability evidence and is not "
+                "live validation; this probe row is capability evidence and is not "
                 "new pick/place validation."
             ),
         )
@@ -3570,7 +3518,7 @@ def _probe_pick_place_validation_boundary(
         "not_validated_by_probe",
         (
             "Probe evidence covers MCP controllability only. Durable live "
-            "grasp, lift, and place proof is required before "
+            "grasp, lift, and place validation is required before "
             "validated_pick_place."
         ),
     )
@@ -3613,10 +3561,7 @@ def _probe_batch_summary(
             [],
         ).append(result.profile_name)
         pick_place_validation_status_counts[result.pick_place_validation_status] = (
-            pick_place_validation_status_counts.get(
-                result.pick_place_validation_status, 0
-            )
-            + 1
+            pick_place_validation_status_counts.get(result.pick_place_validation_status, 0) + 1
         )
         pick_place_validation_status_profiles.setdefault(
             result.pick_place_validation_status,
@@ -3652,13 +3597,11 @@ def _probe_batch_summary(
     return {
         "mcp_controllability_counts": controllability_counts,
         "mcp_controllability_profiles": {
-            status: tuple(profiles)
-            for status, profiles in controllability_profiles.items()
+            status: tuple(profiles) for status, profiles in controllability_profiles.items()
         },
         "probe_capability_level_name_counts": capability_name_counts,
         "probe_capability_level_name_profiles": {
-            status: tuple(profiles)
-            for status, profiles in capability_name_profiles.items()
+            status: tuple(profiles) for status, profiles in capability_name_profiles.items()
         },
         "pick_place_validation_status_counts": pick_place_validation_status_counts,
         "pick_place_validation_status_profiles": {
@@ -3675,9 +3618,7 @@ def _probe_batch_summary(
         "unsupported_capability_profiles": tuple(unsupported_capability_profiles),
         "ik_target_failure_profiles": tuple(ik_target_failure_profiles),
         "static_metadata_profiles": tuple(static_metadata_profiles),
-        "known_dynamic_timeout_routed_profiles": tuple(
-            known_dynamic_timeout_routed_profiles
-        ),
+        "known_dynamic_timeout_routed_profiles": tuple(known_dynamic_timeout_routed_profiles),
         "dynamic_joint_control_profiles": tuple(dynamic_joint_control_profiles),
     }
 
@@ -3709,10 +3650,7 @@ def _probe_result_has_hard_failure_evidence(result: RobotArmProfileProbeResult) 
 def _probe_result_requires_lifecycle_recovery(
     result: RobotArmProfileProbeResult,
 ) -> bool:
-    return any(
-        _probe_check_requires_lifecycle_recovery(check)
-        for check in result.checks.values()
-    )
+    return any(_probe_check_requires_lifecycle_recovery(check) for check in result.checks.values())
 
 
 def _probe_result_has_unsupported_capability_evidence(
@@ -3757,10 +3695,7 @@ def _probe_result_has_ik_target_failure_evidence(
 
 
 def _ik_attempt_looks_unsupported(attempt: dict[str, Any]) -> bool:
-    haystack = " ".join(
-        str(attempt.get(key, "")).lower()
-        for key in ("error_code", "message")
-    )
+    haystack = " ".join(str(attempt.get(key, "")).lower() for key in ("error_code", "message"))
     return any(marker in haystack for marker in _IK_UNSUPPORTED_MARKERS)
 
 
@@ -3802,8 +3737,7 @@ def _mark_static_only_known_timeout_result(
             "dynamic_checks_effective": False,
             "reason": reason,
             "evidence_artifact": (
-                "docs/artifacts/robot-pickplace/"
-                "robot-arm-mcp-probe-matrix-2026-06-15.md"
+                "docs/artifacts/robot-pickplace/robot-arm-mcp-probe-matrix-2026-06-15.md"
             ),
             "probe_scope": "load_articulation_static_metadata",
         },
@@ -3845,7 +3779,7 @@ def _batch_abort_reason_after_probe_result(result: RobotArmProfileProbeResult) -
 
 
 def _build_batch_timeout_results(
-    profiles: list[object],
+    profiles: Sequence[object],
     *,
     timeout_s: float | None,
     remaining_s: float,
@@ -3864,7 +3798,7 @@ def _build_batch_timeout_results(
 
 
 def _build_batch_aborted_results(
-    profiles: list[object],
+    profiles: Sequence[object],
     *,
     blocked_by_profile: str,
     reason: str,
@@ -3913,9 +3847,10 @@ def _recommended_next_status(
         return current
     load_ok = checks.get("load", _missing_probe_check()).ok
     articulation_ok = checks.get("articulation", _missing_probe_check()).ok
-    joint_ok = checks.get("joint_config", _missing_probe_check()).ok and checks.get(
-        "joint_read", _missing_probe_check()
-    ).ok
+    joint_ok = (
+        checks.get("joint_config", _missing_probe_check()).ok
+        and checks.get("joint_read", _missing_probe_check()).ok
+    )
     critical_ok = load_ok and articulation_ok and joint_ok
     if not critical_ok:
         return "profile_only"
@@ -4260,17 +4195,19 @@ def _unsupported_pick_place_demo_status(
             "Use robot_probe_arm_profile only for controllability evidence; "
             "probe success is not pick/place validation.",
             "Keep this unsupported result as blocker evidence unless durable "
-            "live pick/place proof is added.",
+            "live pick/place validation is added.",
         ],
         "fallback_tool_order": list(_PICK_PLACE_UNSUPPORTED_FALLBACK_TOOL_ORDER),
     }
     if profile is not None:
-        diagnostics.update({
-            "profile_family": getattr(profile, "family", None),
-            "robot_description": getattr(profile, "robot_description", None),
-            "gripper_kind": getattr(profile, "gripper_kind", None),
-            "built_in_gripper": getattr(profile, "built_in_gripper", None),
-        })
+        diagnostics.update(
+            {
+                "profile_family": getattr(profile, "family", None),
+                "robot_description": getattr(profile, "robot_description", None),
+                "gripper_kind": getattr(profile, "gripper_kind", None),
+                "built_in_gripper": getattr(profile, "built_in_gripper", None),
+            }
+        )
     return RobotFrankaPickPlaceDemoStatus(
         ok=False,
         status="unsupported",

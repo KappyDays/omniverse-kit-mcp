@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import json
+import math
+from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 VALID_MODES = {"fps", "top_view", "button_mode"}
-DEFAULT_RUN_CAMERA_PATH = "/World/kkr_temp_layer/Cams_AX_Living_Lab/s7_top_view"
+LOCAL_DEFAULTS_PATH = Path(__file__).resolve().parents[3] / "local_scene_defaults.json"
+DEFAULT_RUN_CAMERA_PATH = ""
 CAMERA_SET_SIZE = 5
 BUTTON_CAMERA_SET_SIZES = {"a": 5, "b": 6}
 VALID_BUTTON_SHAPES = {"rect", "circle", "raised", "orb"}
@@ -61,6 +65,7 @@ class ButtonModeConfig:
     tour_camera_hold_seconds: float = 5.0
     tour_final_hold_seconds: float = 5.0
     tour_matrix_hold_seconds: float = 7.0
+    visibility_overrides: dict[str, dict[str, list[str]]] = field(default_factory=dict)
 
 
 @dataclass(slots=True, frozen=True)
@@ -91,13 +96,13 @@ class UsdMouseInteractConfig:
 
     @classmethod
     def default(cls) -> "UsdMouseInteractConfig":
-        return cls(
+        config = cls(
             runtime=RuntimeConfig(),
             top_view=TopViewConfig(),
             button_mode=ButtonModeConfig(
                 buttons={
                     "a": ButtonConfig(
-                    "AX Living Lab",
+                    'Scene A',
                     0.13,
                     0.91,
                     0.18,
@@ -108,7 +113,7 @@ class UsdMouseInteractConfig:
                     shape="rect",
                 ),
                     "b": ButtonConfig(
-                    "Data Center",
+                    'Scene B',
                     0.77,
                     0.05,
                     0.17,
@@ -119,23 +124,7 @@ class UsdMouseInteractConfig:
                     shape="rect",
                 ),
                 },
-                camera_sets={
-                    "a": [
-                        "/World/kkr_temp_layer/Cams_AX_Living_Lab/AX_overview",
-                        "/World/kkr_temp_layer/Cams_AX_Living_Lab/AX_DC_rack_pipe2",
-                        "/World/kkr_temp_layer/Cams_AX_Living_Lab/AX_DC_full",
-                        "/World/kkr_temp_layer/Cams_AX_Living_Lab/AX_overview2",
-                        "/World/kkr_temp_layer/Cams_AX_Living_Lab/AX_Rack_front",
-                    ],
-                    "b": [
-                        "/World/kkr_temp_layer/Cams_Dream_AI_DataCenter/DataCenter_45",
-                        "/World/kkr_temp_layer/Cams_Dream_AI_DataCenter/DataCenter_Front",
-                        "/World/kkr_temp_layer/Cams_Dream_AI_DataCenter/DataCenter_Top",
-                        "/World/kkr_temp_layer/Cams_Dream_AI_DataCenter/DataCenter_Imgine_AI",
-                        "/World/kkr_temp_layer/Cams_Dream_AI_DataCenter/DataCenter_Rack_E",
-                        "/World/kkr_temp_layer/Cams_Dream_AI_DataCenter/DataCenter_Rack_F",
-                    ],
-                },
+                camera_sets={"a": [""] * 5, "b": [""] * 6},
                 exploring_button=ButtonConfig(
                     "Start",
                     0.14,
@@ -146,7 +135,7 @@ class UsdMouseInteractConfig:
                     shape="orb",
                 ),
                 dream_ai_button=ButtonConfig(
-                    "Dream-AI Space",
+                    'Secondary View',
                     0.53,
                     0.88,
                     0.26,
@@ -177,6 +166,43 @@ class UsdMouseInteractConfig:
                 tour_matrix_hold_seconds=7.0,
             ),
         )
+        return _with_local_defaults(config)
+
+
+def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate local configuration key")
+        result[key] = value
+    return result
+
+
+def _finite_json_float(value: str) -> float:
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError("nonfinite local configuration number")
+    return number
+
+
+def _reject_json_constant(value: str) -> None:
+    raise ValueError("non-JSON local configuration constant")
+
+
+def _with_local_defaults(defaults: UsdMouseInteractConfig) -> UsdMouseInteractConfig:
+    """Apply optional machine-local defaults; never log private configuration."""
+    try:
+        raw = json.loads(
+            LOCAL_DEFAULTS_PATH.read_text(encoding="utf-8"),
+            object_pairs_hook=_unique_json_object,
+            parse_float=_finite_json_float,
+            parse_constant=_reject_json_constant,
+        )
+        if not isinstance(raw, dict):
+            return defaults
+        return config_from_dict(raw, defaults=defaults)
+    except (OSError, ValueError, TypeError, OverflowError, RecursionError):
+        return defaults
 
 
 def config_to_dict(cfg: UsdMouseInteractConfig) -> dict[str, Any]:
@@ -214,6 +240,10 @@ def config_to_dict(cfg: UsdMouseInteractConfig) -> dict[str, Any]:
             "camera_sets": {
                 key: list(paths)
                 for key, paths in cfg.button_mode.camera_sets.items()
+            },
+            "visibility_overrides": {
+                selector: {action: list(paths) for action, paths in actions.items()}
+                for selector, actions in cfg.button_mode.visibility_overrides.items()
             },
             "exploring_button": {
                 "label": cfg.button_mode.exploring_button.label,
@@ -286,8 +316,10 @@ def config_to_dict(cfg: UsdMouseInteractConfig) -> dict[str, Any]:
     }
 
 
-def config_from_dict(raw: Any) -> UsdMouseInteractConfig:
-    defaults = UsdMouseInteractConfig.default()
+def config_from_dict(
+    raw: Any, *, defaults: UsdMouseInteractConfig | None = None,
+) -> UsdMouseInteractConfig:
+    defaults = defaults if defaults is not None else UsdMouseInteractConfig.default()
     data = raw if isinstance(raw, dict) else {}
 
     runtime_raw = _as_dict(data.get("runtime"))
@@ -345,6 +377,10 @@ def config_from_dict(raw: Any) -> UsdMouseInteractConfig:
     button_mode = ButtonModeConfig(
         buttons=buttons,
         camera_sets=camera_sets,
+        visibility_overrides=_parse_visibility_overrides(
+            button_mode_raw.get("visibility_overrides"),
+            defaults.button_mode.visibility_overrides,
+        ),
         exploring_button=_parse_button(
             button_mode_raw.get("exploring_button"),
             defaults.button_mode.exploring_button,
@@ -424,6 +460,32 @@ def config_from_dict(raw: Any) -> UsdMouseInteractConfig:
         top_view=top_view,
         button_mode=button_mode,
     )
+
+
+def _parse_visibility_overrides(
+    raw: Any, default: dict[str, dict[str, list[str]]],
+) -> dict[str, dict[str, list[str]]]:
+    source = default if raw is None else _as_dict(raw)
+    result = {}
+    for selector, actions in source.items():
+        key, separator, index = str(selector).rpartition(":")
+        if not separator or not key.strip() or not index.isdecimal():
+            continue
+        clean_actions = {}
+        for action in ("show", "hide"):
+            paths = _as_dict(actions).get(action, [])
+            if isinstance(paths, str):
+                continue
+            try:
+                clean_actions[action] = [
+                    value.strip() for value in paths
+                    if isinstance(value, str) and value.strip().startswith("/")
+                    and value.strip() != "/"
+                ]
+            except TypeError:
+                continue
+        result[f"{key.strip().lower()}:{int(index)}"] = clean_actions
+    return result
 
 
 def _parse_button(raw: Any, default: ButtonConfig) -> ButtonConfig:

@@ -1,8 +1,10 @@
 # Robot RTX Controlled Failure Wrapper Refresh - 2026-06-25
 
+> Historical baseline: this artifact preserves the tool surface observed when it was written. Do not copy its `152` tool-count probes as current instructions; use `docs/tool-catalog.md`, `tests/unit/test_tools_registration.py`, and `scripts/verify_mcp_sync.py` for the live surface.
+
 ## Scope
 
-Re-verified the workspace-local MCP live wrapper after adding:
+Re-verified the workspace-local MCP live validation route after adding:
 
 - `--expect-automatic-cleanup-timeout __fallback_cleanup_reset=30`
 - `--expect-live-status failed`

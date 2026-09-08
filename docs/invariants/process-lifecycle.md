@@ -4,8 +4,7 @@
 For launch differences by profile, see `docs/invariants/multi-app.md`. -->
 # Process Lifecycle — Invariants
 
-All stage / viewport / character / robot / sensor / scenario tools on this MCP server are
-It is meaningless until `kit.exe` is started and `GET /validation/v1/health` responds with 200.
+All stage / viewport / character / robot / sensor / scenario tools on this MCP server are not actionable until `kit.exe` is started and `GET /validation/v1/health` responds with 200.
 Read this file before calling ProcessModule.
 
 ## Tool operation summary
@@ -13,7 +12,7 @@ Read this file before calling ProcessModule.
 | Tool | movement | normal time |
 |------|------|----------|
 | `kit_app_start` | Launch kit.exe (or attach alive process) + health polling (2 s interval, up to `startup_timeout`) | warm boot 15-30 s cold boot 13-30 s (after stdin DEVNULL fix) |
-| `kit_app_stop` | `taskkill /F /IM kit.exe /T` + clean up orphan hub | ≤10 s |
+| `kit_app_stop` | PID-scoped `taskkill /F /PID <pid> /T` for this instance; hub cleanup only when no other kit.exe remains | ≤10 s |
 | `kit_app_restart` | stop → `kkr-extensions/.../__pycache__` clear → start | stop + start sum |
 
 ## Restart minimization principle
@@ -30,8 +29,8 @@ This is not a general preparation step for repeated verification.
 - `extension_reload(ext_id)` or marker verification failed
 - User explicitly requests fresh process
 
-If you change user/demo Extension `.py` other than validation_api, you must first change `extension_reload(ext_id)`
-Use and check whether it is reflected with marker response. Promotes to restart only in case of failure.
+For user/demo Extension Python changes, use `extension_reload(ext_id)` first.
+Verify changed behavior/source per `ext-reload.md`; a temporary marker is optional.
 
 ## ⚠️ stdin=subprocess.DEVNULL required (protected regression fact)
 
@@ -54,18 +53,20 @@ process alive?
                   (may still be cold-booting; do not force-kill)
 ```
 
-## Timeout response (when `startup_timeout` expires)- `process_alive=true` → `{status: "still_loading", log_tail: [...], pid}` —
-Polling continues without spawn by recalling the caller
+## Timeout response (when `startup_timeout` expires)
+
+- `process_alive=true` → `{status: "still_loading", log_tail: [...], pid}` —
+  Polling continues without spawn by recalling the caller.
 - `process_alive=false` → `{status: "crashed", log_tail: [...]}` —
-Immediate diagnosis (commonly: ext missing / MDL deadlock / GPU driver)
+  Immediate diagnosis (commonly: ext missing / MDL deadlock / GPU driver).
 
 Response branch / log_tail interpretation pattern: `docs/runbooks/cold-boot-timeout.md`
 
 ## stdout/stderr convention (no changes)
 
 - `stdout` / `stderr` redirects to `%TEMP%/omniverse_kit_mcp/kit_<epoch>.log`
-- **`subprocess.DEVNULL` prohibited** (opposite of stdin) — When Windows OS pipe buffer is full
-kit.exe initialization stop
+- **`subprocess.DEVNULL` prohibited** (opposite of stdin) — When Windows OS
+  pipe buffer is full, kit.exe initialization stops.
 - `start()` is automatically deleted as `_sweep_old_logs()` at every startup. `kit_*.log` 7 days old.
 - `startup_log` + `log_tail` fields are used to determine the cause of failure.
 
@@ -110,10 +111,11 @@ Accident + Reoccurrence Prevention Checklist: `docs/runbooks/env-sub-config.md`
 ## External instance check (required before destructive operation)
 
 `kit_app_stop` terminates **only the kit.exe spawned by this MCP server**. User GUI
-Run standalone Isaac Sim, other MCP server (multi-instance / multi-app) is separate
-Can survive as a process — Kit will set carb persistent settings (e.g.
-`%LOCALAPPDATA%\ov\data\Kit\<app>\<ver>\user.config.json`) overwrite in memory
-Therefore, **if you edit the config while the external instance is alive, the changes will be lost on shutdown**.
+launches, standalone Kit apps, or other MCP servers (multi-instance / multi-app)
+are separate and can survive as processes. Kit keeps carb persistent settings
+(e.g. `%LOCALAPPDATA%\ov\data\Kit\<app>\<ver>\user.config.json`) in memory and
+can overwrite on-disk edits on shutdown. Therefore, **if you edit the config
+while the external instance is alive, the changes will be lost on shutdown**.
 
 ### Inspection procedure
 
@@ -144,10 +146,13 @@ REST and isolation)
 - **`kit_app_start` response** — It is `process_alive=true`, but it is not ready even if called repeatedly +
 log_tail mtime stagnant for several minutes
 - **PowerShell** `Get-Process -Name kit -ErrorAction SilentlyContinue` —
-No row = death, alive if there is a row
+host-level liveness only. No row = no Kit process on the host; any row means
+some Kit process exists, not necessarily this MCP instance. Use
+`process_list_kit_instances` or port/profile matching before recovery.
 - **MCP `simulation_get_status`** — response (duration_ms < 1000) = alive, refused = death
 - **`curl http://127.0.0.1:8111/validation/v1/health`** — 200 = alive
-- `netstat -ano | grep ":8111" | grep LISTENING` None = Endpoint not started
+- `Get-NetTCPConnection -LocalPort <port> -State Listen -ErrorAction SilentlyContinue`
+  returns no rows = endpoint not started
 
 **Forbidden** (false negative — L7): `tasklist //FI "IMAGENAME eq kit.exe"` (git bash)
 Due to a filter processing timing issue, the alive kit also returned an empty result.
@@ -169,8 +174,10 @@ The wrapper PID is also alive — **but in some cases (cmd.exe wrapper will deta
 Or, after kit.exe fastShutdown, only the wrapper remains and terminates immediately), the wrapper PID is
 First it disappears and reports a false-positive `EXITED`**.
 
-Recommended tools for life and death confirmation:```powershell
-# check the child kit.exe itself (compare PID for a multi-instance host)
+Recommended tools for life and death confirmation:
+
+```powershell
+# host-level liveness only; compare PID/port/profile before acting
 Get-Process -Name kit -ErrorAction SilentlyContinue
 
 # child process tree of the parent wrapper PID
@@ -184,6 +191,7 @@ Matching — identified as `port=<N>`. Refer to §"Process Identification (name 
 
 ## Related Boundaries
 
+- Security boundary: managed launches and the bundled extension must bind the trusted REST developer interface to `127.0.0.1`; because the full profile can execute Kit commands and Python, a non-loopback binding is prohibited.
 - Code location SoT (4 types of ProcessModule hang recovery traps): `src/omniverse_kit_mcp/modules/process-ops.md`
 - Standalone test script: `scripts/run_process_module_standalone.py`
 - Protected regression body (reproduction/recovery): `docs/runbooks/kit-stdin-deadlock.md`

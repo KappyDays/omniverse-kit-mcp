@@ -14,7 +14,7 @@ Every current executable probe command in the guarded source set must keep:
 
 - `--expect-tool-profile full`
 - `--expect-app-profile isaac-sim`
-- `--expect-tool-count 152`, derived in the test from the registered tool SoT
+- `--expect-tool-count 151`, derived in the test from the registered tool SoT
 - `--require-runtime-fresh`
 - `--require-robot-probe-error-contract`
 - either `--runtime-info` or `--live-preflight`

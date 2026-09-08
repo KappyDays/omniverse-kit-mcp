@@ -72,7 +72,7 @@ class MaterialService:
     async def assign_mdl(self, request: dict[str, Any]) -> dict[str, Any]:
         import omni.kit.commands  # lazy
         import omni.usd
-        from pxr import Sdf, UsdShade
+        from pxr import UsdShade
 
         prim_path = request["prim_path"]
         mdl_url = request["mdl_url"]

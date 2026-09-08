@@ -1,4 +1,4 @@
-"""KitAppProfile — per-app launch config + supported tool surface.
+"""KitAppProfile — per-app launch config + runtime module support.
 
 Single source of truth for the differences between Kit-based apps this MCP
 server can drive (Isaac Sim, USD Composer). Adding a new app = adding one
@@ -14,7 +14,7 @@ from dataclasses import dataclass
 
 @dataclass(slots=True, frozen=True)
 class KitAppProfile:
-    """Immutable profile describing how to launch and which tools apply.
+    """Immutable profile describing how to launch and which runtime groups work.
 
     Fields:
       name: Stable identifier used in env var ISAAC_MCP_APP_PROFILE and as
@@ -30,11 +30,12 @@ class KitAppProfile:
                         Isaac needs these (ROS2 bridge). USD Composer does not.
       extra_ext_ids: Kit extensions to --enable in addition to the bridge
                     (omni.mycompany.validation_api).
-      supported_module_groups: Tool groups this app supports. "common" is
-                              always present. Isaac-specific groups (robot,
-                              character, navigation, sensor, replicator) are
-                              omitted for usd-composer → REST routes return
-                              HTTP 503 when called against this profile.
+      supported_module_groups: Runtime module groups this app supports.
+                              "common" is always present. Isaac-specific
+                              groups (robot, character, navigation, sensor,
+                              replicator) are omitted for usd-composer; REST
+                              routes return HTTP 503 when called against this
+                              profile.
     """
     name: str
     kit_exe: str

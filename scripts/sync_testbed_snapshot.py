@@ -1,7 +1,8 @@
 """testbed `docs/reference/` → 본 프로젝트 `docs/references/testbed-snapshot/` 복사.
 
 Usage:
-    uv run python scripts/sync_testbed_snapshot.py
+    uv run python scripts/sync_testbed_snapshot.py --src C:/path/to/testbed/docs/reference
+    # or set ISAAC_SIM_TESTBED_REFERENCE_DIR
 """
 from __future__ import annotations
 
@@ -13,12 +14,8 @@ import shutil
 import sys
 from pathlib import Path
 
-DEFAULT_SRC = Path(
-    os.environ.get(
-        "ISAAC_SIM_TESTBED_REFERENCE_DIR",
-        "C:/workspace/isaac-sim-testbed/docs/reference",
-    )
-)
+SOURCE_ENV_VAR = "ISAAC_SIM_TESTBED_REFERENCE_DIR"
+REDACTED_SOURCE_LABEL = "<local-testbed-reference-source>"
 DEFAULT_DST = (
     Path(__file__).resolve().parents[1]
     / "docs" / "references" / "testbed-snapshot"
@@ -36,11 +33,12 @@ def _write_readme(dst: Path, src: Path, file_count: int, byte_size: int) -> None
     readme.write_text(
         f"""# testbed-snapshot (읽기 전용)
 
-- **원본**: `{src.as_posix()}`
+- **원본**: `{REDACTED_SOURCE_LABEL}` (local path intentionally redacted)
 - **복사 일시**: {dt.datetime.now(dt.UTC).isoformat()}
 - **파일 개수**: {file_count}
 - **용량**: {byte_size / (1024 * 1024):.2f} MiB
-- **복사 방법**: `uv run python scripts/sync_testbed_snapshot.py`
+- **복사 방법**: `uv run python scripts/sync_testbed_snapshot.py --src <testbed-docs-reference-dir>`
+  또는 `{SOURCE_ENV_VAR}` 환경 변수 설정 후 재실행
 
 > 이 디렉토리는 **읽기 전용**. 수정하면 재동기화 시 손실됨.
 > 원본 업데이트 시 이 스크립트 재실행으로 대상 디렉토리 전체 교체.
@@ -49,7 +47,17 @@ def _write_readme(dst: Path, src: Path, file_count: int, byte_size: int) -> None
     )
 
 
-def sync(src: Path = DEFAULT_SRC, dst: Path = DEFAULT_DST) -> None:
+def _default_src() -> Path | None:
+    value = os.environ.get(SOURCE_ENV_VAR)
+    return Path(value) if value else None
+
+
+def sync(src: Path | None = None, dst: Path = DEFAULT_DST) -> None:
+    src = src or _default_src()
+    if src is None:
+        raise FileNotFoundError(
+            f"testbed source not configured: pass --src or set {SOURCE_ENV_VAR}"
+        )
     if not src.exists():
         raise FileNotFoundError(f"testbed source not found: {src}")
 
@@ -84,7 +92,7 @@ def _update_progress(file_count: int, byte_size: int) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--src", type=Path, default=DEFAULT_SRC)
+    parser.add_argument("--src", type=Path, default=None)
     parser.add_argument("--dst", type=Path, default=DEFAULT_DST)
     parser.add_argument(
         "--no-progress",

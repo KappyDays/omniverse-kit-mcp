@@ -1,5 +1,11 @@
 # MCP Profile Stdio Smoke - 2026-06-22
 
+> Historical baseline: this artifact preserves the profile counts observed when
+> it was written. Do not copy its `152` full-profile or `148` app-profile counts
+> as current instructions; use `docs/tool-catalog.md`,
+> `tests/unit/test_tools_registration.py`, and `scripts/verify_mcp_sync.py` for
+> the live surface.
+
 Purpose: verify MCP protocol behavior after tool profile slimming follow-up.
 
 Method: Python MCP stdio client launched each workspace-local server entry with

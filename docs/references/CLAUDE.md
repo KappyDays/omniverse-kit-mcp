@@ -5,13 +5,17 @@
 
 > Only curated references are placed in public repo. Local Kit/Isaac Sim/USD
 > Composer installation metadata or external document snapshots can be created, but not committed.
->No.
 
 ## Reference file map
 
 | file/subdirectory | Use | Regeneration method |
 |---------------------|------|---------------------------|
+| `mcp-workflow-recipes.md` | Detailed MCP routes, exact probe commands, result fields and public evidence pointers | Maintain with the relevant tool/workflow; enter through `../mcp-usage-guide.md` |
+| `scenario-proof-recipes.md` | Robot/RTX, official-asset and character proof recipes | Read the relevant section after `../invariants/scenario-validation.md` |
+| `scene-layout-examples.md` | Historical Franka/conveyor dimensions and layout tradeoffs | Reference examples only; current acceptance lives in `../invariants/visual-validation.md` |
+| `extension-release-validation.md` | Source/ZIP/Export identity preflight and its native-runtime proof boundary | Maintain with `../../scripts/verify_extension_release.py` |
 | `sensor_menu_catalog.md` | All sensors in `Create > Sensors` menu — vendor × model grouping + `window_menu_trigger` menu_path | Recall `window_menu_list(menu_path="Create")` after starting Isaac Sim |
+| `robot-controller-workflows.md` | On-demand robot controller/probe detail exposed as `isaacsim://robot-workflows`; the short gateway is exposed as `isaacsim://usage-guide` | Update when controller contracts change; resource reads use the current source |
 | `extensions.json` / `extensions-catalog.md` / `harvest-progress.json` | Locally installed extension catalog (ignored in public repo) | `harvest_extension_metadata.py` + `render_catalog_md.py` |
 | `official-asset-catalog.md` / `official-assets/` | Tracked schema/runbook + ignored generated NVIDIA official asset/material snapshots | `sync_official_asset_catalog.py` |
 | `app-specific/` / `testbed-snapshot/` | Local research enrichment material (ignored in public repo) | Recreate locally when needed / Store separately |
@@ -21,15 +25,14 @@
 Research flow when trying to perform user natural language tasks with MCP. Each step depends on the results of the previous step.
 
 0. **Duplicate check**: Search for an existing MCP tool corresponding to the task in `docs/tool-catalog.md`. If so, reuse (end this flow).
-1. **Check for duplicate existing tools**: Search MCP tool corresponding to the task in `docs/tool-catalog.md`.
-2. **Search if local catalog exists**: `extension_search(...)` or ignored
+1. **Search if local catalog exists**: `extension_search(...)` or ignored
    Identification of candidate exts in `docs/references/extensions-catalog.md`. If not, go to the next step
    Proceed and regenerate the catalog locally if necessary.
-3. **Exploring the actual source** — Check directly from the installation path for each app:
+2. **Exploring the actual source** — Check directly from the installation path for each app:
    - Isaac Sim: `<isaac-sim-root>/exts`, `extscache`, `kit/extscore`
    - USD Composer: `<usd-composer-root>/exts`, `extscache`, `extsbuild`, `kit/extscore`
-   - **Command pattern search tip**: Many exts expose one-time operations in the form of `omni.kit.commands.execute("<CommandName>", **kwargs)`. Candidate search: Look up related exts with MCP's `extension_search("<keyword>")` → Those ending with `.commands` take precedence (e.g. `omni.kit.commands`, `omni.physx.commands`, `omni.fabric.commands`, `omni.kit.graph.usd.commands`). Execute: 1-line call to `kit_command_execute("<CommandName>", payload)` in MCP (e.g. `CreateConveyorBelt` in `isaacsim.asset.gen.conveyor`).
-4. **Official document**: Check the NVIDIA / Omniverse official document directly, and only durable rules
+   - **Command pattern search tip**: Many exts expose one-time operations in the form of `omni.kit.commands.execute("<CommandName>", **kwargs)`. Candidate search: Look up related exts with MCP's `extension_search("<keyword>")` → Those ending with `.commands` take precedence (e.g. `omni.kit.commands`, `omni.physx.commands`, `omni.fabric.commands`, `omni.kit.graph.usd.commands`). Prefer first-class MCP tools when they exist; use `kit_command_execute("<CommandName>", payload)` only as the advanced command-registry bridge after the duplicate check and candidate command are clear (e.g. `CreateConveyorBelt` in `isaacsim.asset.gen.conveyor`).
+3. **Official document**: Check the NVIDIA / Omniverse official document directly, and only durable rules
    Summary of project docs.
 
 ## Sensor request response sequence
@@ -48,8 +51,8 @@ The mock sensor (`sensor_attach_rtx_*` MCP tool) is for visual education. If you
 
 - `sensor_menu_catalog.md` is tracked because it is an MCP resource source.
 - The creation catalog / snapshot is `.gitignore` target. No commits to public repo.
-- The durable rule found in the catalog is `docs/invariants/` or `docs/invariants/` instead of the original dump.
-  Summary transfer to `docs/runbooks/`.
+- Transfer durable rules found in catalog dumps into `docs/invariants/`;
+  transfer failure procedures into `docs/runbooks/`.
 
 ## extensions.json v2 schema notes
 
@@ -69,7 +72,7 @@ The mock sensor (`sensor_attach_rtx_*` MCP tool) is for visual education. If you
 | MD resynchronization after JSON modification | `uv run python scripts/render_catalog_md.py` |
 | v1 legacy single-app mode (deprecated) | `uv run python scripts/harvest_extension_metadata.py --mode v1-bootstrap [--resume]` |
 | Abandon existing enrichment and re-harvest (destructive) | `uv run python scripts/harvest_extension_metadata.py --no-preserve-enrichment` |
-| change testbed source | `uv run python scripts/sync_testbed_snapshot.py` |
+| change testbed source | `uv run python scripts/sync_testbed_snapshot.py --src <testbed-docs-reference-dir>` or set `ISAAC_SIM_TESTBED_REFERENCE_DIR` |
 | Rebuilt from scratch | sync_testbed → harvest → render → enrichment manual loop |
 
 ## harvest-progress.json interpretation
@@ -78,14 +81,20 @@ The mock sensor (`sensor_attach_rtx_*` MCP tool) is for visual education. If you
 - v2 multi-app harvest does not cover the v1 bootstrap phase and supports parallel traces (candidate for future redesign — retaining v1 markers for now).
 - Manual enrichment step only (Sonnet loop). The rest is automatically scripted.
 
-## MCP tool: `extension_search` (Phase E implementation completed)
+## MCP tool: `extension_search`
 
-`extension_search(keyword, app, category, limit)` is locally generated
-Search only when `extensions.json` is present. If there is no file in public clone
-Returns `EXTENSION_CATALOG_UNAVAILABLE`. Implementation:
+`extension_search(keyword, app, category, limit)` searches the locally generated
+catalog only when `extensions.json` is present. If there is no file in a public
+clone, it returns `EXTENSION_CATALOG_UNAVAILABLE`. Implementation:
 `src/omniverse_kit_mcp/modules/catalog_module.py`.
 
-## Catalog synchronization after kit/app updateCanonical procedure is `/omniverse-kit-extension-catalog-sync` skill (`.claude/skills/omniverse-kit-extension-catalog-sync/SKILL.md`). Called by the user when updating Kit / Isaac Sim / USD Composer installation → 6-step workflow (diff → integrity → harvest → render → enrichment → commit). SKILL.md is SoT for procedures, invariants, and stop-conditions.
+## Catalog synchronization after kit/app update
+
+Canonical procedure is `/omniverse-kit-extension-catalog-sync` skill
+(`.claude/skills/omniverse-kit-extension-catalog-sync/SKILL.md`). Called by the
+user when updating Kit / Isaac Sim / USD Composer installation → 6-step workflow
+(diff → integrity → harvest → render → enrichment → commit). SKILL.md is SoT
+for procedures, invariants, and stop-conditions.
 
 ## Related Boundaries
 

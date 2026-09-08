@@ -26,8 +26,9 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "stepTimeoutSeconds": { "type": "number", "minimum": 1 },
-            "failFast": { "type": "boolean" }
+        "stepTimeoutSeconds": { "type": "number", "minimum": 1 },
+        "scenarioTimeoutSeconds": { "type": "number", "minimum": 1 },
+        "failFast": { "type": "boolean" }
           }
         },
         "variables": { "type": "object", "additionalProperties": true },

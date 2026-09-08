@@ -2,8 +2,8 @@ apiVersion: isaacsim.validation/v1
 kind: Scenario
 metadata:
   id: viewport_multi
-  name: "Phase E smoke: multi-viewport create/destroy bound to sensor cameras"
-  tags: [smoke, viewport, phase-e, multi-viewport]
+  name: "Multi-viewport smoke: create/destroy viewports bound to sensor cameras"
+  tags: [smoke, viewport, multi-viewport]
 
 spec:
   defaults:

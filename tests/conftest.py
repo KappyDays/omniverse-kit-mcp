@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
+import types as _types
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -20,9 +21,6 @@ if str(_ext_root) not in sys.path:
 
 # Stub Kit-only leaf modules (carb, omni.ext, etc.) that the Extension imports
 # at top level. Tests mock these further as needed.
-import types as _types
-
-
 def _stub(name: str, **attrs):
     if name in sys.modules:
         mod = sys.modules[name]
@@ -78,11 +76,7 @@ _stub("isaacsim.core.nodes")
 _stub("isaacsim.wheeled_robots")
 _stub("isaacsim.wheeled_robots.controllers")
 
-from omniverse_kit_mcp.types.common import ModuleName, OperationMeta
-from omniverse_kit_mcp.types.extension import ExtensionState
-from omniverse_kit_mcp.types.lakehouse import LakehouseQueryResult, LakehouseRow
-from omniverse_kit_mcp.types.stage import StageSnapshot, UsdPropertyValue
-from omniverse_kit_mcp.types.viewport import ImageArtifact, SSIMComparisonResult
+from omniverse_kit_mcp.types.common import ModuleName, OperationMeta  # noqa: E402
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -1106,8 +1100,9 @@ class MockIsaacRestClient:
         }))
         return self.responses.get("window_ui_show", {
             "ok": True, "name": name, "resolved_name": name, "resolved_via": "exact",
-            "requested_visible": visible, "found": True, "focused": focus,
-            "visible_after": visible, "docked": False, "dock_id": 0,
+            "requested_visible": visible, "visibility_method": "already_set",
+            "found": True, "focused": focus, "visible_after": visible,
+            "docked": False, "dock_id": 0,
         })
 
     async def window_menu_list(self, menu_path: str | None = None) -> dict:

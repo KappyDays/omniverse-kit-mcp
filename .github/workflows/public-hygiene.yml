@@ -1,0 +1,31 @@
+name: Public repository hygiene
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  public-hygiene:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Review checkout and new commit history
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          if [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
+            # New branch/root publication: include the complete reachable history.
+            python3 scripts/review_public_hygiene.py --since '1970-01-01 00:00:00 +0000' --head "$HEAD_SHA" --redact-samples
+          else
+            python3 scripts/review_public_hygiene.py --base "$BASE_SHA" --head "$HEAD_SHA" --redact-samples
+          fi

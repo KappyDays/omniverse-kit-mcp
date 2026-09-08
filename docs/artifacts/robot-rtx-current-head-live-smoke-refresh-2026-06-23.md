@@ -1,5 +1,11 @@
 # Robot RTX Current-HEAD Live Smoke Refresh - 2026-06-23
 
+> Historical baseline: this artifact preserves the tool surface observed when
+> it was written. Do not copy its `152` tool-count evidence as current
+> instructions; use `docs/tool-catalog.md`,
+> `tests/unit/test_tools_registration.py`, and `scripts/verify_mcp_sync.py` for
+> the live surface.
+
 ## Scope
 
 Workspace-local Isaac Sim MCP smoke from `workspaces/isaac/instance-1` after

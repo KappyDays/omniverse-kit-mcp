@@ -152,7 +152,7 @@ window_menu_trigger(menu_path="Create/Sensors/RTX/Lidar/Ouster/VLS 128")
 
 `sensor_service.py`'s MCP attach tools create generic prim/schema for repeatable programmatic attachment.
 
-- RTX camera / depth camera: `USDGeom.Camera` + `customData.validation_api.sensor_type`
+- RTX camera / depth camera: `UsdGeom.Camera` + `customData.validation_api.sensor_type`
 - RTX Lidar: OmniLidar/schema prim + customData tag in Isaac Sim 6.0 `isaacsim.sensors.experimental.rtx.Lidar.create` path
 - Contact / IMU: physics sensor constructor first, Xform fallback when inactive
 

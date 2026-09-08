@@ -1,5 +1,7 @@
 # Robot RTX Live Wrapper Attempt - 2026-06-25
 
+> Historical baseline: this artifact preserves the tool surface observed when it was written. Do not copy its `152` tool-count probes as current instructions; use `docs/tool-catalog.md`, `tests/unit/test_tools_registration.py`, and `scripts/verify_mcp_sync.py` for the live surface.
+
 ## Scope
 
 Added the `--scenario-validate-live` option to `scripts/probe_mcp_surface.py`
@@ -26,10 +28,10 @@ Raw process identifiers and host-local paths are intentionally omitted.
 
 ## Follow-Up
 
-- Keep the new live wrapper support, because it encodes the correct canonical
+- Keep the new live validation route support, because it encodes the correct canonical
   call order and redacted report/log capture path.
 - Treat this attempt as failure evidence, not robot/RTX success evidence.
-- Before rerunning the full golden workflow, use the live wrapper with line
+- Before rerunning the full golden workflow, use the live validation route with line
   buffered output and consider a bounded controlled-failure override or a
   smaller read-only/live preflight to isolate where Kit stops responding.
 

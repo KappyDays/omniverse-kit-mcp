@@ -30,206 +30,209 @@ from omniverse_kit_mcp.types.common import ExecutionStatus
 from omniverse_kit_mcp.types.scenario import ScenarioRunSummary, StepResult
 
 
-EXPECTED_MODULE_TOOLS: frozenset[str] = frozenset({
-    # Process
-    "mcp_runtime_info",
-    "kit_app_start",
-    "kit_app_stop",
-    "kit_app_restart",
-    "process_list_kit_instances",
-    # Stage READ/ASSERT
-    "stage_capture_snapshot",
-    "stage_diff_snapshots",
-    "stage_compute_world_bbox",
-    "stage_visual_alignment_report",
-    "stage_placement_validation_report",
-    "stage_assert_prim_exists",
-    "stage_assert_property",
-    # Stage WRITE (→ SimulationModule)
-    "stage_load_usd",
-    "stage_set_property",
-    "stage_set_semantic_label",
-    "stage_create_prim",
-    "stage_delete_prim",
-    # Simulation
-    "simulation_play",
-    "simulation_pause",
-    "simulation_stop",
-    "simulation_get_status",
-    # Viewport
-    "viewport_capture",
-    "viewport_compare_ssim",
-    # Extension
-    "extension_trigger",
-    "extension_get_state",
-    # Lakehouse
-    "lakehouse_query",
-    # Phase B — Robot
-    "robot_load",
-    "robot_list_arm_profiles",
-    "robot_probe_arm_profile",
-    "robot_probe_arm_profiles",
-    "robot_get_joint_positions",
-    "robot_get_joint_config",
-    "robot_get_joint_config_static",
-    "robot_set_joint_positions",
-    "robot_navigate_to",
-    # Phase B — Job
-    "job_status",
-    "job_cancel",
-    # Phase B+ — Asset catalog (GUI Asset Browser equivalent)
-    "asset_list",
-    # Asset discovery — offline curated-catalog semantic search (no REST)
-    "asset_search",
-    # Generated NVIDIA official browser-extension catalog (offline + on-demand verify)
-    "official_asset_search",
-    "official_asset_resolve",
-    "official_asset_get",
-    "official_asset_sync_status",
-    "official_asset_verify",
-    # External free asset prepare-only ingest (download + convert, no stage placement)
-    "external_asset_search",
-    "external_asset_download",
-    "external_asset_convert",
-    # Phase B+ — File / Selection / Camera (GUI File menu + Stage panel)
-    "stage_save",
-    "stage_open",
-    "stage_new",
-    "stage_get_selection",
-    "stage_set_selection",
-    "viewport_set_active_camera",
-    "viewport_set_camera_lookat",
-    "viewport_focus_prim",
-    # Phase C — Character
-    "character_load",
-    "character_play_animation",
-    "character_set_position",
-    "character_stop_animation",
-    "character_navigate_to",
-    "character_get_state",
-    # Phase D — Extension UI automation + carb log capture
-    "extension_activate",
-    "extension_reload",
-    "extension_get_ui_tree",
-    "extension_ui_invoke",
-    "extension_ui_run_and_wait",
-    "extension_capture_logs",
-    # Phase E — log ring buffer management
-    "extension_clear_logs",
-    # Phase E — Window (Kit GUI / menu / omni.ui.Window)
-    "window_capture",
-    "window_capture_sequence",
-    "window_list",
-    "window_ui_list",
-    "window_ui_show",
-    "window_menu_list",
-    "window_menu_trigger",
-    # Phase E — NavMesh
-    "navigation_bake",
-    "navigation_query_path",
-    "navigation_add_exclude_volume",
-    # Phase E — Sensor (RTX Camera / Lidar / Depth) + visualization
-    "sensor_attach_rtx_camera",
-    "sensor_attach_rtx_lidar",
-    "sensor_lidar_get_point_cloud",
-    "sensor_attach_rtx_depth_camera",
-    "sensor_set_visualization",
-    # Phase E — Viewport multi (create / destroy)
-    "viewport_create",
-    "viewport_destroy",
-    # Phase E — NavMesh visualization overlay
-    "navigation_set_visualization",
-    # Phase F — Physics (rigid body / collider / material / joint / scene / viz)
-    "physics_apply_rigid_body",
-    "physics_get_rigid_body_state",
-    "physics_apply_collider",
-    "physics_apply_material",
-    "physics_create_joint",
-    "physics_set_joint_drive",
-    "physics_set_scene",
-    "physics_visualize",
-    # Phase F — Lighting (UsdLux Dome/Distant/Disk/Rect/Sphere + exposure)
-    "lighting_create_dome",
-    "lighting_create_distant",
-    "lighting_create_disk",
-    "lighting_create_rect",
-    "lighting_create_sphere",
-    "lighting_set_exposure",
-    # Phase F — Material (MDL list / assign / bound)
-    "material_list_mdl",
-    "material_assign_mdl",
-    "material_get_bound",
-    # Phase F — Viewport render extension (mode / quality / overlay / fov)
-    "viewport_set_render_mode",
-    "viewport_set_render_quality",
-    "viewport_toggle_overlay",
-    "viewport_set_fov",
-    "viewport_project_points",
-    "viewport_frame_prims",
-    "viewport_capture_assert",
-    # Phase G — Robot extensions (navigate_path / gripper_control / set_ee_target)
-    "robot_navigate_path",
-    "robot_gripper_control",
-    "robot_set_ee_target",
-    "robot_get_ee_pose",
-    "robot_run_franka_pick_place",
-    "robot_install_franka_pick_place_playback_demo",
-    "robot_install_pick_place_playback_demo",
-    "robot_reset_pick_place_demo",
-    "robot_get_pick_place_demo_status",
-    # Phase G — Character extensions (animation variant / crowd load)
-    "character_play_animation_variant",
-    "character_load_crowd",
-    # Phase G — Sensor extensions (contact / imu / annotator)
-    "sensor_attach_contact",
-    "sensor_attach_imu",
-    "sensor_set_annotator",
-    # Phase G — Simulation timeline extensions (step / set_time)
-    "simulation_step",
-    "simulation_step_observe",
-    "simulation_wait_until",
-    "simulation_set_time",
-    # Phase H — Replicator (writer / randomizer / trigger)
-    "replicator_create_writer",
-    "replicator_register_randomizer",
-    "replicator_trigger_once",
-    "replicator_trigger_on_time",
-    # Phase H — OmniGraph (node / connect / execute + ROS2 publisher)
-    "omnigraph_create_node",
-    "omnigraph_connect",
-    "omnigraph_execute",
-    "omnigraph_create_ros2_publisher",
-    "omnigraph_create_script_controller",
-    # Phase H — Content browser (browse / preview / resolve)
-    "content_browse",
-    "content_preview",
-    "content_inspect",
-    "content_resolve",
-    # Phase H — Extension management (deactivate / list_all / get_info)
-    "extension_deactivate",
-    "extension_list_all",
-    "extension_get_info",
-    # Phase J — NavMesh Playground (sample_walkable_points + drive_physics)
-    "navigation_sample_walkable_points",
-    "robot_drive_physics",
-    # D25 — Kit commands (common profile)
-    "kit_command_execute",
-    "kit_python_run",
-    # Phase E — Extension catalog search (local JSON query, no REST)
-    "extension_search",
-})
+EXPECTED_MODULE_TOOLS: frozenset[str] = frozenset(
+    {
+        # Process
+        "mcp_runtime_info",
+        "kit_app_start",
+        "kit_app_stop",
+        "kit_app_restart",
+        "process_list_kit_instances",
+        # Stage READ/ASSERT
+        "stage_capture_snapshot",
+        "stage_diff_snapshots",
+        "stage_compute_world_bbox",
+        "stage_visual_alignment_report",
+        "stage_placement_validation_report",
+        "stage_assert_prim_exists",
+        "stage_assert_property",
+        # Stage WRITE (→ SimulationModule)
+        "stage_load_usd",
+        "stage_set_property",
+        "stage_set_semantic_label",
+        "stage_create_prim",
+        "stage_delete_prim",
+        # Simulation
+        "simulation_play",
+        "simulation_pause",
+        "simulation_stop",
+        "simulation_get_status",
+        # Viewport
+        "viewport_capture",
+        "viewport_compare_ssim",
+        # Extension
+        "extension_get_state",
+        # Lakehouse
+        "lakehouse_query",
+        # Phase B — Robot
+        "robot_load",
+        "robot_list_arm_profiles",
+        "robot_probe_arm_profile",
+        "robot_probe_arm_profiles",
+        "robot_get_joint_positions",
+        "robot_get_joint_config",
+        "robot_get_joint_config_static",
+        "robot_set_joint_positions",
+        "robot_navigate_to",
+        # Phase B — Job
+        "job_status",
+        "job_cancel",
+        # Phase B+ — Asset catalog (GUI Asset Browser equivalent)
+        "asset_list",
+        # Asset discovery — offline curated-catalog semantic search (no REST)
+        "asset_search",
+        # Generated NVIDIA official browser-extension catalog (offline + on-demand verify)
+        "official_asset_search",
+        "official_asset_resolve",
+        "official_asset_get",
+        "official_asset_sync_status",
+        "official_asset_verify",
+        # External free asset prepare-only ingest (download + convert, no stage placement)
+        "external_asset_search",
+        "external_asset_download",
+        "external_asset_convert",
+        # Phase B+ — File / Selection / Camera (GUI File menu + Stage panel)
+        "stage_save",
+        "stage_open",
+        "stage_new",
+        "stage_get_selection",
+        "stage_set_selection",
+        "viewport_set_active_camera",
+        "viewport_set_camera_lookat",
+        "viewport_focus_prim",
+        # Phase C — Character
+        "character_load",
+        "character_play_animation",
+        "character_set_position",
+        "character_stop_animation",
+        "character_navigate_to",
+        "character_get_state",
+        # Phase D — Extension UI automation + carb log capture
+        "extension_activate",
+        "extension_reload",
+        "extension_get_ui_tree",
+        "extension_ui_invoke",
+        "extension_ui_run_and_wait",
+        "extension_capture_logs",
+        # Phase E — log ring buffer management
+        "extension_clear_logs",
+        # Phase E — Window (Kit GUI / menu / omni.ui.Window)
+        "window_capture",
+        "window_capture_sequence",
+        "window_list",
+        "window_ui_list",
+        "window_ui_show",
+        "window_menu_list",
+        "window_menu_trigger",
+        # Phase E — NavMesh
+        "navigation_bake",
+        "navigation_query_path",
+        "navigation_add_exclude_volume",
+        # Phase E — Sensor (RTX Camera / Lidar / Depth) + visualization
+        "sensor_attach_rtx_camera",
+        "sensor_attach_rtx_lidar",
+        "sensor_lidar_get_point_cloud",
+        "sensor_attach_rtx_depth_camera",
+        "sensor_set_visualization",
+        # Phase E — Viewport multi (create / destroy)
+        "viewport_create",
+        "viewport_destroy",
+        # Phase E — NavMesh visualization overlay
+        "navigation_set_visualization",
+        # Phase F — Physics (rigid body / collider / material / joint / scene / viz)
+        "physics_apply_rigid_body",
+        "physics_get_rigid_body_state",
+        "physics_apply_collider",
+        "physics_apply_material",
+        "physics_create_joint",
+        "physics_set_joint_drive",
+        "physics_set_scene",
+        "physics_visualize",
+        # Phase F — Lighting (UsdLux Dome/Distant/Disk/Rect/Sphere + exposure)
+        "lighting_create_dome",
+        "lighting_create_distant",
+        "lighting_create_disk",
+        "lighting_create_rect",
+        "lighting_create_sphere",
+        "lighting_set_exposure",
+        # Phase F — Material (MDL list / assign / bound)
+        "material_list_mdl",
+        "material_assign_mdl",
+        "material_get_bound",
+        # Phase F — Viewport render extension (mode / quality / overlay / fov)
+        "viewport_set_render_mode",
+        "viewport_set_render_quality",
+        "viewport_toggle_overlay",
+        "viewport_set_fov",
+        "viewport_project_points",
+        "viewport_frame_prims",
+        "viewport_capture_assert",
+        # Phase G — Robot extensions (navigate_path / gripper_control / set_ee_target)
+        "robot_navigate_path",
+        "robot_gripper_control",
+        "robot_set_ee_target",
+        "robot_get_ee_pose",
+        "robot_run_franka_pick_place",
+        "robot_install_franka_pick_place_playback_demo",
+        "robot_install_pick_place_playback_demo",
+        "robot_reset_pick_place_demo",
+        "robot_get_pick_place_demo_status",
+        # Phase G — Character extensions (animation variant / crowd load)
+        "character_play_animation_variant",
+        "character_load_crowd",
+        # Phase G — Sensor extensions (contact / imu / annotator)
+        "sensor_attach_contact",
+        "sensor_attach_imu",
+        "sensor_set_annotator",
+        # Phase G — Simulation timeline extensions (step / set_time)
+        "simulation_step",
+        "simulation_step_observe",
+        "simulation_wait_until",
+        "simulation_set_time",
+        # Phase H — Replicator (writer / randomizer / trigger)
+        "replicator_create_writer",
+        "replicator_register_randomizer",
+        "replicator_trigger_once",
+        "replicator_trigger_on_time",
+        # Phase H — OmniGraph (node / connect / execute + ROS2 publisher)
+        "omnigraph_create_node",
+        "omnigraph_connect",
+        "omnigraph_execute",
+        "omnigraph_create_ros2_publisher",
+        "omnigraph_create_script_controller",
+        # Phase H — Content browser (browse / preview / resolve)
+        "content_browse",
+        "content_preview",
+        "content_inspect",
+        "content_resolve",
+        # Phase H — Extension management (deactivate / list_all / get_info)
+        "extension_deactivate",
+        "extension_list_all",
+        "extension_get_info",
+        # Phase J — NavMesh Playground (sample_walkable_points + drive_physics)
+        "navigation_sample_walkable_points",
+        "robot_drive_physics",
+        # D25 — Kit commands (common profile)
+        "kit_command_execute",
+        "kit_python_run",
+        # Phase E — Extension catalog search (local JSON query, no REST)
+        "extension_search",
+    }
+)
 
-EXPECTED_SCENARIO_TOOLS: frozenset[str] = frozenset({
-    "scenario_validate",
-    "scenario_plan",
-    # scenario_list demoted to MCP resource isaacsim://scenarios
-    # scenario_schema demoted to MCP resource isaacsim://scenario-schema
-    "scenario_last_report",
-})
+EXPECTED_SCENARIO_TOOLS: frozenset[str] = frozenset(
+    {
+        "scenario_validate",
+        "scenario_plan",
+        # scenario_list demoted to MCP resource isaacsim://scenarios
+        # scenario_schema demoted to MCP resource isaacsim://scenario-schema
+        "scenario_last_report",
+    }
+)
 
 EXPECTED_ALL_TOOLS: frozenset[str] = EXPECTED_MODULE_TOOLS | EXPECTED_SCENARIO_TOOLS
-FULL_PROFILE_CONTRACT_TOOL_COUNT = 152
-APP_PROFILE_CONTRACT_TOOL_COUNT = 148
+FULL_PROFILE_CONTRACT_TOOL_COUNT = 151
+APP_PROFILE_CONTRACT_TOOL_COUNT = 144
 
 
 @pytest.fixture(autouse=True)
@@ -288,7 +291,14 @@ def test_app_tool_profile_is_strict_subset_for_isaac():
     assert len(registered) == APP_PROFILE_CONTRACT_TOOL_COUNT
     assert "mcp_runtime_info" in registered
     assert "robot_load" in registered
+    assert "robot_install_pick_place_playback_demo" in registered
+    assert "robot_install_franka_pick_place_playback_demo" not in registered
+    assert "extension_deactivate" not in registered
+    assert "extension_list_all" not in registered
+    assert "extension_get_info" in registered
+    assert "external_asset_search" not in registered
     assert "external_asset_download" not in registered
+    assert "external_asset_convert" not in registered
     assert "kit_python_run" not in registered
 
 
@@ -310,11 +320,18 @@ def test_app_tool_profile_is_invariant_across_app_profiles(monkeypatch):
     assert "content_browse" in registered
     assert "robot_load" in registered
     assert "robot_probe_arm_profiles" in registered
+    assert "robot_install_pick_place_playback_demo" in registered
+    assert "robot_install_franka_pick_place_playback_demo" not in registered
+    assert "extension_deactivate" not in registered
+    assert "extension_list_all" not in registered
+    assert "extension_get_info" in registered
     assert "sensor_attach_rtx_camera" in registered
     assert "sensor_lidar_get_point_cloud" in registered
     assert "sensor_set_annotator" in registered
     assert "omnigraph_create_ros2_publisher" in registered
+    assert "external_asset_search" not in registered
     assert "external_asset_download" not in registered
+    assert "external_asset_convert" not in registered
     assert "kit_python_run" not in registered
 
 
@@ -363,6 +380,27 @@ def test_module_tools_present(mcp_server):
         assert name in tools, f"Missing module tool: {name}"
 
 
+@pytest.mark.asyncio
+async def test_fixed_length_vector_tools_reject_malformed_inputs(mcp_server):
+    tools = mcp_server._tool_manager._tools
+
+    with pytest.raises(ValueError, match="position must be"):
+        await tools["robot_load"].fn(
+            usd_url="file:///robot.usd",
+            prim_path="/World/Robot",
+            position=[1.0, 2.0],
+        )
+    with pytest.raises(ValueError, match="eye must be"):
+        await tools["viewport_set_camera_lookat"].fn(
+            eye=[1.0, 2.0],
+            target=[0.0, 0.0, 0.0],
+        )
+    with pytest.raises(ValueError, match=r"points\[1\] must be"):
+        await tools["viewport_project_points"].fn(
+            points=[[0.0, 0.0, 0.0], [1.0, 2.0]],
+        )
+
+
 def test_scenario_tools_present(mcp_server):
     tools = mcp_server._tool_manager._tools
     for name in EXPECTED_SCENARIO_TOOLS:
@@ -397,7 +435,9 @@ def _single_lidar_summary(scenario_id: str = "latest_scenario") -> ScenarioRunSu
 
 def _host_local_capture_path() -> str:
     return (
-        "C:" + "/Users/" + "localuser"
+        "C:"
+        + "/Users/"
+        + "localuser"
         + "/AppData/Local/Temp/validation_api_captures/capture_report.png"
     )
 
@@ -548,16 +588,12 @@ async def test_scenario_validate_dry_run_uses_plan_step_counts(tmp_path):
         "retry_gate": {
             "required": False,
             "retry_step_count": 0,
-            "pass_condition": (
-                "retry_steps[].key_args match intended proof thresholds"
-            ),
+            "pass_condition": ("retry_steps[].key_args match intended validation thresholds"),
         },
     }
     assert payload["live_validation_checklist"]["scratch_stage_required"] is False
     assert payload["live_validation_checklist"]["log_capture_recommended"] is False
-    assert [
-        step["tool"] for step in payload["live_validation_checklist"]["steps"]
-    ] == [
+    assert [step["tool"] for step in payload["live_validation_checklist"]["steps"]] == [
         "mcp_runtime_info",
         "kit_app_start",
         "simulation_get_status",
@@ -584,10 +620,12 @@ async def test_scenario_plan_accepts_input_overrides(tmp_path):
     mcp = create_mcp_server(config)
     tool = mcp._tool_manager._tools["scenario_plan"]
 
-    payload = json.loads(await tool.fn(
-        "smoke/override.yaml",
-        input_overrides={"prim_path": "/World/Override"},
-    ))
+    payload = json.loads(
+        await tool.fn(
+            "smoke/override.yaml",
+            input_overrides={"prim_path": "/World/Override"},
+        )
+    )
 
     assert payload["variables"]["prim_path"] == "/World/Override"
     assert payload["phases"]["assert"][0]["args"]["prim_path"] == "/World/Override"
@@ -604,10 +642,14 @@ async def test_scenario_plan_accepts_input_overrides(tmp_path):
 async def test_scenario_last_report_defaults_to_latest(mcp_server, monkeypatch):
     latest = json.dumps({"scenario_id": "latest_scenario"})
     older = json.dumps({"scenario_id": "older_scenario"})
-    monkeypatch.setattr(scenario_tools, "_last_reports", {
-        "latest_scenario": latest,
-        "older_scenario": older,
-    })
+    monkeypatch.setattr(
+        scenario_tools,
+        "_last_reports",
+        {
+            "latest_scenario": latest,
+            "older_scenario": older,
+        },
+    )
     monkeypatch.setattr(scenario_tools, "_last_report_summaries", {})
     monkeypatch.setattr(scenario_tools, "_last_report_id", "latest_scenario")
     tool = mcp_server._tool_manager._tools["scenario_last_report"]
@@ -619,12 +661,20 @@ async def test_scenario_last_report_defaults_to_latest(mcp_server, monkeypatch):
 @pytest.mark.asyncio
 async def test_scenario_last_report_can_return_markdown(mcp_server, monkeypatch):
     summary = _single_lidar_summary()
-    monkeypatch.setattr(scenario_tools, "_last_reports", {
-        "latest_scenario": json.dumps({"scenario_id": "latest_scenario"}),
-    })
-    monkeypatch.setattr(scenario_tools, "_last_report_summaries", {
-        "latest_scenario": summary,
-    })
+    monkeypatch.setattr(
+        scenario_tools,
+        "_last_reports",
+        {
+            "latest_scenario": json.dumps({"scenario_id": "latest_scenario"}),
+        },
+    )
+    monkeypatch.setattr(
+        scenario_tools,
+        "_last_report_summaries",
+        {
+            "latest_scenario": summary,
+        },
+    )
     monkeypatch.setattr(scenario_tools, "_last_report_id", "latest_scenario")
     tool = mcp_server._tool_manager._tools["scenario_last_report"]
 
@@ -633,22 +683,30 @@ async def test_scenario_last_report_can_return_markdown(mcp_server, monkeypatch)
     assert "# Scenario Report: latest_scenario" in markdown
     assert "## Data Summary Highlights" in markdown
     assert (
-        "- `read_lidar`: num_points=2; backend=omni.replicator.core; "
-        "frames_waited=12; warning=null"
+        "- `read_lidar`: num_points=2; backend=omni.replicator.core; frames_waited=12; warning=null"
     ) in markdown
 
 
 @pytest.mark.asyncio
 async def test_scenario_last_report_can_redact_local_paths(
-    mcp_server, monkeypatch,
+    mcp_server,
+    monkeypatch,
 ):
     summary = _capture_summary()
-    monkeypatch.setattr(scenario_tools, "_last_reports", {
-        "latest_scenario": json.dumps({"scenario_id": "latest_scenario"}),
-    })
-    monkeypatch.setattr(scenario_tools, "_last_report_summaries", {
-        "latest_scenario": summary,
-    })
+    monkeypatch.setattr(
+        scenario_tools,
+        "_last_reports",
+        {
+            "latest_scenario": json.dumps({"scenario_id": "latest_scenario"}),
+        },
+    )
+    monkeypatch.setattr(
+        scenario_tools,
+        "_last_report_summaries",
+        {
+            "latest_scenario": summary,
+        },
+    )
     monkeypatch.setattr(scenario_tools, "_last_report_id", "latest_scenario")
     tool = mcp_server._tool_manager._tools["scenario_last_report"]
 
@@ -656,7 +714,8 @@ async def test_scenario_last_report_can_redact_local_paths(
     safe_json = await tool.fn(report_format="json", redact_local_paths=True)
     safe_default_json = await tool.fn(redact_local_paths=True)
     safe_markdown = await tool.fn(
-        report_format="markdown", redact_local_paths=True,
+        report_format="markdown",
+        redact_local_paths=True,
     )
 
     assert safe_default_json == safe_json
@@ -684,7 +743,9 @@ async def test_scenario_last_report_can_redact_local_paths(
 @pytest.mark.asyncio
 @pytest.mark.parametrize("report_format", ["markdown", "md"])
 async def test_scenario_validate_can_return_markdown(
-    monkeypatch, tmp_path, report_format,
+    monkeypatch,
+    tmp_path,
+    report_format,
 ):
     class FakeScenarioRunner:
         def __init__(self, *args, **kwargs):
@@ -709,12 +770,12 @@ async def test_scenario_validate_can_return_markdown(
     assert "# Scenario Report: minimal_markdown_report" in markdown
     assert "## Data Summary Highlights" in markdown
     assert (
-        "- `read_lidar`: num_points=2; backend=omni.replicator.core; "
-        "frames_waited=12; warning=null"
+        "- `read_lidar`: num_points=2; backend=omni.replicator.core; frames_waited=12; warning=null"
     ) in markdown
-    assert json.loads(scenario_tools._last_reports["minimal_markdown_report"])[
-        "scenario_id"
-    ] == "minimal_markdown_report"
+    assert (
+        json.loads(scenario_tools._last_reports["minimal_markdown_report"])["scenario_id"]
+        == "minimal_markdown_report"
+    )
 
 
 @pytest.mark.asyncio
@@ -741,19 +802,19 @@ async def test_scenario_validate_can_redact_local_paths(monkeypatch, tmp_path):
 
     assert _host_local_capture_path() not in payload
     assert "<validation-api-capture>/capture_report.png" in payload
-    assert _host_local_capture_path() in scenario_tools._last_reports[
-        "minimal_markdown_report"
-    ]
+    assert _host_local_capture_path() in scenario_tools._last_reports["minimal_markdown_report"]
 
 
 @pytest.mark.asyncio
 async def test_scenario_validate_rejects_unknown_format(mcp_server):
     tool = mcp_server._tool_manager._tools["scenario_validate"]
 
-    payload = json.loads(await tool.fn(
-        "smoke/minimal.yaml",
-        report_format="yaml",
-    ))
+    payload = json.loads(
+        await tool.fn(
+            "smoke/minimal.yaml",
+            report_format="yaml",
+        )
+    )
 
     assert payload == {"error": "report_format must be 'json', 'markdown', or 'md'"}
 
@@ -812,12 +873,8 @@ async def test_mcp_runtime_info_reports_probe_result_freshness(mcp_server):
     assert payload["robot_probe_result_has_probe_capability_level"] is True
     assert payload["robot_probe_result_has_pick_place_validation_boundary"] is True
     assert payload["robot_probe_result_has_checks"] is True
-    assert payload["robot_probe_unknown_profile_error_code"] == (
-        "ROBOT_PROBE_UNKNOWN_PROFILE"
-    )
-    assert payload["robot_probe_unknown_profile_error_data_path"] == (
-        "data.checks.probe.evidence"
-    )
+    assert payload["robot_probe_unknown_profile_error_code"] == ("ROBOT_PROBE_UNKNOWN_PROFILE")
+    assert payload["robot_probe_unknown_profile_error_data_path"] == ("data.checks.probe.evidence")
     assert payload["robot_probe_unknown_profile_fallback_tool_order"] == [
         "robot_list_arm_profiles",
         "robot_probe_arm_profiles",
@@ -830,9 +887,7 @@ async def test_mcp_runtime_info_reports_probe_result_freshness(mcp_server):
     assert payload["robot_probe_arm_profiles_per_profile_timeout_default_s"] == (
         pytest.approx(90.0)
     )
-    assert payload["robot_probe_arm_profiles_batch_timeout_default_s"] == (
-        pytest.approx(105.0)
-    )
+    assert payload["robot_probe_arm_profiles_batch_timeout_default_s"] == (pytest.approx(105.0))
     assert "mcp_controllability" in payload["robot_probe_result_fields"]
     assert "mcp_controllability_reason" in payload["robot_probe_result_fields"]
     assert "probe_capability_level" in payload["robot_probe_result_fields"]
@@ -844,54 +899,26 @@ async def test_mcp_runtime_info_reports_probe_result_freshness(mcp_server):
     assert "checks" in payload["robot_probe_result_fields"]
     assert "mcp_controllability_counts" in payload["robot_probe_batch_result_fields"]
     assert "mcp_controllability_profiles" in payload["robot_probe_batch_result_fields"]
-    assert "probe_capability_level_name_counts" in payload[
-        "robot_probe_batch_result_fields"
-    ]
-    assert "probe_capability_level_name_profiles" in payload[
-        "robot_probe_batch_result_fields"
-    ]
-    assert "pick_place_validation_status_counts" in payload[
-        "robot_probe_batch_result_fields"
-    ]
-    assert "pick_place_validation_status_profiles" in payload[
-        "robot_probe_batch_result_fields"
-    ]
-    assert "unsupported_capability_counts" in payload[
-        "robot_probe_batch_result_fields"
-    ]
+    assert "probe_capability_level_name_counts" in payload["robot_probe_batch_result_fields"]
+    assert "probe_capability_level_name_profiles" in payload["robot_probe_batch_result_fields"]
+    assert "pick_place_validation_status_counts" in payload["robot_probe_batch_result_fields"]
+    assert "pick_place_validation_status_profiles" in payload["robot_probe_batch_result_fields"]
+    assert "unsupported_capability_counts" in payload["robot_probe_batch_result_fields"]
     assert "timed_out_profiles" in payload["robot_probe_batch_result_fields"]
     assert "batch_timeout_profiles" in payload["robot_probe_batch_result_fields"]
     assert "batch_aborted_profiles" in payload["robot_probe_batch_result_fields"]
     assert "blocked_profiles" in payload["robot_probe_batch_result_fields"]
     assert "hard_failure_profiles" in payload["robot_probe_batch_result_fields"]
-    assert "lifecycle_recovery_profiles" in payload[
-        "robot_probe_batch_result_fields"
-    ]
-    assert "unsupported_capability_profiles" in payload[
-        "robot_probe_batch_result_fields"
-    ]
-    assert "ik_target_failure_profiles" in payload[
-        "robot_probe_batch_result_fields"
-    ]
+    assert "lifecycle_recovery_profiles" in payload["robot_probe_batch_result_fields"]
+    assert "unsupported_capability_profiles" in payload["robot_probe_batch_result_fields"]
+    assert "ik_target_failure_profiles" in payload["robot_probe_batch_result_fields"]
     assert "static_metadata_profiles" in payload["robot_probe_batch_result_fields"]
-    assert "known_dynamic_timeout_routed_profiles" in payload[
-        "robot_probe_batch_result_fields"
-    ]
-    assert "dynamic_joint_control_profiles" in payload[
-        "robot_probe_batch_result_fields"
-    ]
-    assert "dynamic_probe_recommended_profiles" in payload[
-        "robot_arm_profiles_result_fields"
-    ]
-    assert "static_only_probe_recommended_profiles" in payload[
-        "robot_arm_profiles_result_fields"
-    ]
-    assert "recommended_probe_mode_by_profile" in payload[
-        "robot_arm_profiles_result_fields"
-    ]
-    assert "recommended_probe_mode_reasons" in payload[
-        "robot_arm_profiles_result_fields"
-    ]
+    assert "known_dynamic_timeout_routed_profiles" in payload["robot_probe_batch_result_fields"]
+    assert "dynamic_joint_control_profiles" in payload["robot_probe_batch_result_fields"]
+    assert "dynamic_probe_recommended_profiles" in payload["robot_arm_profiles_result_fields"]
+    assert "static_only_probe_recommended_profiles" in payload["robot_arm_profiles_result_fields"]
+    assert "recommended_probe_mode_by_profile" in payload["robot_arm_profiles_result_fields"]
+    assert "recommended_probe_mode_reasons" in payload["robot_arm_profiles_result_fields"]
     assert "profile_names" in payload["robot_probe_batch_request_fields"]
     assert "profile_names" in payload["robot_probe_batch_result_fields"]
     assert payload["source_modules"]
@@ -905,9 +932,7 @@ async def test_mcp_runtime_info_reports_probe_result_freshness(mcp_server):
         "omniverse_kit_mcp.tools.scenario_tools",
     }
     assert scenario_freshness_modules <= source_module_names
-    source_modules_by_name = {
-        entry["module"]: entry for entry in payload["source_modules"]
-    }
+    source_modules_by_name = {entry["module"]: entry for entry in payload["source_modules"]}
     for name in scenario_freshness_modules:
         entry = source_modules_by_name[name]
         assert entry["loaded"] is True
@@ -944,16 +969,23 @@ async def test_mcp_runtime_info_reports_app_profile_payload(monkeypatch):
     assert payload["custom_include_tokens"] == []
     assert payload["custom_exclude_tokens"] == []
     assert sorted(payload["omitted_tools"]) == [
+        "extension_deactivate",
+        "extension_list_all",
         "external_asset_convert",
         "external_asset_download",
         "external_asset_search",
         "kit_python_run",
+        "robot_install_franka_pick_place_playback_demo",
     ]
     assert payload["omitted_groups"] == {
         "Asset - catalog browsing / official assets": 3,
+        "Extension - lifecycle / UI automation / logs / catalog": 2,
         "Kit commands - command registry / Python runner": 1,
+        "Robot - articulation / navigation / manipulation": 1,
     }
     assert "robot_load" in mcp._tool_manager._tools
+    assert "robot_install_pick_place_playback_demo" in mcp._tool_manager._tools
+    assert "robot_install_franka_pick_place_playback_demo" not in (mcp._tool_manager._tools)
     assert "sensor_attach_rtx_camera" in mcp._tool_manager._tools
     assert "omnigraph_create_ros2_publisher" in mcp._tool_manager._tools
 
@@ -1003,14 +1035,13 @@ async def test_robot_list_arm_profiles_tool_serializes_pick_place_blockers():
         "franka_panda",
         "factory_franka",
     ]
-    assert "insufficient lift" in (
-        data["known_pick_place_blocker_profile_reasons"]["franka_panda"]
+    assert "insufficient lift" in (data["known_pick_place_blocker_profile_reasons"]["franka_panda"])
+    assert (
+        "deeper combined-Z offset trial"
+        in (data["known_pick_place_blocker_profile_reasons"]["factory_franka"])
     )
-    assert "deeper combined-Z offset trial" in (
-        data["known_pick_place_blocker_profile_reasons"]["factory_franka"]
-    )
-    assert data["static_only_probe_recommended_profiles"] == (
-        data["known_dynamic_timeout_profiles"]
+    assert (
+        data["static_only_probe_recommended_profiles"] == (data["known_dynamic_timeout_profiles"])
     )
     assert "ur20" in data["static_only_probe_recommended_profiles"]
     assert "ur30" in data["dynamic_probe_recommended_profiles"]
@@ -1020,13 +1051,9 @@ async def test_robot_list_arm_profiles_tool_serializes_pick_place_blockers():
     assert data["recommended_probe_mode_by_profile"]["ur20"] == (
         "static_only_known_dynamic_timeout"
     )
-    assert data["recommended_probe_mode_by_profile"]["ur30"] == (
-        "dynamic_with_bounded_timeouts"
-    )
+    assert data["recommended_probe_mode_by_profile"]["ur30"] == ("dynamic_with_bounded_timeouts")
     assert "timed out" in data["recommended_probe_mode_reasons"]["ur20"]
-    assert "factory_franka" in {
-        profile["profile_name"] for profile in data["profiles"]
-    }
+    assert "factory_franka" in {profile["profile_name"] for profile in data["profiles"]}
 
 
 @pytest.mark.asyncio
@@ -1080,10 +1107,12 @@ async def test_robot_probe_arm_profiles_tool_serializes_batch_summary_fields():
             prim_path: str,
             end_effector_frame: str | None = None,
         ):
-            self.calls.append((
-                "robot_get_ee_pose",
-                {"prim_path": prim_path, "end_effector_frame": end_effector_frame},
-            ))
+            self.calls.append(
+                (
+                    "robot_get_ee_pose",
+                    {"prim_path": prim_path, "end_effector_frame": end_effector_frame},
+                )
+            )
             raise ValueError("End-effector frame panda_hand not found")
 
     mcp = FastMCP(name="test")
@@ -1110,18 +1139,10 @@ async def test_robot_probe_arm_profiles_tool_serializes_batch_summary_fields():
     data = payload["data"]
     assert data["profile_names"] == ["franka_panda"]
     assert data["mcp_controllability_counts"] == {"dynamic_joint_read_only": 1}
-    assert data["mcp_controllability_profiles"] == {
-        "dynamic_joint_read_only": ["franka_panda"]
-    }
-    assert data["probe_capability_level_name_counts"] == {
-        "dynamic_joint_read": 1
-    }
-    assert data["probe_capability_level_name_profiles"] == {
-        "dynamic_joint_read": ["franka_panda"]
-    }
-    assert data["pick_place_validation_status_counts"] == {
-        "known_pick_place_blocker": 1
-    }
+    assert data["mcp_controllability_profiles"] == {"dynamic_joint_read_only": ["franka_panda"]}
+    assert data["probe_capability_level_name_counts"] == {"dynamic_joint_read": 1}
+    assert data["probe_capability_level_name_profiles"] == {"dynamic_joint_read": ["franka_panda"]}
+    assert data["pick_place_validation_status_counts"] == {"known_pick_place_blocker": 1}
     assert data["pick_place_validation_status_profiles"] == {
         "known_pick_place_blocker": ["franka_panda"]
     }
@@ -1140,10 +1161,7 @@ async def test_robot_probe_arm_profiles_tool_serializes_batch_summary_fields():
     assert data["known_dynamic_timeout_routed_profiles"] == []
     assert data["results"][0]["mcp_controllability"] == "dynamic_joint_read_only"
     assert data["results"][0]["probe_proves_pick_place"] is False
-    assert (
-        data["results"][0]["pick_place_validation_status"]
-        == "known_pick_place_blocker"
-    )
+    assert data["results"][0]["pick_place_validation_status"] == "known_pick_place_blocker"
 
 
 @pytest.mark.asyncio

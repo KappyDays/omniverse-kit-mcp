@@ -1,8 +1,10 @@
 # Scenario Plan Live Validation Checklist - 2026-06-24
 
+> Historical baseline: this artifact preserves the tool surface observed when it was written. Do not copy its `152` tool-count probes as current instructions; use `docs/tool-catalog.md`, `tests/unit/test_tools_registration.py`, and `scripts/verify_mcp_sync.py` for the live surface.
+
 ## Scope
 
-Add a machine-readable live wrapper checklist to `scenario_plan` so agents can
+Add a machine-readable live validation checklist to `scenario_plan` so agents can
 follow the same preflight, execution, evidence, and log-capture order that the
 Robot + RTX golden workflow documents already require.
 

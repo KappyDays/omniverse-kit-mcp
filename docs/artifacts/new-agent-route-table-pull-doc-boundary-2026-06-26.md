@@ -80,7 +80,7 @@ Sim MCP entry was rechecked with the three doc-only probe commands. All exited
 0 without live stage mutation:
 
 - `smoke/robot_rtx_sensor_golden_workflow.yaml`: `tool_profile=full`,
-  `app_profile=isaac-sim`, `tool_count=152`, `source_newer_than_import=false`,
+  `app_profile=isaac-sim`, `tool_count=151`, `source_newer_than_import=false`,
   `restart_required_for_latest_mcp_code=false`, `scratch_stage_required=true`,
   `log_capture_recommended=true`, `live_validation_step_count=9`,
   `play_state_missing_count=0`, and fallback cleanup

@@ -35,7 +35,7 @@ def validate_schema(data: dict[str, Any]) -> None:
 def list_scenarios(root_dir: str | Path) -> list[dict[str, Any]]:
     """List all scenario files under root_dir."""
     root = Path(root_dir)
-    scenarios = []
+    scenarios: list[dict[str, Any]] = []
     if not root.exists():
         return scenarios
     for yaml_file in sorted(root.rglob("*.yaml")):
@@ -43,12 +43,14 @@ def list_scenarios(root_dir: str | Path) -> list[dict[str, Any]]:
             raw = yaml.safe_load(yaml_file.read_text(encoding="utf-8"))
             if isinstance(raw, dict) and raw.get("kind") == "Scenario":
                 meta = raw.get("metadata", {})
-                scenarios.append({
-                    "id": meta.get("id", yaml_file.stem),
-                    "name": meta.get("name", ""),
-                    "tags": meta.get("tags", []),
-                    "path": str(yaml_file),
-                })
+                scenarios.append(
+                    {
+                        "id": meta.get("id", yaml_file.stem),
+                        "name": meta.get("name", ""),
+                        "tags": meta.get("tags", []),
+                        "path": str(yaml_file),
+                    }
+                )
         except Exception:
             continue
     return scenarios

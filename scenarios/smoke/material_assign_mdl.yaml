@@ -2,8 +2,8 @@ apiVersion: isaacsim.validation/v1
 kind: Scenario
 metadata:
   id: material_assign_mdl
-  name: "Phase F smoke: assign OmniPBR MDL + readback"
-  tags: [smoke, material, mdl, phase-f]
+  name: "Material smoke: assign OmniPBR MDL + readback"
+  tags: [smoke, material, mdl]
 
 spec:
   defaults:

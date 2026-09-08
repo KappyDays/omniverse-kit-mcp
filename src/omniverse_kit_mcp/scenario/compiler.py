@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, Literal
 
 from omniverse_kit_mcp.exceptions import ScenarioCompileError
-from omniverse_kit_mcp.types.common import JsonValue, ModuleName, RetryPolicy
+from omniverse_kit_mcp.types.common import ModuleName, RetryPolicy
 from omniverse_kit_mcp.types.scenario import (
     CompiledScenario,
     CompiledStep,
@@ -14,19 +14,29 @@ from omniverse_kit_mcp.types.scenario import (
 )
 
 
-def compile_scenario(raw: dict[str, Any]) -> CompiledScenario:
+def compile_scenario(
+    raw: dict[str, Any],
+    *,
+    default_step_timeout_s: float = 60.0,
+    default_scenario_timeout_s: float = 600.0,
+    default_fail_fast: bool = True,
+) -> CompiledScenario:
     """Transform validated YAML into a CompiledScenario."""
     metadata = raw["metadata"]
     spec = raw["spec"]
     variables = spec.get("variables", {})
     defaults_raw = spec.get("defaults", {})
     defaults = ScenarioDefaults(
-        step_timeout_s=defaults_raw.get("stepTimeoutSeconds", 60.0),
-        scenario_timeout_s=600.0,
-        fail_fast=defaults_raw.get("failFast", True),
+        step_timeout_s=float(defaults_raw.get("stepTimeoutSeconds", default_step_timeout_s)),
+        scenario_timeout_s=float(
+            defaults_raw.get("scenarioTimeoutSeconds", default_scenario_timeout_s)
+        ),
+        fail_fast=bool(defaults_raw.get("failFast", default_fail_fast)),
     )
 
-    def compile_steps(phase: str) -> tuple[CompiledStep, ...]:
+    def compile_steps(
+        phase: Literal["arrange", "act", "assert", "cleanup"],
+    ) -> tuple[CompiledStep, ...]:
         steps_raw = spec.get(phase, [])
         if steps_raw is None:
             return ()

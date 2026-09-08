@@ -50,7 +50,8 @@ class NavigationService:
             # Compute bbox via stage service logic inline (avoid tight coupling)
             from .stage_service import StageService
             bb = await StageService().compute_world_bbox(prim_path)
-            center = bb["center"]; size = bb["size"]
+            center = bb["center"]
+            size = bb["size"]
 
         if center is None or size is None:
             raise ValueError("Provide either prim_path OR (center + size)")
@@ -106,7 +107,6 @@ class NavigationService:
         Simple_Warehouse / Office environments at default 40 m box)."""
         import omni.kit.commands  # lazy
         import omni.usd
-        from pxr import Sdf, UsdGeom
 
         stage = omni.usd.get_context().get_stage()
         if stage is None:
@@ -330,7 +330,6 @@ class NavigationService:
         Returns ``method`` field: ``"area_weighted"`` (preferred) or
         ``"bbox_reachability"`` (fallback).
         """
-        import math
         import random
         from bisect import bisect_left
         from itertools import accumulate
