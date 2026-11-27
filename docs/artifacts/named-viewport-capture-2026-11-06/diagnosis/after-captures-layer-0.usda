@@ -1,0 +1,192 @@
+#usda 1.0
+
+def Camera "OmniverseKit_Persp" (
+    prepend apiSchemas = ["OmniRtxCameraAutoExposureAPI_1", "OmniRtxCameraExposureAPI_1"]
+    customData = {
+        dictionary omni = {
+            dictionary kit = {
+                bool hide_in_stage_window = 1
+                bool no_delete = 1
+            }
+        }
+    }
+    hide_in_stage_window = true
+    kind = "component"
+    no_delete = true
+)
+{
+    float2 clippingRange = (1, 10000000)
+    float focalLength = 18.147562
+    float focusDistance = 400
+    custom uniform vector3d omni:kit:centerOfInterest = (0, 0, -866.0254037844387)
+    float3 xformOp:rotateXYZ = (-35.26439, 45, 4.4979834e-15)
+    float3 xformOp:scale = (1, 1, 1)
+    double3 xformOp:translate = (500, 500, 500)
+    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+}
+
+def Camera "OmniverseKit_Front" (
+    customData = {
+        dictionary omni = {
+            dictionary kit = {
+                bool hide_in_stage_window = 1
+                bool no_delete = 1
+            }
+        }
+    }
+    hide_in_stage_window = true
+    kind = "component"
+    no_delete = true
+)
+{
+    float2 clippingRange = (1, 10000000)
+    float horizontalAperture = 5000
+    custom uniform vector3d omni:kit:centerOfInterest = (0, 0, -50000)
+    token projection = "orthographic"
+    float verticalAperture = 5000
+    float3 xformOp:rotateXYZ = (-0, 0, -0)
+    float3 xformOp:scale = (1, 1, 1)
+    double3 xformOp:translate = (0, 0, 50000)
+    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+}
+
+def Camera "OmniverseKit_Top" (
+    customData = {
+        dictionary omni = {
+            dictionary kit = {
+                bool hide_in_stage_window = 1
+                bool no_delete = 1
+            }
+        }
+    }
+    hide_in_stage_window = true
+    kind = "component"
+    no_delete = true
+)
+{
+    float2 clippingRange = (1, 10000000)
+    float horizontalAperture = 5000
+    custom uniform vector3d omni:kit:centerOfInterest = (0, 0, -50000)
+    token projection = "orthographic"
+    float verticalAperture = 5000
+    float3 xformOp:rotateXYZ = (90, -4.961563e-15, 180)
+    float3 xformOp:scale = (1, 1, 1)
+    double3 xformOp:translate = (0, 50000, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+}
+
+def Camera "OmniverseKit_Right" (
+    customData = {
+        dictionary omni = {
+            dictionary kit = {
+                bool hide_in_stage_window = 1
+                bool no_delete = 1
+            }
+        }
+    }
+    hide_in_stage_window = true
+    kind = "component"
+    no_delete = true
+)
+{
+    float2 clippingRange = (1, 10000000)
+    float horizontalAperture = 5000
+    custom uniform vector3d omni:kit:centerOfInterest = (0, 0, -50000)
+    token projection = "orthographic"
+    float verticalAperture = 5000
+    float3 xformOp:rotateXYZ = (0, -90, -0)
+    float3 xformOp:scale = (1, 1, 1)
+    double3 xformOp:translate = (-50000, 0, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+}
+
+over "Render"
+{
+    over "OmniverseKit"
+    {
+        over "HydraTextures"
+        {
+            over "omni_kit_widget_viewport_ViewportTexture_0"
+            {
+                custom uint64 viewPickingId = 731421054622961275
+                custom int viewportHandle = 2
+            }
+
+            over "omni_kit_widget_viewport_ViewportTexture_1"
+            {
+                custom uint64 viewPickingId = 5469536241186478716
+                custom int viewportHandle = 4
+            }
+        }
+    }
+}
+
+over "NamedCaptureFixture"
+{
+    over "RedCamera" (
+        kind = "component"
+    )
+    {
+        over "OmniverseKitViewportCameraMesh" (
+            always_pick_model = true
+            hide_in_stage_window = true
+            kind = "subcomponent"
+            no_delete = true
+            prepend references = @${KIT_ROOT}/resources/models/camera/camera.usd@
+        )
+        {
+            bool primvars:doNotCastShadows = 1
+            bool primvars:invisibleToSecondaryRays = 1
+            bool primvars:omni:kit:isGizmo = 1
+            token visibility
+            float3 xformOp:scale = (1, 1, 1)
+            uniform token[] xformOpOrder = ["xformOp:scale"]
+
+            over "CameraModel" (
+                always_pick_model = true
+                hide_in_stage_window = true
+                no_delete = true
+            )
+            {
+                float3[] extent = [(3.4028235e38, 3.4028235e38, 3.4028235e38), (-3.4028235e38, -3.4028235e38, -3.4028235e38)]
+                bool primvars:doNotCastShadows = 1
+                bool primvars:invisibleToSecondaryRays = 1
+                bool primvars:omni:kit:isGizmo = 1
+            }
+        }
+    }
+
+    over "BlueCamera" (
+        kind = "component"
+    )
+    {
+        over "OmniverseKitViewportCameraMesh" (
+            always_pick_model = true
+            hide_in_stage_window = true
+            kind = "subcomponent"
+            no_delete = true
+            prepend references = @${KIT_ROOT}/resources/models/camera/camera.usd@
+        )
+        {
+            bool primvars:doNotCastShadows = 1
+            bool primvars:invisibleToSecondaryRays = 1
+            bool primvars:omni:kit:isGizmo = 1
+            token visibility
+            float3 xformOp:scale = (1, 1, 1)
+            uniform token[] xformOpOrder = ["xformOp:scale"]
+
+            over "CameraModel" (
+                always_pick_model = true
+                hide_in_stage_window = true
+                no_delete = true
+            )
+            {
+                float3[] extent = [(3.4028235e38, 3.4028235e38, 3.4028235e38), (-3.4028235e38, -3.4028235e38, -3.4028235e38)]
+                bool primvars:doNotCastShadows = 1
+                bool primvars:invisibleToSecondaryRays = 1
+                bool primvars:omni:kit:isGizmo = 1
+            }
+        }
+    }
+}
+

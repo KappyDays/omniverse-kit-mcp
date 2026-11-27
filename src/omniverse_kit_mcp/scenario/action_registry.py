@@ -7,8 +7,14 @@ from the YAML args dict.
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
+from omniverse_kit_mcp.types.simulation import StagePlaceOnSupportRequest
+
+import jsonschema
+
+from omniverse_kit_mcp.scenario.schema import SCENARIO_SCHEMA
 from omniverse_kit_mcp.types.character import (
     CharacterLoadCrowdRequest,
     CharacterLoadRequest,
@@ -37,6 +43,7 @@ from omniverse_kit_mcp.types.stage import (
     PrimExistenceAssertion,
     PropertyAssertion,
     StageCaptureFilter,
+    StagePlacementValidationRequest,
     UsdPropertyValue,
 )
 from omniverse_kit_mcp.types.navigation import (
@@ -52,6 +59,7 @@ from omniverse_kit_mcp.types.sensor import (
     SensorAttachRtxLidarRequest,
     SensorLidarGetPointCloudRequest,
     SensorSetAnnotatorRequest,
+    SensorReleaseAnnotatorsRequest,
     SensorSetVisualizationRequest,
 )
 from omniverse_kit_mcp.types.content import (
@@ -77,6 +85,8 @@ from omniverse_kit_mcp.types.simulation import (
     SimulationStepRequest,
 )
 from omniverse_kit_mcp.types.physics import (
+    PhysicsObserveInteractionRequest,
+    PhysicsOverlapReportRequest,
     PhysicsApplyColliderRequest,
     PhysicsApplyMaterialRequest,
     PhysicsApplyRigidBodyRequest,
@@ -104,6 +114,7 @@ from omniverse_kit_mcp.types.viewport import (
     ViewportCreateRequest,
     ViewportDestroyRequest,
     ViewportFramePrimsRequest,
+    ViewportSetCameraLookatRequest,
     ViewportSetFovRequest,
     ViewportSetRenderModeRequest,
     ViewportSetRenderQualityRequest,
@@ -125,6 +136,39 @@ def build_request(module: ModuleName, action: str, args: dict[str, Any]) -> Any 
 
 
 # --- Builder functions ---
+
+
+def _build_place_on_support(args: dict[str, Any]) -> StagePlaceOnSupportRequest:
+    jsonschema.validate(args, SCENARIO_SCHEMA["$defs"]["stagePlaceOnSupportArgs"])
+    values = dict(args)
+    values.pop("preview_step_id", None)  # Runner resolves this scenario-only handoff.
+    values.setdefault("obstacle_prim_paths", ())
+    for key in ("obstacle_prim_paths", "horizontal_position_m", "include_purposes", "reference_include_purposes", "obstacle_exclude_prim_paths"):
+        if key in values:
+            if not isinstance(values[key], (list, tuple)):
+                raise ValueError(f"Placement {key} must resolve to an array")
+            values[key] = tuple(values[key])
+    return StagePlaceOnSupportRequest(**values)
+
+
+def _build_placement_validation(args: dict[str, Any]) -> StagePlacementValidationRequest:
+    # The loader checks unresolved YAML; recheck substituted values before REST.
+    jsonschema.validate(args, SCENARIO_SCHEMA["$defs"]["stagePlacementValidationArgs"])
+    reference_purposes = args.get("reference_include_purposes")
+    return StagePlacementValidationRequest(
+        subject_prim_paths=tuple(args["subject_prim_paths"]),
+        container_prim_path=args.get("container_prim_path"),
+        support_prim_path=args.get("support_prim_path"),
+        obstacle_prim_paths=tuple(args.get("obstacle_prim_paths", [])),
+        checks=tuple(args.get("checks", ["containment"])),
+        include_purposes=tuple(args.get("include_purposes", ["default", "render"])),
+        reference_include_purposes=(tuple(reference_purposes) if reference_purposes is not None else None),
+        containment_axes=tuple(args.get("containment_axes", ["x", "y"])),
+        margin_m=args.get("margin_m", 0.0),
+        min_clearance_m=args.get("min_clearance_m", 0.0),
+        floor_tolerance_m=args.get("floor_tolerance_m", 0.01),
+        floor_axis=args.get("floor_axis", "z"),
+    )
 
 
 def _build_capture_filter(args: dict[str, Any]) -> StageCaptureFilter:
@@ -176,6 +220,8 @@ def _build_viewport_capture(args: dict[str, Any]) -> ViewportCaptureRequest:
         transparent_background=args.get("transparent_background", False),
         warmup_frames=args.get("warmup_frames", 0),
         return_stats=args.get("return_stats", False),
+        output_path=args.get("output_path"),
+        overwrite=args.get("overwrite", False),
     )
 
 
@@ -499,9 +545,13 @@ def _build_physics_apply_collider(
         "box",
         "sphere",
         "none",
+        "convexDecomposition",
+        "meshSimplification",
+        "boundingCube",
+        "boundingSphere",
     ):
         raise ValueError(
-            "physics.apply_collider approximation must be convexHull|triangleMesh|sdf|box|sphere|none"
+            "physics.apply_collider approximation must be convexHull|triangleMesh|sdf|box|sphere|none|convexDecomposition|meshSimplification|boundingCube|boundingSphere"
         )
     return PhysicsApplyColliderRequest(
         prim_path=args["prim_path"],
@@ -554,6 +604,23 @@ def _build_physics_set_scene(args: dict[str, Any]) -> PhysicsSetSceneRequest:
         solver_iter_vel=int(args.get("solver_iter_vel", 1)),
         scene_prim_path=args.get("scene_prim_path", "/World/PhysicsScene"),
     )
+
+
+def _build_physics_overlap_report(args: dict[str, Any]) -> PhysicsOverlapReportRequest:
+    targets = args.get("against_prim_paths")
+    cap = args.get("max_hits", 256)
+    if not isinstance(targets, list) or not 1 <= len(targets) <= 16 or not all(isinstance(p, str) and p for p in targets):
+        raise ValueError("physics.overlap_report requires 1 to 16 target paths")
+    if isinstance(cap, bool) or not isinstance(cap, int) or not 1 <= cap <= 4096:
+        raise ValueError("physics.overlap_report max_hits must be an integer in [1,4096]")
+    return PhysicsOverlapReportRequest(str(args["prim_path"]), tuple(targets), cap)
+
+
+def _build_physics_observe_interaction(args: dict[str, Any]) -> PhysicsObserveInteractionRequest:
+    direction = args.get("direction", [1.0, 0.0, 0.0])
+    if len(direction) != 3:
+        raise ValueError("physics.observe_interaction direction must have three values")
+    return PhysicsObserveInteractionRequest(**{**args, "direction": tuple(direction)})
 
 
 def _build_physics_visualize(args: dict[str, Any]) -> PhysicsVisualizeRequest:
@@ -674,6 +741,28 @@ def _build_viewport_set_fov(args: dict[str, Any]) -> ViewportSetFovRequest:
     )
 
 
+def _build_viewport_set_camera_lookat(args: dict[str, Any]) -> ViewportSetCameraLookatRequest:
+    jsonschema.validate(args, {
+        "$ref": "#/$defs/viewportSetCameraLookatArgs", "$defs": SCENARIO_SCHEMA["$defs"],
+    })
+    eye = tuple(float(v) for v in args["eye"])
+    target = tuple(float(v) for v in args["target"])
+    up = tuple(float(v) for v in args.get("up", (0, 0, 1)))
+    if not all(math.isfinite(v) for vector in (eye, target, up) for v in vector):
+        raise ValueError("viewport.set_camera_lookat requires finite eye, target and up")
+    direction = tuple(t - e for e, t in zip(eye, target))
+    cross = (direction[1] * up[2] - direction[2] * up[1],
+             direction[2] * up[0] - direction[0] * up[2],
+             direction[0] * up[1] - direction[1] * up[0])
+    if not all(math.isfinite(v) for v in (*direction, *cross)) or math.hypot(*cross) <= 1e-12:
+        raise ValueError("viewport.set_camera_lookat requires distinct eye/target and a nonparallel up vector")
+    return ViewportSetCameraLookatRequest(
+        eye=eye, target=target, up=up,  # type: ignore[arg-type]
+        viewport_name=str(args.get("viewport_name", "Viewport")),
+        camera_path=args.get("camera_path"),
+    )
+
+
 def _build_viewport_frame_prims(args: dict[str, Any]) -> ViewportFramePrimsRequest:
     prim_paths = args.get("prim_paths") or []
     if not prim_paths:
@@ -711,6 +800,8 @@ def _build_viewport_capture_assert(
         warmup_frames=int(args.get("warmup_frames", 0)),
         min_mean=float(args.get("min_mean", 8.0)),
         min_variance=float(args.get("min_variance", 1.0)),
+        output_path=args.get("output_path"),
+        overwrite=args.get("overwrite", False),
     )
 
 
@@ -748,12 +839,18 @@ def _build_navigation_sample_walkable(args: dict[str, Any]) -> SampleWalkablePoi
 
 
 def _build_robot_drive_physics(args: dict[str, Any]) -> RobotDrivePhysicsRequest:
+    jsonschema.validate(args, SCENARIO_SCHEMA["$defs"]["robotDrivePhysicsArgs"])
+    for key in ("max_linear", "max_angular", "wheel_radius", "wheel_base", "arrival_tolerance", "timeout_s", "lookahead"):
+        if key in args and not math.isfinite(args[key]):
+            raise ValueError(f"robot.drive_physics {key} must be finite")
     waypoints = args.get("waypoints")
     if not waypoints or len(waypoints) < 2:
         raise ValueError("robot.drive_physics requires waypoints=[[x,y,z], ...] with >= 2 entries")
     for i, p in enumerate(waypoints):
         if len(p) != 3:
             raise ValueError(f"waypoint[{i}] must be [x, y, z]")
+        if not all(math.isfinite(v) for v in p):
+            raise ValueError(f"waypoint[{i}] must contain finite coordinates")
     return RobotDrivePhysicsRequest(
         prim_path=args["prim_path"],
         waypoints=tuple((float(p[0]), float(p[1]), float(p[2])) for p in waypoints),
@@ -920,6 +1017,18 @@ def _build_sensor_attach_imu(args: dict[str, Any]) -> SensorAttachImuRequest:
             float(orientation[3]),
         ),
     )
+
+
+def _build_sensor_release_annotators(args: dict[str, Any]) -> SensorReleaseAnnotatorsRequest:
+    path = args.get("sensor_prim")
+    if not isinstance(path, str) or not path.startswith("/"):
+        raise ValueError("sensor.release_annotators sensor_prim must be an absolute prim path")
+    if set(args) - {"sensor_prim", "resource_kind"}:
+        raise ValueError("sensor.release_annotators accepts only sensor_prim and resource_kind")
+    kind = args.get("resource_kind", "camera_annotators")
+    if kind not in ("camera_annotators", "rtx_lidar"):
+        raise ValueError("resource_kind must be camera_annotators or rtx_lidar")
+    return SensorReleaseAnnotatorsRequest(sensor_prim=path, resource_kind=kind)
 
 
 def _build_sensor_set_annotator(
@@ -1111,15 +1220,19 @@ def _build_simulation_set_time(args: dict[str, Any]) -> SimulationSetTimeRequest
 def _build_job_status(args: dict[str, Any]) -> dict[str, Any]:
     """Package job.status args — runner resolves job_id from prior step's
     RobotNavigateResult via ScenarioContext (context-aware action)."""
-    if "job_id" not in args and "navigate_step_id" not in args:
+    if "job_id" not in args and "navigate_step_id" not in args and "source_step_id" not in args:
         raise KeyError(
             "job.status requires either 'job_id' (literal) or "
             "'navigate_step_id' (prior robot.navigate_to step id)"
         )
+    jsonschema.validate(args, SCENARIO_SCHEMA["$defs"]["jobStatusArgs"])
     return {
         "job_id": args.get("job_id"),
         "navigate_step_id": args.get("navigate_step_id"),
+        "source_step_id": args.get("source_step_id"),
         "expected_status": args.get("expected_status"),
+        "min_progress": args.get("min_progress"),
+        "expected_result": args.get("expected_result"),
         "poll_interval_s": float(args.get("poll_interval_s", 0.5)),
         "max_polls": int(args.get("max_polls", 60)),
     }
@@ -1128,6 +1241,7 @@ def _build_job_status(args: dict[str, Any]) -> dict[str, Any]:
 _REGISTRY: dict[tuple[ModuleName, str], Any] = {
     # READ / ASSERT
     (ModuleName.STAGE, "capture_snapshot"): _build_capture_filter,
+    (ModuleName.STAGE, "placement_validation_report"): _build_placement_validation,
     (ModuleName.STAGE, "assert_prim_exists"): _build_prim_existence_assertion,
     (ModuleName.STAGE, "assert_property"): _build_property_assertion,
     (ModuleName.STAGE, "diff_snapshots"): _build_diff_snapshots,
@@ -1140,6 +1254,7 @@ _REGISTRY: dict[tuple[ModuleName, str], Any] = {
     # WRITE — Stage mutations are implemented on SimulationModule
     (ModuleName.SIMULATION, "stage_load_usd"): _build_stage_load_usd,
     (ModuleName.SIMULATION, "stage_set_property"): _build_stage_set_property,
+    (ModuleName.SIMULATION, "stage_place_on_support"): _build_place_on_support,
     (ModuleName.SIMULATION, "stage_create_prim"): _build_stage_create_prim,
     (ModuleName.SIMULATION, "stage_delete_prim"): _build_stage_delete_prim,
     # Robot (Phase B) — get_joint_positions uses **kwargs fallback (single str arg)
@@ -1154,6 +1269,8 @@ _REGISTRY: dict[tuple[ModuleName, str], Any] = {
     (ModuleName.CHARACTER, "set_position"): _build_character_set_position,
     (ModuleName.CHARACTER, "stop_animation"): _build_character_stop_animation,
     (ModuleName.CHARACTER, "navigate_to"): _build_character_navigate,
+    # Extension path_update uses **kwargs (str/bool); schema validates args.
+    # It updates process-local discovery only, without enabling an extension.
     # Window (Phase E) — list_windows / list_ui_windows / list_menu_items / trigger_menu / show_ui_window
     # all use **kwargs fallback (simple str / bool params)
     (ModuleName.WINDOW, "capture"): _build_window_capture,
@@ -1176,6 +1293,8 @@ _REGISTRY: dict[tuple[ModuleName, str], Any] = {
     (ModuleName.PHYSICS, "create_joint"): _build_physics_create_joint,
     (ModuleName.PHYSICS, "set_scene"): _build_physics_set_scene,
     (ModuleName.PHYSICS, "visualize"): _build_physics_visualize,
+    (ModuleName.PHYSICS, "observe_interaction"): _build_physics_observe_interaction,
+    (ModuleName.PHYSICS, "overlap_report"): _build_physics_overlap_report,
     (ModuleName.LIGHTING, "create_dome"): _build_lighting_create_dome,
     (ModuleName.LIGHTING, "create_distant"): _build_lighting_create_distant,
     (ModuleName.LIGHTING, "create_disk"): _build_lighting_create_disk,
@@ -1190,6 +1309,7 @@ _REGISTRY: dict[tuple[ModuleName, str], Any] = {
     (ModuleName.VIEWPORT, "toggle_overlay"): _build_viewport_toggle_overlay,
     (ModuleName.VIEWPORT, "set_fov"): _build_viewport_set_fov,
     (ModuleName.VIEWPORT, "frame_prims"): _build_viewport_frame_prims,
+    (ModuleName.VIEWPORT, "set_camera_lookat"): _build_viewport_set_camera_lookat,
     (ModuleName.VIEWPORT, "capture_assert"): _build_viewport_capture_assert,
     # Phase G — Robot / Character / Sensor / Simulation extensions
     (ModuleName.ROBOT, "navigate_path"): _build_robot_navigate_path,
@@ -1202,6 +1322,7 @@ _REGISTRY: dict[tuple[ModuleName, str], Any] = {
     (ModuleName.SENSOR, "attach_contact"): _build_sensor_attach_contact,
     (ModuleName.SENSOR, "attach_imu"): _build_sensor_attach_imu,
     (ModuleName.SENSOR, "set_annotator"): _build_sensor_set_annotator,
+    (ModuleName.SENSOR, "release_annotators"): _build_sensor_release_annotators,
     (ModuleName.SENSOR, "lidar_get_point_cloud"): _build_sensor_lidar_get_point_cloud,
     (ModuleName.SIMULATION, "step"): _build_simulation_step,
     (ModuleName.SIMULATION, "set_time"): _build_simulation_set_time,
@@ -1222,6 +1343,10 @@ _REGISTRY: dict[tuple[ModuleName, str], Any] = {
 
 
 CONTEXT_AWARE_ACTIONS: set[tuple[ModuleName, str]] = {
+    (ModuleName.ROBOT, "drive_physics"),
     (ModuleName.STAGE, "diff_snapshots"),
     (ModuleName.JOB, "status"),
+    (ModuleName.JOB, "cancel"),
+    (ModuleName.SIMULATION, "stage_place_on_support"),
+    (ModuleName.PHYSICS, "overlap_report"),
 }

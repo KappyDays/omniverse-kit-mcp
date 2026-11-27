@@ -99,7 +99,10 @@ class IsaacRestClient:
     # --- Viewport ---
 
     async def viewport_capture(self, request: dict[str, Any]) -> dict[str, Any]:
-        return await self._post(f"{BASE_PATH}/viewport/capture", json=request)
+        # Replaying can select a replacement window or duplicate an output write.
+        # A timeout also leaves native completion uncertain; callers must inspect
+        # the first result instead of silently issuing a new capture request.
+        return await self._request("POST", f"{BASE_PATH}/viewport/capture", json=request, retry=False)
 
     async def viewport_compare_ssim(self, request: dict[str, Any]) -> dict[str, Any]:
         return await self._post(f"{BASE_PATH}/viewport/compare/ssim", json=request)
@@ -116,6 +119,16 @@ class IsaacRestClient:
         return await self._post(f"{BASE_PATH}/extension/reset", json=request)
 
     # --- Extension UI automation + log capture (Phase D) ---
+
+    async def extension_path_update(
+        self, extension_path: str, remove: bool = False, dry_run: bool = True,
+    ) -> dict[str, Any]:
+        # Do not replay an ambiguous mutation after a transport failure.
+        return await self._request(
+            "POST", f"{BASE_PATH}/extension/path_update",
+            json={"extension_path": extension_path, "remove": remove, "dry_run": dry_run},
+            retry=False,
+        )
 
     async def extension_activate(self, ext_id: str, reload: bool = False) -> dict[str, Any]:
         return await self._post(
@@ -309,6 +322,9 @@ class IsaacRestClient:
             json=request,
         )
 
+    async def sensor_release_annotators(self, request: dict[str, Any]) -> dict[str, Any]:
+        return await self._post(f"{BASE_PATH}/sensor/release_annotators", json=request)
+
     async def sensor_set_annotator(
         self,
         request: dict[str, Any],
@@ -398,6 +414,13 @@ class IsaacRestClient:
             f"{BASE_PATH}/physics/apply_rigid_body",
             json=request,
         )
+
+    async def physics_overlap_report(self, request: dict[str, Any]) -> dict[str, Any]:
+        return await self._request("POST", f"{BASE_PATH}/physics/overlap_report", json=request, retry=False)
+
+    async def physics_observe_interaction(self, request: dict[str, Any]) -> dict[str, Any]:
+        # A lost response must not allocate a second observer job.
+        return await self._request("POST", f"{BASE_PATH}/physics/observe_interaction", json=request, retry=False)
 
     async def physics_get_rigid_body_state(self, prim_path: str) -> dict[str, Any]:
         return await self._request(
@@ -509,6 +532,10 @@ class IsaacRestClient:
 
     # --- Stage WRITE ---
 
+    async def stage_place_on_support(self, request: dict[str, Any]) -> dict[str, Any]:
+        return await self._request("POST", f"{BASE_PATH}/stage/placement/place_on_support",
+                                   json=request, retry=False)
+
     async def stage_load_usd(self, request: dict[str, Any]) -> dict[str, Any]:
         return await self._post(f"{BASE_PATH}/stage/load_usd", json=request)
 
@@ -538,11 +565,27 @@ class IsaacRestClient:
         )
 
     async def stage_open(self, url: str) -> dict[str, Any]:
-        return await self._request(
-            "POST",
-            f"{BASE_PATH}/stage/open",
-            params={"url": url},
+        # Opening replaces the Stage and can outlive an ordinary REST read.
+        # Losing its response must never replay the mutation against busy Kit.
+        timeout = httpx.Timeout(
+            connect=self._config.connect_timeout,
+            read=max(120.0, self._config.timeout),
+            write=self._config.timeout,
+            pool=5.0,
         )
+        try:
+            return await self._request(
+                "POST", f"{BASE_PATH}/stage/open", params={"url": url},
+                retry=False, timeout=timeout,
+            )
+        except TransportError as exc:
+            raise type(exc)(
+                "Stage-open response was lost; completion is unknown and loading "
+                "may still be in progress. No automatic retry was performed. "
+                "Inspect the current Stage and loading state before another open. "
+                f"Transport detail: {exc}",
+                retryable=False,
+            ) from exc
 
     async def stage_new(self) -> dict[str, Any]:
         return await self._post_empty(f"{BASE_PATH}/stage/new")
@@ -622,7 +665,28 @@ class IsaacRestClient:
         )
 
     async def robot_run_franka_pick_place(self, request: dict[str, Any]) -> dict[str, Any]:
-        return await self._post(f"{BASE_PATH}/robot/franka_pick_place", json=request)
+        # A timeout/error can arrive after physical motion; never replay it.
+        # This endpoint runs the controller before replying. Ordinary REST reads
+        # default to 30 s, shorter than a deliberate slow lift/transfer sequence.
+        timeout = httpx.Timeout(
+            connect=self._config.connect_timeout,
+            read=max(120.0, self._config.timeout),
+            write=self._config.timeout,
+            pool=5.0,
+        )
+        try:
+            return await self._request(
+                "POST", f"{BASE_PATH}/robot/franka_pick_place",
+                json=request, retry=False, timeout=timeout,
+            )
+        except RemoteTimeoutError as exc:
+            raise RemoteTimeoutError(
+                "Pick/place response timed out; completion is unknown and the robot "
+                "may still be moving. No automatic retry was performed. Check the "
+                "simulation and object state, then pause your run before deciding "
+                f"whether to retry. Transport detail: {exc}",
+                retryable=False,
+            ) from exc
 
     async def robot_install_franka_pick_place_playback_demo(
         self,
@@ -915,9 +979,10 @@ class IsaacRestClient:
     async def _delete(self, path: str, *, params: dict[str, str]) -> dict[str, Any]:
         return await self._request("DELETE", path, params=params)
 
-    async def _request(self, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
+    async def _request(self, method: str, path: str, *, retry: bool = True, **kwargs: Any) -> dict[str, Any]:
         last_exc: Exception | None = None
-        for attempt in range(1, self._config.max_retries + 1):
+        max_attempts = self._config.max_retries if retry else 1
+        for attempt in range(1, max_attempts + 1):
             try:
                 resp = await self._client.request(method, path, **kwargs)
                 if resp.status_code == 409:
@@ -937,7 +1002,7 @@ class IsaacRestClient:
                         raise CapabilityNotSupportedError(detail)
                 if (
                     resp.status_code in (408, 429, 500, 502, 503, 504)
-                    and attempt < self._config.max_retries
+                    and attempt < max_attempts
                 ):
                     last_exc = RemoteServiceError(
                         f"HTTP {resp.status_code}", error_code=f"HTTP_{resp.status_code}"
@@ -947,8 +1012,10 @@ class IsaacRestClient:
                 resp.raise_for_status()
                 return resp.json()  # type: ignore[no-any-return]
             except httpx.TimeoutException as exc:
-                last_exc = RemoteTimeoutError(str(exc))
-                if attempt < self._config.max_retries:
+                last_exc = RemoteTimeoutError(
+                    str(exc) or f"{type(exc).__name__} during {method} {path}"
+                )
+                if attempt < max_attempts:
                     await self._backoff(attempt)
                     continue
                 raise last_exc from exc
@@ -960,7 +1027,7 @@ class IsaacRestClient:
                 ) from exc
             except httpx.HTTPError as exc:
                 last_exc = TransportError(str(exc))
-                if attempt < self._config.max_retries:
+                if attempt < max_attempts:
                     await self._backoff(attempt)
                     continue
                 raise last_exc from exc

@@ -1,0 +1,18 @@
+2026-11-07T14:05:11Z [5ms] [Warning] [omni.ext.plugin] [ext: docs] Extensions config 'extension.toml' doesn't exist '<repo>/kkr-extensions/docs' or '<repo>/kkr-extensions/docs/config'
+2026-11-07T14:05:16Z [5,104ms] [Warning] [carb.omniclient.plugin]  Main: core: Core::getServerInfo: rejecting empty URL as invalid
+2026-11-07T14:05:17Z [6,103ms] [Warning] [pxr.Semantics] pxr.Semantics is deprecated - please use Semantics instead
+2026-11-07T14:05:18Z [6,210ms] [Warning] [omni.replicator.core.scripts.extension] No material configuration file, adding configuration to material settings directly.
+2026-11-07T14:05:23Z [11,439ms] [Warning] [omni.graph.core._impl._registration.register_python_ogn] Python import process in omni.anim.graph.core failed - 'NoneType' object is not subscriptable. Aborting Python node registration
+2026-11-07T14:05:28Z [16,916ms] [Warning] [omni.mycompany.navmesh_playground.extension] [omni.mycompany.navmesh_playground] on_startup (omni.mycompany.navmesh_playground-0.1.0)
+2026-11-07T14:05:28Z [16,919ms] [Warning] [omni.mycompany.validation_api.extension] [validation_api] on_startup called
+2026-11-07T14:05:28Z [17,012ms] [Warning] [omni.mycompany.validation_api.services.ui_service] [validation_api] omni.kit.ui_test.input.emulate_mouse patched (zero-dimension fallback active).
+2026-11-07T14:05:28Z [17,108ms] [Warning] [omni.mycompany.validation_api.extension] [validation_api] router imported — 129 routes
+2026-11-07T14:05:28Z [17,108ms] [Warning] [omni.mycompany.validation_api.extension] [validation_api] SUCCESS — routes registered at /validation/v1
+2026-11-07T14:05:29Z [17,233ms] [Warning] [carb.omniclient.plugin]  Main: core: Core::getServerInfo: rejecting empty URL as invalid
+2026-11-07T14:05:47Z [35,390ms] [Warning] [omni.usd] Unexpected reference count of 2 for UsdStage 'anon:<id>:World0.usd' while being closed in UsdContext (this may indicate it is still resident in memory).
+2026-11-07T14:06:44Z [92,810ms] [Warning] [semantics.schema.property.semantics_entry] [semantics.schema.property] Semantics.SemanticsAPI is deprecated, please use SemanticsLabelsAPI instead.
+2026-11-07T14:06:56Z [104,982ms] [Warning] [omni.mycompany.validation_api.services.log_capture_service] [log_capture] started (maxlen=10000)
+2026-11-07T14:07:17Z [125,187ms] [Warning] [omni.mycompany.validation_api.services.log_capture_service] [log_capture] started (maxlen=10000)
+2026-11-07T14:07:17Z [126,118ms] [Warning] [omni.mycompany.validation_api.services.log_capture_service] [log_capture] started (maxlen=10000)
+2026-11-07T14:07:18Z [126,201ms] [Warning] [semantics.schema.property.semantics_entry] [semantics.schema.property] Semantics.SemanticsAPI is deprecated, please use SemanticsLabelsAPI instead.
+2026-11-07T14:07:31Z [139,353ms] [Warning] [omni.mycompany.validation_api.services.log_capture_service] [log_capture] started (maxlen=10000)

@@ -1,0 +1,18 @@
+[package]
+version = "0.1.0"
+title = "Measured Navigation Workflow"
+description = "Measured static route and physical Jetbot navigation."
+category = "Simulation"
+readme = "README.md"
+
+[dependencies]
+"omni.kit.uiapp" = {}
+"omni.usd" = {}
+"omni.physx" = {}
+"omni.physics.tensors" = {}
+"isaacsim.core.prims" = {}
+"isaacsim.robot.wheeled_robots" = {}
+"omni.anim.navigation.core" = {}
+
+[[python.module]]
+name = "omni.mycompany.measured_navigation_workflow"

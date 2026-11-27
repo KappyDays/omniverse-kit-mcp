@@ -6,12 +6,12 @@ USD scene / robot demo / scenario validation work with Isaac Sim 6.0.0.
 
 ```
 cd instance-1   # or instance-2
-claude
+codex
 ```
 
 ## Simultaneous operation
 
-| CC Window | folder | Kit REST Port |
+| Codex session | folder | Kit REST Port |
 |---|---|---|
 | 1 | `instance-1/` | 8111 |
 | 2 | `instance-2/` | 8112 |
@@ -20,4 +20,4 @@ When using isaac + USD Composer simultaneously, enter `../usd-composer/instance-
 
 ## Work rules
 
-Refer to the pull-doc table + scenario commit rule of `CLAUDE.md`.
+Refer to the pull-doc table + scenario commit rule of `AGENTS.md`.

@@ -19,6 +19,8 @@ class ViewportCaptureRequestModel(BaseModel):
     transparent_background: bool = False
     warmup_frames: int = Field(default=0, ge=0)
     return_stats: bool = False
+    output_path: str | None = Field(default=None, min_length=1)
+    overwrite: bool = Field(default=False, strict=True)
 
 
 class SSIMComparisonRequestModel(BaseModel):

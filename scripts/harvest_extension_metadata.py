@@ -3,7 +3,7 @@
 Usage:
     uv run python scripts/harvest_extension_metadata.py [--resume]
 
-상세 동작과 재생성 규칙은 docs/references/CLAUDE.md 참조.
+상세 동작과 재생성 규칙은 docs/references/AGENTS.md 참조.
 """
 from __future__ import annotations
 

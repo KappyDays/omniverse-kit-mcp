@@ -60,6 +60,12 @@ spec:
       action: stop
       args: {}
 
+    - id: release_camera_annotators
+      module: sensor
+      action: release_annotators
+      args:
+        sensor_prim: ${variables.sensor_prim}
+
     - id: remove_sensor
       module: simulation
       action: stage_delete_prim

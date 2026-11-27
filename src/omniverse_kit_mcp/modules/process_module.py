@@ -20,7 +20,7 @@ If we skip step (2), a number of Kit extensions that dlopen the ROS2 bridge
 shared libraries fail silently during their ``startup`` hook and the Kit event
 loop stalls. Externally the process looks alive (kit.exe stays resident around
 60 MB) but no HTTP listener ever binds to port 8111 and the 240 s health poll
-times out. See ``modules/CLAUDE.md`` (``ProcessModule hang recovery``).
+times out. See ``modules/AGENTS.md`` (``ProcessModule hang recovery``).
 
 ``_prepare_launch_env()`` re-creates the minimum env that makes kit.exe behave
 the same way the .bat does, so ``kit_app_start`` is reliable from a cold boot
@@ -194,7 +194,7 @@ class ProcessModule:
                 ),
             )
             # Why stdin=DEVNULL: when MCP server (omniverse-kit-mcp) is launched by
-            # Claude Code via stdio, its stdin is the bidirectional MCP protocol
+            # Codex via stdio, its stdin is the bidirectional MCP protocol
             # pipe. Without explicit DEVNULL, Popen inherits that pipe to the
             # kit.exe child. During cold boot some Kit init component (carb
             # plugin, GLFW, or one of the python modules) reads from stdin —
@@ -686,7 +686,9 @@ def _prepare_launch_env(cfg: IsaacSimProcessConfig) -> dict[str, str]:
     env.setdefault("ROS_DISTRO", _DEFAULT_ROS_DISTRO)
     env.setdefault("RMW_IMPLEMENTATION", _DEFAULT_RMW_IMPLEMENTATION)
 
-    isaac_sim_root = Path(cfg.effective_kit_exe).parent.parent
+    # The ROS2 extension launches its DLL checker from its own bin directory.
+    # Resolve workspace-relative install paths before that child changes cwd.
+    isaac_sim_root = Path(cfg.effective_kit_exe).resolve().parent.parent
     ros_lib = _resolve_ros_lib_dir(isaac_sim_root, env["ROS_DISTRO"])
     if ros_lib.is_dir():
         current_path = env.get("PATH", "")

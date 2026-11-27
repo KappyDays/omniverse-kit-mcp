@@ -1,4 +1,4 @@
-<!-- Parent: ../../CLAUDE.md -->
+<!-- Parent: ../../AGENTS.md -->
 <!-- Scope: OmniHub orphan port 14090 residual diagnosis / recovery -->
 # OmniHub orphan port 14090 (manual recovery)
 

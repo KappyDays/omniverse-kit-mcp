@@ -96,6 +96,27 @@ class StageDeletePrimRequestModel(BaseModel):
     prim_path: str
 
 
+class StagePlaceOnSupportRequestModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    prim_path: str
+    support_prim_path: str
+    obstacle_prim_paths: list[str] = Field(default_factory=list, max_length=256)
+    obstacle_scope_prim_path: str | None = None
+    obstacle_exclude_prim_paths: list[str] = Field(default_factory=list, max_length=256)
+    max_obstacle_points: int = Field(default=2000000, ge=1, le=8000000, strict=True)
+    horizontal_position_m: list[float] = Field(min_length=2, max_length=2)
+    search_radius_m: float = Field(default=0.0, ge=0.0)
+    grid_step_m: float = Field(default=0.1, gt=0.0)
+    min_clearance_m: float = Field(default=0.05, ge=0.0)
+    support_margin_m: float = Field(default=0.02, ge=0.0)
+    support_gap_m: float = Field(default=0.0, ge=0.0)
+    include_purposes: list[str] = Field(default_factory=lambda: ["default", "render"])
+    reference_include_purposes: list[str] = Field(default_factory=lambda: ["default", "render"])
+    dry_run: bool = True
+    expected_fingerprint: str | None = None
+
+
 class StageComputeWorldBboxRequestModel(BaseModel):
     """World-space axis-aligned bbox + transform of a prim."""
 
@@ -127,3 +148,7 @@ class StagePlacementValidationRequestModel(BaseModel):
     min_clearance_m: float = Field(default=0.0, ge=0.0)
     floor_tolerance_m: float = Field(default=0.01, ge=0.0)
     floor_axis: str = "z"
+    reference_include_purposes: list[str] | None = Field(
+        default=None,
+        description="Optional purposes for container/support/obstacles only; defaults to include_purposes.",
+    )

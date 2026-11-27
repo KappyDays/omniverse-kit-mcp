@@ -1,0 +1,51 @@
+{
+  "apiVersion": "isaacsim.validation/v1",
+  "kind": "Scenario",
+  "metadata": {
+    "id": "camera_preflight_refusal",
+    "name": "Reject invalid camera before Stage mutation"
+  },
+  "spec": {
+    "arrange": [
+      {
+        "id": "must_not_create",
+        "module": "simulation",
+        "action": "stage_create_prim",
+        "args": {
+          "prim_path": "/World/InvalidRecipeMustNotRun",
+          "prim_type": "Xform"
+        }
+      }
+    ],
+    "act": [
+      {
+        "id": "invalid_camera",
+        "module": "viewport",
+        "action": "set_camera_lookat",
+        "args": {
+          "eye": [
+            0,
+            0,
+            0
+          ],
+          "target": [
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    ],
+    "assert": [],
+    "cleanup": [
+      {
+        "id": "must_not_delete",
+        "module": "simulation",
+        "action": "stage_delete_prim",
+        "args": {
+          "prim_path": "/World/InvalidRecipeMustNotRun"
+        }
+      }
+    ]
+  }
+}

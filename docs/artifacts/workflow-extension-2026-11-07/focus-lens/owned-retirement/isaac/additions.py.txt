@@ -1,0 +1,116 @@
+from omni.kit.viewport.utility import get_viewport_from_window_name
+from omni.kit.viewport.window import ViewportWindow, get_viewport_window_instances
+MAIN='Viewport'
+OWNED='Lens Retirement Acceptance'
+current_viewport_name=MAIN
+def get_active_viewport():
+    vp=get_viewport_from_window_name(current_viewport_name)
+    assert vp is not None,current_viewport_name
+    return vp
+def layer_text(): return {l.identifier:l.ExportToString() for l in stage.GetLayerStack()}
+def bindings():
+    return [{'name':w.title,'product':str(w.viewport_api.render_product_path),'camera':str(w.viewport_api.camera_path),'resolution':list(w.viewport_api.resolution)} for w in get_viewport_window_instances()]
+def main_state():
+    vp=get_viewport_from_window_name(MAIN)
+    rp=stage.GetPrimAtPath(vp.render_product_path)
+    return {'api_id':id(vp),'camera_path':str(vp.camera_path),'camera':camera_state(str(vp.camera_path)),'resolution':list(vp.resolution),'full_resolution':list(vp.full_resolution),'resolution_scale':vp.resolution_scale,'render_product':str(vp.render_product_path),'viewport_handle':rp.GetAttribute('viewportHandle').Get(),'viewPickingId':str(rp.GetAttribute('viewPickingId').Get()),'display':{p:carb.settings.get_settings().get(p) for p in display_paths}}
+def checkpoint_main():
+    global main_baseline
+    assert initialized
+    main_baseline=main_state()
+    return save('main-baseline',{'main':main_baseline,'bindings':bindings()})
+def check_main(label,allow_camera_pose=False):
+    now=main_state(); a=dict(main_baseline);b=dict(now)
+    if allow_camera_pose: del a['camera'];del b['camera']
+    equal=a==b
+    save(label+'-main-invariant',{'equal':equal,'expected':a,'actual':b,'allow_camera_pose':allow_camera_pose})
+    assert equal,'Main viewport changed'
+    return equal
+_freshness=freshness
+def freshness():
+    result=_freshness()
+    import omni.mycompany.validation_api.services.viewport_render_service as mod
+    source=Path(mod.__file__).read_text(encoding='utf-8');index={}
+    probe.compiled_index(compile(source,str(mod.__file__),'exec'),index)
+    checks={}
+    for name,obj in vars(mod.ViewportRenderService).items():
+        if isinstance(obj,(staticmethod,classmethod)): obj=obj.__func__
+        if inspect.isfunction(obj): checks[obj.__qualname__]=probe.code_signature(obj.__code__)==probe.code_signature(index[obj.__qualname__])
+    helper_path=ROOT/'scripts/asset_layout_probe.py'; hi={}
+    probe.compiled_index(compile(helper_path.read_text(encoding='utf-8'),str(helper_path),'exec'),hi)
+    for cls in [probe.CameraPoseCheckpoint,probe.OwnedViewportProductCheckpoint]:
+        for name,obj in vars(cls).items():
+            if isinstance(obj,(staticmethod,classmethod)): obj=obj.__func__
+            if inspect.isfunction(obj):checks[obj.__qualname__]=probe.code_signature(obj.__code__)==probe.code_signature(hi[obj.__qualname__])
+    result['compiled_checks']=checks
+    assert all(checks.values())
+    return result
+async def create_owned():
+    global product_checkpoint, owned_window, current_viewport_name, owned_product, creation_status
+    creation_status={'done':False}
+    try:
+        check_main('before-owned-create')
+        assert not any(w.title==OWNED for w in get_viewport_window_instances())
+        product_checkpoint=probe.OwnedViewportProductCheckpoint(stage)
+        save('pre-owned-layers',layer_text())
+        owned_window=ViewportWindow(OWNED,width=640,height=480,viewport_api={'resolution':(1280,720)})
+        for _ in range(10):await omni.kit.app.get_app().next_update_async()
+        owned_product=str(owned_window.viewport_api.render_product_path)
+        claimed=product_checkpoint.claim(stage,owned_product)
+        current_viewport_name=OWNED
+        before=layer_text();err=None
+        live=bindings()
+        try:product_checkpoint.retire(stage,active_product_paths=[x['product'] for x in live])
+        except RuntimeError as e:err=str(e)
+        guard={'error':err,'exact_layers_unchanged':before==layer_text(),'bindings':live}
+        save('early-retire-guard',guard)
+        assert err=='Render product still has a live viewport binding' and guard['exact_layers_unchanged']
+        check_main('after-owned-create')
+        creation_status=save('owned-created',{'done':True,'claimed':claimed,'early_guard':guard,'main_unchanged':True,'state':state()})
+    except Exception as e:
+        creation_status=save('owned-create-error',{'done':True,'error':repr(e),'layers':layer_text()})
+        raise
+_after_case=after_case
+def after_case(name,rejection=False,sdk=False):
+    result=_after_case(name,rejection,sdk)
+    result['checks']['main_viewport_unchanged']=check_main(name,allow_camera_pose=sdk)
+    return result
+def route_capture(name):
+    vp=get_active_viewport()
+    return save(name+'-capture-routing',{'requested_name':current_viewport_name,'product':str(vp.render_product_path),'camera':str(vp.camera_path),'native_resolution':list(vp.resolution),'bindings':bindings(),'main':main_state()})
+async def destroy_owned():
+    global owned_window,current_viewport_name,destroy_status
+    import gc
+    destroy_status={'done':False}
+    try:
+        current_viewport_name=MAIN
+        owned_window.destroy();owned_window=None;gc.collect()
+        for _ in range(30):await omni.kit.app.get_app().next_update_async()
+        live=bindings()
+        handle=stage.GetPrimAtPath(owned_product).GetAttribute('viewportHandle').Get()
+        destroy_status=save('native-release',{'done':True,'handle':handle,'bindings':live,'no_live_binding':owned_product not in [x['product'] for x in live],'window_absent':not any(w.title==OWNED for w in get_viewport_window_instances()),'main_unchanged':check_main('after-owned-destroy')})
+    except Exception as e:
+        destroy_status=save('native-release-error',{'done':True,'error':repr(e),'layers':layer_text()})
+        raise
+def retire_owned():
+    live=bindings();before=layer_text()
+    save('before-retirement-layers',before)
+    try:
+        result=product_checkpoint.retire(stage,active_product_paths=[x['product'] for x in live])
+    except Exception as e:
+        save('retirement-failure',{'error':repr(e),'bindings':live,'exact_layers_unchanged':before==layer_text(),'before':before,'after':layer_text()})
+        raise
+    save('after-retirement-layers',layer_text())
+    check_main('after-retirement')
+    return save('retirement',result)
+def prepare_sdk():
+    global case_name,case_before,case_layers
+    assert product_checkpoint.retired and current_viewport_name==MAIN
+    case_name='S';case_before=state();case_layers=layer_text()
+    return save('S-before',{'state':case_before,'layers':case_layers,'bindings':bindings()})
+_cleanup_check=cleanup_check
+def cleanup_check(label):
+    result=_cleanup_check(label)
+    result['main_exact']=check_main(label)
+    result['retire_idempotent']=product_checkpoint.retire(stage,active_product_paths=[x['product'] for x in bindings()])
+    return save(label+'-final',result)

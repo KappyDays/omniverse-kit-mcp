@@ -7,6 +7,11 @@ metadata:
 
 # omniverse-kit-extension-catalog-sync: Kit Extension Catalog Re-sync
 
+Follow root AGENTS.md and applicable pull-docs. Stage, commit, push, or create
+PRs only when the user explicitly requests that Git action; skill invocation
+alone does not authorize it. Preserve unrelated work and report failed checks.
+
+
 Prefix your first line with 📚 inline.
 
 **Goal**: After updating the Kit / Isaac Sim / USD Composer installation, match the local ignored `docs/references/extensions.json` with the install tree and enrich the new ext. Existing manual enrichment is never destroyed. Generated catalog in public repo is not committed.
@@ -22,7 +27,7 @@ User says "Kit/Isaac Sim/USD Composer has been updated", "catalog sync", "extens
 | I1 | Do not overwrite `summary` / `key_symbols` / `mcp_research_hint` / `testbed_refs` of `enriched` entries (Phase A–E manual curation). |
 | I2 | Always run harvest with `preserve_enrichment=True` (default). `--no-preserve-enrichment` requires explicit per-invocation user approval. |
 | I3 | Removed-from-install ext stays in JSON with `enrichment_status="skipped"` + `skipped_reason="removed_from_install_v<new>"`. Never delete the entry. |
-| I4 | Pre-finish: `pytest tests/unit/ -q` green, `verify_mcp_sync.py` OK, `git diff docs/tool-catalog.md` empty, root `AGENTS.md` present. |
+| I4 | Pre-finish: `pytest tests/unit/ -q` green, `verify_mcp_sync.py` OK, `git diff docs/tool-catalog.md` empty, root `AGENTS.md` ≤ 150 lines. |
 
 Breaking any → STOP and report.
 
@@ -82,11 +87,8 @@ For each ext in the batch (Phase A pattern):
 4. `mcp_research_hint` — how MCP would wrap this ext (which natural-language task triggers it, which existing tool/pattern to extend).
 5. `enriched_at` = current UTC ISO, `enrichment_status="enriched"`.
 
-Batch ≤ 49: 1 commit. Batch ≥ 50: split, 1 commit per 50 with message:
-
-```
-chore(catalog): Kit <old>→<new> batch <N>/<M> — <K ext enriched>
-```
+Keep enrichment batches bounded and preserve prior manual content. Generated
+local catalogs remain ignored; enrichment does not authorize a Git action.
 
 ### Step 7 — Final verify
 
@@ -96,8 +98,8 @@ chore(catalog): Kit <old>→<new> batch <N>/<M> — <K ext enriched>
 ```
 
 I4 must hold. Generated files under `docs/references/` are ignored; do not stage
-or commit them. If Step 3 edited `scripts/harvest_extension_metadata.py`, stage
-and commit only that script change after summarizing it to the user.
+or commit them. If Step 3 edited `scripts/harvest_extension_metadata.py`, summarize
+that script change; stage or commit it only when explicitly requested.
 
 ## Stop Conditions
 
@@ -115,12 +117,12 @@ STOP and report on any:
 Kit: <old>→<new> · App: <isaacsim>/<usd_composer>
 Processed: <N added enriched / M removed→skipped / K version_bumped>
 Generated catalog: local ignored files only
-Principle-6: pytest <N> passed, verify_mcp_sync OK, tool-catalog clean, AGENTS.md present
+Principle-6: pytest <N> passed, verify_mcp_sync OK, tool-catalog clean, AGENTS.md <N> lines
 ```
 
 ## References (background only — do not read inline)
 
-- `docs/references/CLAUDE.md` — pull-doc with local generated catalog rules
+- `docs/references/AGENTS.md` — pull-doc with local generated catalog rules
 - `scripts/diff_catalog.py` · `harvest_extension_metadata.py` · `render_catalog_md.py` — implementation
 - `tests/unit/test_catalog_integrity.py` — 13 invariants regression guard
 

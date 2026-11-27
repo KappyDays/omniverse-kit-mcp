@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import logging
+import math
 import time
 from omniverse_kit_mcp.clients.isaac_rest_client import IsaacRestClient
-from omniverse_kit_mcp.modules.base import error_result, ok_result
+from omniverse_kit_mcp.modules.base import error_result, fail_result, ok_result
 from omniverse_kit_mcp.types.common import ModuleResult, OperationMeta
 from omniverse_kit_mcp.types.navigation import (
     NavExcludeVolumeResult,
@@ -41,7 +42,7 @@ class NavigationModule:
                 agent_max_radius=raw.get("agent_max_radius"),
                 area_count=raw.get("area_count"),
                 mesh_signature=raw.get("mesh_signature"),
-                volume_prim_path=raw.get("volume_prim_path"),
+                volume_prim_path=raw.get("volume_prim_path") or raw.get("volume_path"),
                 volume_created=bool(raw.get("volume_created", False)),
                 volume_scale=float(raw.get("volume_scale", volume_scale)),
                 detail={k: v for k, v in raw.items() if k not in {
@@ -49,6 +50,9 @@ class NavigationModule:
                     "volume_prim_path", "volume_created", "volume_scale",
                 }},
             )
+            if not result.ok:
+                return fail_result(str(raw.get("reason") or "NavMesh bake failed"), started_ms=started,
+                                   data=result, error_code="NAVIGATION_BAKE_FAILED")
             return ok_result(result, started_ms=started)
         except Exception as exc:  # noqa: BLE001
             return error_result(
@@ -62,10 +66,15 @@ class NavigationModule:
         try:
             raw = await self._client.navigation_query_path(request.to_dict())
             points_raw = raw.get("points") or []
+            if not isinstance(points_raw, (list, tuple)) or any(
+                not isinstance(p, (list, tuple)) or len(p) != 3
+                or any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in p)
+                for p in points_raw
+            ):
+                raise ValueError("Navigation returned malformed or non-finite path points")
             points = tuple(
                 (float(p[0]), float(p[1]), float(p[2]))
                 for p in points_raw
-                if isinstance(p, (list, tuple)) and len(p) >= 3
             )
             result = NavPathResult(
                 ok=bool(raw.get("ok", True)),
@@ -76,6 +85,9 @@ class NavigationModule:
                 agent_radius=float(raw.get("agent_radius", request.agent_radius)),
                 agent_height=float(raw.get("agent_height", request.agent_height)),
             )
+            if not result.ok:
+                return fail_result(str(raw.get("reason") or "Navigation path query failed"), started_ms=started,
+                                   data=result, error_code="NAVIGATION_QUERY_PATH_FAILED")
             return ok_result(result, started_ms=started)
         except Exception as exc:  # noqa: BLE001
             return error_result(

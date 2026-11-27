@@ -6,6 +6,33 @@ from dataclasses import dataclass, field
 
 
 @dataclass(slots=True, frozen=True)
+class StagePlaceOnSupportRequest:
+    prim_path: str
+    support_prim_path: str
+    obstacle_prim_paths: tuple[str, ...]
+    horizontal_position_m: tuple[float, float]
+    search_radius_m: float = 0.0
+    grid_step_m: float = 0.1
+    min_clearance_m: float = 0.05
+    support_margin_m: float = 0.02
+    support_gap_m: float = 0.0
+    include_purposes: tuple[str, ...] = ("default", "render")
+    reference_include_purposes: tuple[str, ...] = ("default", "render")
+    dry_run: bool = True
+    expected_fingerprint: str | None = None
+    obstacle_scope_prim_path: str | None = None
+    obstacle_exclude_prim_paths: tuple[str, ...] = ()
+    max_obstacle_points: int = 2000000
+
+
+@dataclass(slots=True, frozen=True)
+class StagePlaceOnSupportResult:
+    applied: bool
+    fingerprint: str | None
+    report: dict[str, object]
+
+
+@dataclass(slots=True, frozen=True)
 class SimulationStatus:
     """Snapshot of the Isaac Sim timeline state."""
 

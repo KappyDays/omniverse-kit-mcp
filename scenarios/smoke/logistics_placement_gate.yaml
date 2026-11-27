@@ -1,0 +1,43 @@
+apiVersion: isaacsim.validation/v1
+kind: Scenario
+metadata:
+  id: logistics_placement_gate
+  name: Check an authored logistics layout before running a task
+  tags: [stage, placement, logistics, read-only]
+spec:
+  defaults: {stepTimeoutSeconds: 60, scenarioTimeoutSeconds: 180, failFast: true}
+  # Open the authored logistics scene separately. This scenario never opens,
+  # replaces, moves or deletes assets, starts physics, or repairs a failed layout.
+  variables:
+    subjects: [/World/LogisticsPreflight/Jetbot, /World/LogisticsPreflight/Bin, /World/LogisticsPreflight/Pallet]
+    robot: [/World/LogisticsPreflight/Jetbot]
+    obstacles: [/World/LogisticsPreflight/Bin, /World/LogisticsPreflight/Pallet]
+    support: /World/LogisticsPreflight/Ground/GroundPlane/CollisionPlane
+    min_clearance_m: 0.25
+    floor_tolerance_m: 0.01
+  arrange:
+    - id: clearance_gate
+      module: stage
+      action: placement_validation_report
+      args:
+        subject_prim_paths: ${variables.robot}
+        obstacle_prim_paths: ${variables.obstacles}
+        checks: [clearance]
+        min_clearance_m: ${variables.min_clearance_m}
+    - id: floor_gate
+      module: stage
+      action: placement_validation_report
+      args:
+        subject_prim_paths: ${variables.subjects}
+        support_prim_path: ${variables.support}
+        checks: [on_floor]
+        reference_include_purposes: [default, render, guide]
+        floor_tolerance_m: ${variables.floor_tolerance_m}
+  act:
+    - id: ready_timeline_status
+      module: simulation
+      action: get_status
+      args: {}
+  # In a task workflow, append explicit play/task steps in act, then stop in
+  # cleanup. Keep both gates mandatory; continueOnFailure would bypass the gate.
+  assert: []

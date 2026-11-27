@@ -11,6 +11,8 @@ import re
 import time
 from typing import Any
 
+from .usd_measurements import _compute_world_bbox_dict, _stage_metrics
+
 logger = logging.getLogger(__name__)
 
 
@@ -37,11 +39,10 @@ class StageService:
         prim_path: str,
         include_purposes: list[str] | None = None,
     ) -> dict[str, Any]:
-        """Return world-space axis-aligned bbox (min/max/center/size) + world
-        translate + world orientation (WXYZ quaternion) of *prim_path*.
+        """Read composed bounds on Kit's loop, preserving raw and metric values."""
+        return await _run_stage_read(self._compute_world_bbox_on_main(prim_path, include_purposes))
 
-        Used for asset-aware placement (chair sit target, sensor mount offset, etc.).
-        """
+    async def _compute_world_bbox_on_main(self, prim_path, include_purposes):
         import omni.usd  # lazy
         from pxr import Usd, UsdGeom  # lazy
 
@@ -64,32 +65,16 @@ class StageService:
             tokens = [UsdGeom.Tokens.default_]
 
         bbox_cache = UsdGeom.BBoxCache(Usd.TimeCode.Default(), tokens, useExtentsHint=True)
-        world_bbox = bbox_cache.ComputeWorldBound(prim)
-        aligned = world_bbox.ComputeAlignedRange()
-        mn, mx, ctr, sz = aligned.GetMin(), aligned.GetMax(), aligned.GetMidpoint(), aligned.GetSize()
-
         xform_cache = UsdGeom.XformCache(Usd.TimeCode.Default())
-        world_xform = xform_cache.GetLocalToWorldTransform(prim)
-        translate = world_xform.ExtractTranslation()
-        rot_quat = world_xform.ExtractRotationQuat()
-        imag = rot_quat.GetImaginary()
-
-        return {
-            "ok": True,
-            "prim_path": prim_path,
-            "min": [mn[0], mn[1], mn[2]],
-            "max": [mx[0], mx[1], mx[2]],
-            "center": [ctr[0], ctr[1], ctr[2]],
-            "size": [sz[0], sz[1], sz[2]],
-            "world_translate": [translate[0], translate[1], translate[2]],
-            "world_orient_wxyz": [rot_quat.GetReal(), imag[0], imag[1], imag[2]],
-            "is_empty": bool(aligned.IsEmpty()),
-        }
+        return _compute_world_bbox_dict(prim_path, prim, bbox_cache, xform_cache)
 
     async def placement_validation_report(
         self, request: dict[str, Any]
     ) -> dict[str, Any]:
-        """Broad-phase placement checks using world-space axis-aligned bboxes."""
+        """Broad-phase checks in metres, evaluated on Kit's main loop."""
+        return await _run_stage_read(self._placement_validation_on_main(request))
+
+    async def _placement_validation_on_main(self, request: dict[str, Any]) -> dict[str, Any]:
         import omni.usd  # lazy
         from pxr import Usd, UsdGeom  # lazy
 
@@ -115,6 +100,15 @@ class StageService:
             Usd.TimeCode.Default(), tokens, useExtentsHint=True
         )
         xform_cache = UsdGeom.XformCache(Usd.TimeCode.Default())
+        reference_purposes = request.get("reference_include_purposes")
+        reference_tokens = tokens
+        if reference_purposes is not None:
+            if not reference_purposes or any(p not in purposes_map for p in reference_purposes):
+                raise ValueError("reference_include_purposes must contain default, proxy, render or guide")
+            reference_tokens = [purposes_map[p] for p in reference_purposes]
+        reference_cache = UsdGeom.BBoxCache(
+            Usd.TimeCode.Default(), reference_tokens, useExtentsHint=True
+        )
         checks = [
             str(check).strip().lower()
             for check in request.get("checks", ["containment"])
@@ -123,7 +117,11 @@ class StageService:
         valid_checks = {"containment", "clearance", "on_floor"}
         unknown_checks = sorted(set(checks) - valid_checks)
         if unknown_checks:
-            raise ValueError(f"Unsupported placement checks: {unknown_checks}")
+            raise ValueError(
+                f"Unsupported placement checks: {unknown_checks}. "
+                "Supported: containment (container_prim_path), clearance (obstacle_prim_paths), "
+                "on_floor (support_prim_path). Omitted checks defaults to containment."
+            )
 
         axis_map = {"x": 0, "y": 1, "z": 2}
         axes = [
@@ -141,6 +139,12 @@ class StageService:
         margin_m = float(request.get("margin_m", 0.0))
         min_clearance_m = float(request.get("min_clearance_m", 0.0))
         floor_tolerance_m = float(request.get("floor_tolerance_m", 0.01))
+        metrics = _stage_metrics(stage)
+        if any(not math.isfinite(value) or value < 0 for value in
+               (margin_m, min_clearance_m, floor_tolerance_m)):
+            raise ValueError("Placement thresholds must be finite nonnegative metres")
+        if not request.get("subject_prim_paths"):
+            raise ValueError("At least one subject_prim_paths entry is required")
 
         def bbox_or_none(path: str | None) -> dict[str, Any] | None:
             if not path:
@@ -148,18 +152,19 @@ class StageService:
             prim = stage.GetPrimAtPath(path)
             if not prim or not prim.IsValid():
                 return None
-            return _compute_world_bbox_dict(path, prim, bbox_cache, xform_cache)
+            return _compute_world_bbox_dict(path, prim, reference_cache, xform_cache)
 
         container_path = request.get("container_prim_path")
         support_path = request.get("support_prim_path")
         obstacle_paths = list(request.get("obstacle_prim_paths", []))
         container_bbox = bbox_or_none(container_path)
         support_bbox = bbox_or_none(support_path)
-        obstacle_bboxes = [
-            bbox
-            for bbox in (bbox_or_none(path) for path in obstacle_paths)
-            if bbox is not None
-        ]
+        obstacle_results = [(path, bbox_or_none(path)) for path in obstacle_paths]
+        obstacle_bboxes = [bbox for _, bbox in obstacle_results
+                           if bbox is not None and not bbox.get("is_empty")]
+        unavailable_obstacles = [(path, "OBSTACLE_PRIM_MISSING" if bbox is None else "OBSTACLE_BBOX_EMPTY")
+                                 for path, bbox in obstacle_results
+                                 if bbox is None or bbox.get("is_empty")]
 
         entries: list[dict[str, Any]] = []
         for subject_path in request.get("subject_prim_paths", []):
@@ -178,11 +183,12 @@ class StageService:
                 if subject_bbox.get("is_empty"):
                     failures.append("BBOX_EMPTY")
 
-            if subject_bbox is not None and "containment" in checks:
-                if container_bbox is None:
+            subject_ready = subject_bbox is not None and not subject_bbox.get("is_empty")
+            if subject_ready and "containment" in checks:
+                if container_bbox is None or container_bbox.get("is_empty"):
                     failures.append(
-                        "CONTAINER_PRIM_MISSING"
-                        if container_path else "CONTAINER_REQUIRED"
+                        "CONTAINER_BBOX_EMPTY" if container_bbox is not None else
+                        ("CONTAINER_PRIM_MISSING" if container_path else "CONTAINER_REQUIRED")
                     )
                     check_details["containment"] = {
                         "passed": False,
@@ -190,16 +196,17 @@ class StageService:
                     }
                 else:
                     containment = _check_containment(
-                        subject_bbox, container_bbox, axes, axis_map, margin_m
+                        _metric_bbox(subject_bbox), _metric_bbox(container_bbox), axes, axis_map, margin_m
                     )
                     check_details["containment"] = containment
                     if not containment["passed"]:
                         failures.append("OUTSIDE_CONTAINER")
 
-            if subject_bbox is not None and "on_floor" in checks:
-                if support_bbox is None:
+            if subject_ready and "on_floor" in checks:
+                if support_bbox is None or support_bbox.get("is_empty"):
                     failures.append(
-                        "SUPPORT_PRIM_MISSING" if support_path else "SUPPORT_REQUIRED"
+                        "SUPPORT_BBOX_EMPTY" if support_bbox is not None else
+                        ("SUPPORT_PRIM_MISSING" if support_path else "SUPPORT_REQUIRED")
                     )
                     check_details["on_floor"] = {
                         "passed": False,
@@ -207,17 +214,27 @@ class StageService:
                     }
                 else:
                     on_floor = _check_on_floor(
-                        subject_bbox, support_bbox, axis_map[floor_axis],
+                        _metric_bbox(subject_bbox), _metric_bbox(support_bbox), axis_map[floor_axis],
                         floor_tolerance_m,
                     )
                     check_details["on_floor"] = on_floor
                     if on_floor["failure_code"]:
                         failures.append(str(on_floor["failure_code"]))
 
-            if subject_bbox is not None and "clearance" in checks:
-                clearance = _check_clearance(
-                    subject_bbox, obstacle_bboxes, min_clearance_m
-                )
+            if subject_ready and "clearance" in checks:
+                if unavailable_obstacles or not obstacle_paths:
+                    failures.extend(code for _, code in unavailable_obstacles)
+                    if not obstacle_paths:
+                        failures.append("OBSTACLES_REQUIRED")
+                    clearance = {
+                        "passed": False, "reason": "explicit obstacle bboxes required",
+                        "unavailable_prim_paths": [path for path, _ in unavailable_obstacles],
+                        "min_distance_m": None, "failure_code": None,
+                    }
+                else:
+                    clearance = _check_clearance(
+                        _metric_bbox(subject_bbox), [_metric_bbox(bbox) for bbox in obstacle_bboxes], min_clearance_m
+                    )
                 check_details["clearance"] = clearance
                 if clearance["failure_code"]:
                     failures.append(str(clearance["failure_code"]))
@@ -241,7 +258,11 @@ class StageService:
             "support_bbox": support_bbox,
             "obstacle_bboxes": obstacle_bboxes,
             "settings": {
+                **metrics,
+                "measurements_unit": "meters",
+                "bbox_coordinate_unit": "stage_units",
                 "checks": checks,
+                "reference_include_purposes": [str(token) for token in reference_tokens],
                 "containment_axes": axes,
                 "margin_m": margin_m,
                 "min_clearance_m": min_clearance_m,
@@ -741,36 +762,24 @@ class StageService:
 # Private helpers
 # ---------------------------------------------------------------------------
 
-def _compute_world_bbox_dict(
-    prim_path: str,
-    prim: Any,
-    bbox_cache: Any,
-    xform_cache: Any,
-) -> dict[str, Any]:
-    world_bbox = bbox_cache.ComputeWorldBound(prim)
-    aligned = world_bbox.ComputeAlignedRange()
-    mn, mx, ctr, sz = (
-        aligned.GetMin(),
-        aligned.GetMax(),
-        aligned.GetMidpoint(),
-        aligned.GetSize(),
-    )
-    world_xform = xform_cache.GetLocalToWorldTransform(prim)
-    translate = world_xform.ExtractTranslation()
-    rot_quat = world_xform.ExtractRotationQuat()
-    imag = rot_quat.GetImaginary()
-    return {
-        "ok": True,
-        "prim_path": prim_path,
-        "min": [mn[0], mn[1], mn[2]],
-        "max": [mx[0], mx[1], mx[2]],
-        "center": [ctr[0], ctr[1], ctr[2]],
-        "size": [sz[0], sz[1], sz[2]],
-        "world_translate": [translate[0], translate[1], translate[2]],
-        "world_orient_wxyz": [rot_quat.GetReal(), imag[0], imag[1], imag[2]],
-        "is_empty": bool(aligned.IsEmpty()),
-        "bbox_source": "UsdGeom.BBoxCache",
-    }
+async def _run_stage_read(coroutine):
+    """Schedule USD reads like the established main-loop write route."""
+    import asyncio
+    import omni.kit.async_engine
+
+    future = omni.kit.async_engine.run_coroutine(coroutine)
+    return await (future if asyncio.isfuture(future) else asyncio.wrap_future(future))
+
+
+
+
+def _metric_bbox(bbox: dict[str, Any]) -> dict[str, Any]:
+    bounds = bbox.get("bounds_m")
+    if not isinstance(bounds, dict):
+        raise ValueError("Usable metric world bounds are required")
+    return {**bounds, "prim_path": bbox["prim_path"]}
+
+
 
 
 def _prim_status_dict(prim: Any, prim_path: str) -> dict[str, Any]:
@@ -881,7 +890,7 @@ def _check_clearance(
                 axis_gaps.append(float(subject_bbox["min"][idx]) - float(obstacle["max"][idx]))
             else:
                 axis_gaps.append(0.0)
-        distance = math.sqrt(sum(gap * gap for gap in axis_gaps))
+        distance = math.hypot(*axis_gaps)
         if min_distance_m is None or distance < min_distance_m:
             min_distance_m = distance
             closest_obstacle = obstacle.get("prim_path")

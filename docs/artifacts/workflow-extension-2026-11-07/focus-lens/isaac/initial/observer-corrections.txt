@@ -1,0 +1,27 @@
+Observer-only corrections; product source and acceptance thresholds unchanged.
+
+1. Read-only initial inspection used type(vp), which is weakref.ProxyType.
+   Corrected invocation to vp.__class__; installed resolution setter read succeeded.
+   Original KIT_PYTHON_EXEC_ERROR retained in setup-first-error.json.
+
+2. Initial fresh-process startup Stage included default /Environment.
+   Empty-stage guard correctly rejected it before authoring. Original error is
+   initialization-error.json and original Stage is startup-default-stage.json.
+   Used native stage_new for the authorized owned anonymous scratch Stage,
+   then settled Z-up conversion for 30 updates before taking baseline.
+
+3. F1 caller added result['F1'] to the dictionary returned by fixtures(), which
+   aliased original_bounds. Only this extra bookkeeping key differed; all actual
+   geometry fields matched. Original failure retained in F1-first-after.json
+   and F1-first-observer-failure.json. Restored comparison baseline from the
+   already-saved geometry.json after proving equality of every geometry field.
+   Same native F1 result was re-observed, without re-running focus or reframing.
+   Observer source diff:
+   -    return save('geometry',original_bounds)
+   +    save('geometry',original_bounds)
+   +    return dict(original_bounds)
+
+4. Exact cleanup failed on renderer-owned session attributes viewportHandle
+   and viewPickingId after real portrait resize. This failure was not corrected,
+   excluded, or reclassified as an exact-restoration pass. All other restored
+   state matches. Both pre/post final-capture failure records are retained.

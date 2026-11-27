@@ -129,6 +129,22 @@ class SensorAttachImuResult:
 
 
 @dataclass(slots=True, frozen=True)
+class SensorReleaseAnnotatorsRequest:
+    sensor_prim: str
+    resource_kind: str = "camera_annotators"
+
+
+@dataclass(slots=True, frozen=True)
+class SensorReleaseAnnotatorsResult:
+    ok: bool
+    sensor_prim: str
+    released_annotators: tuple[str, ...] = ()
+    released_render_product: str | None = None
+    remaining_render_product: str | None = None
+    diagnostics: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(slots=True, frozen=True)
 class SensorSetAnnotatorRequest:
     sensor_prim: str
     annotators: tuple[str, ...]

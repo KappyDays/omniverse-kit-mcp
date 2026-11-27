@@ -8,7 +8,7 @@ import time
 
 from omniverse_kit_mcp.clients.isaac_rest_client import IsaacRestClient
 from omniverse_kit_mcp.modules.base import error_result, fail_result, ok_result
-from omniverse_kit_mcp.types.common import ModuleResult, OperationMeta
+from omniverse_kit_mcp.types.common import JsonValue, ModuleResult, OperationMeta
 from omniverse_kit_mcp.types.stage import (
     AssertionFailure,
     AssertionReport,
@@ -162,10 +162,15 @@ class StageModule:
                     "include_purposes": list(request.include_purposes),
                 })
                 candidate = _parse_world_bbox(cand_raw)
+                if (reference.meters_per_unit is None or candidate.meters_per_unit is None
+                        or reference.bounds_m is None or candidate.bounds_m is None):
+                    raise ValueError("Metric bounds unavailable; reload the bridge and inspect nonempty geometry")
+                if reference.meters_per_unit != candidate.meters_per_unit or reference.up_axis != candidate.up_axis:
+                    raise ValueError("Stage metric changed between reference and candidate reads; retry")
                 center_delta = tuple(
                     candidate.center[i] - reference.center[i] for i in range(3)
                 )
-                center_delta_m = math.sqrt(sum(v * v for v in center_delta))
+                center_delta_m = math.hypot(*center_delta) * reference.meters_per_unit
                 iou_xy = _bbox_iou_xy(reference, candidate)
                 failures: list[str] = []
                 if iou_xy < request.min_iou_xy:
@@ -220,12 +225,16 @@ class StageModule:
                 "min_clearance_m": request.min_clearance_m,
                 "floor_tolerance_m": request.floor_tolerance_m,
                 "floor_axis": request.floor_axis,
+                "reference_include_purposes": (list(request.reference_include_purposes)
+                                               if request.reference_include_purposes is not None else None),
             })
             report = _parse_placement_validation_report(raw)
             if report.passed:
+                if report.settings.get("measurements_unit") != "meters":
+                    raise ValueError("Metric placement evidence unavailable; restart the Kit bridge before acceptance")
                 return ok_result(report, started_ms=started)
             return fail_result(
-                "Stage placement validation failed",
+                _placement_failure_message(report),
                 started_ms=started,
                 data=report,
                 error_code="STAGE_PLACEMENT_VALIDATION_FAILED",
@@ -388,6 +397,21 @@ def _vec3(raw: list | tuple, default: tuple[float, float, float]) -> tuple[float
 
 
 def _parse_world_bbox(raw: dict) -> StageWorldBbox:
+    scale = raw.get("meters_per_unit")
+    bounds_m: dict[str, JsonValue] | None = None
+    if scale is not None:
+        if isinstance(scale, bool) or not isinstance(scale, (int, float)) or not math.isfinite(scale) or scale <= 0:
+            raise ValueError("Invalid Stage meters_per_unit")
+        if not raw.get("is_empty", False):
+            bounds_m = {}
+            for key in ("min", "max", "center", "size", "world_translate"):
+                values = raw.get(key)
+                if not isinstance(values, (list, tuple)) or len(values) != 3:
+                    raise ValueError(f"Invalid world bbox {key}")
+                converted = [float(v) * scale for v in values]
+                if any(not math.isfinite(v) for v in converted):
+                    raise ValueError(f"Non-finite metric bbox {key}")
+                bounds_m[key] = converted
     return StageWorldBbox(
         ok=bool(raw.get("ok", True)),
         prim_path=str(raw.get("prim_path", "")),
@@ -402,6 +426,12 @@ def _parse_world_bbox(raw: dict) -> StageWorldBbox:
             float(v) for v in raw.get("world_orient_wxyz", (1.0, 0.0, 0.0, 0.0))[:4]
         ),  # type: ignore[arg-type]
         is_empty=bool(raw.get("is_empty", False)),
+        meters_per_unit=scale,
+        meters_per_unit_authored=raw.get("meters_per_unit_authored"),
+        up_axis=raw.get("up_axis"),
+        bounds_m=bounds_m,
+        bbox_source=raw.get("bbox_source"),
+        measurement=dict(raw.get("measurement") or {}),
     )
 
 
@@ -409,6 +439,22 @@ def _parse_optional_world_bbox(raw: dict | None) -> StageWorldBbox | None:
     if not isinstance(raw, dict):
         return None
     return _parse_world_bbox(raw)
+
+
+def _placement_failure_message(report: StagePlacementValidationReport) -> str:
+    codes = sorted({code for entry in report.entries for code in entry.failure_codes})
+    hints = []
+    if "CONTAINER_REQUIRED" in codes:
+        hints.append("Default containment requires container_prim_path; choose explicit checks for other tests.")
+    if "SUPPORT_REQUIRED" in codes:
+        hints.append("on_floor requires support_prim_path.")
+    if "OBSTACLES_REQUIRED" in codes:
+        hints.append("clearance requires explicit obstacle_prim_paths.")
+    if any(code.endswith("PRIM_MISSING") for code in codes):
+        hints.append("Verify every requested prim path exists and has loaded.")
+    if any(code.endswith("BBOX_EMPTY") or code == "BBOX_EMPTY" for code in codes):
+        hints.append("Inspect geometry and purpose filters; use reference_include_purposes for guide reference geometry.")
+    return "Stage placement validation failed: " + ", ".join(codes) + (". " + " ".join(hints) if hints else "")
 
 
 def _parse_placement_validation_report(raw: dict) -> StagePlacementValidationReport:

@@ -1,0 +1,57 @@
+#usda 1.0
+(
+    customLayerData = {
+        string asset_layout = '{"root": "/AssetLayout_ccb1212a11d1", "config": {"asset_url": "https://omniverse-content-staging.s3.us-west-2.amazonaws.com/Assets/simready_content/common_assets/props/armchair/armchair.usd", "rows": 1, "columns": 2, "gap_x_m": 0.4, "gap_y_m": 0.5, "yaw_deg": 0.0, "origin_x_m": 0.0, "origin_y_m": 0.0, "ground_z_m": 0.0, "preview_light": true, "source_kind": "catalog"}, "status": "ready", "report": {"count": 2, "asset_url": "https://omniverse-content-staging.s3.us-west-2.amazonaws.com/Assets/simready_content/common_assets/props/armchair/armchair.usd", "root": "/AssetLayout_ccb1212a11d1", "source_metrics": {"meters_per_unit": 1.0, "up_axis": "Z", "units_authored": true, "up_axis_authored": true}, "stage_meters_per_unit": 1.0, "pitch_m": [1.5177214384078979, 1.4634129703044891], "bounds_m": [{"min": [-0.558860719203949, -0.48170648515224457, 0.0], "max": [0.558860719203949, 0.48170648515224457, 0.8555029844865203]}, {"min": [0.9588607192039489, -0.48170648515224457, 0.0], "max": [2.076582157611847, 0.48170648515224457, 0.8555029844865203]}]}}'
+        string kind = "omni.mycompany.selected_layout_proof.v1"
+    }
+    defaultPrim = "AssetLayout_ccb1212a11d1"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+def Xform "AssetLayout_ccb1212a11d1"
+{
+    def Xform "Item_000"
+    {
+        float xformOp:rotateX = 0
+        float xformOp:rotateZ = 0
+        float3 xformOp:scale = (1, 1, 1)
+        double3 xformOp:translate = (0.0025630593299865723, 0.000096932053565979, 0.0035848235711455345)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ", "xformOp:rotateX", "xformOp:scale"]
+
+        def "Source" (
+            prepend inherits = </AssetLayout_ccb1212a11d1/LayoutClass>
+            instanceable = true
+            prepend payload = @https://omniverse-content-staging.s3.us-west-2.amazonaws.com/Assets/simready_content/common_assets/props/armchair/armchair.usd@
+        )
+        {
+        }
+    }
+
+    class "LayoutClass"
+    {
+    }
+
+    def Xform "Item_001"
+    {
+        float xformOp:rotateX = 0
+        float xformOp:rotateZ = 0
+        float3 xformOp:scale = (1, 1, 1)
+        double3 xformOp:translate = (1.5202844977378844, 0.000096932053565979, 0.0035848235711455345)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ", "xformOp:rotateX", "xformOp:scale"]
+
+        def "Source" (
+            prepend inherits = </AssetLayout_ccb1212a11d1/LayoutClass>
+            instanceable = true
+            prepend payload = @https://omniverse-content-staging.s3.us-west-2.amazonaws.com/Assets/simready_content/common_assets/props/armchair/armchair.usd@
+        )
+        {
+        }
+    }
+
+    def DomeLight "PreviewLight"
+    {
+        float inputs:intensity = 800
+    }
+}
+

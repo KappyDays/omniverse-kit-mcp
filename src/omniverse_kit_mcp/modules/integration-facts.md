@@ -1,4 +1,4 @@
-<!-- Parent: CLAUDE.md -->
+<!-- Parent: AGENTS.md -->
 <!-- Scope: Domain-specific runtime constraints — Reference for searching when writing domain-specific code/scenarios -->
 
 # Integration Facts — REST Consumer Perspective
@@ -55,7 +55,7 @@ See `../../../docs/invariants/*.md` pull-doc.
 - **Prohibited**: `log_capture.start()` constant reactivation / `file:///` local cache / MDL-heavy S3 scene synchronous load to `stage_open` / skip/fallback/placeholder when S3 load fails — all prohibited. Browser/content-browser presence itself is not a deadlock blocker.
 
 ## ASYNC Job
-- **Convention**: Job-based endpoints (`/robot/navigate`, `/character/navigate`, `/robot/navigate_path`) immediately return `{job_id}`. Polling: `GET /jobs/{job_id}` / Stopping: `POST /jobs/{job_id}/cancel`. Details: `../../../kkr-extensions/CLAUDE.md §"ASYNC Job pattern"`
+- **Convention**: Job-based endpoints (`/robot/navigate`, `/character/navigate`, `/robot/navigate_path`) immediately return `{job_id}`. Polling: `GET /jobs/{job_id}` / Stopping: `POST /jobs/{job_id}/cancel`. Details: `../../../kkr-extensions/AGENTS.md §"ASYNC Job pattern"`
 
 ## Robot / IK
 - **R2 (timeline playing required)**: `navigate_to` / `navigate_path` / `get/set_joint_positions` is required for `omni.timeline.is_playing()`. Extension `robot_service.navigate_path` receives HTTP 400 if not passed.
@@ -65,7 +65,7 @@ See `../../../docs/invariants/*.md` pull-doc.
 - **`robot_set_ee_target` Franka/FR3 Lula IK**: `_resolve_lula_modules()` uses 6.0 `isaacsim.robot_motion.motion_generation.lula` path. Unsupported robot_description should be wrapped with `continueOnFailure: true` in 400. scenario.
 
 ## Character / BehaviorAgent
-> For detailed traps, refer to `CLAUDE.md §"Character domain constraints"` (sibling).
+> For detailed traps, refer to `AGENTS.md §"Character domain constraints"` (sibling).
 
 - **BehaviorAgent `custom_action` Isaac Sim 6.0 signature**: `IBehaviorAgent.custom_action(action, root_animation=..., duration=...)` positional action is required. Adapter is positional first, legacy `action_name=` fallback order. Calling kwargs-only throws 500 TypeError.
 - **`character_play_animation_variant` unwired style tolerant**: Even if `sit_style` / `walk_style` / `run_style` is not in the character runtime, base Action is always set. `response.variables_set` is the actual applied key
@@ -109,13 +109,13 @@ See `../../../docs/invariants/*.md` pull-doc.
 - **`deactivate`**: `set_extension_enabled_immediate(id, False)` — `was_enabled=False` idempotent if already inactive. Python module import is alive — combine `activate(id, reload=True)` when re-import is needed
 
 ## Window / UI
-- **Separation of two domains**: `WindowModule` = Kit GUI level (`omni.ui.Window` / `omni.kit.menu.utils`), `ExtensionModule.ui_*` = widget level (`omni.kit.ui_test`). GUI operation sequence: `window_menu_trigger` → (lazy-instantiated browser re-queries `ui_list`) → `extension_get_ui_tree(window=...)` → `extension_ui_invoke` → `window_capture`. Details: `../../../kkr-extensions/CLAUDE.md §"Window capture & UI automation"`
+- **Separation of two domains**: `WindowModule` = Kit GUI level (`omni.ui.Window` / `omni.kit.menu.utils`), `ExtensionModule.ui_*` = widget level (`omni.kit.ui_test`). GUI operation sequence: `window_menu_trigger` → (lazy-instantiated browser re-queries `ui_list`) → `extension_get_ui_tree(window=...)` → `extension_ui_invoke` → `window_capture`. Details: `../../../kkr-extensions/AGENTS.md §"Window capture & UI automation"`
 - **headless caveat**: `get_ui_tree` / `ui_invoke` / `window_list` / `window_ui_list` / `window_capture` only in GUI mode. From `--no-window` to `omni.ui` no-op. `extension_activate` / `capture_logs` is headless OK
 - **`isaacsim.exp.full.kit` preset does not include `isaacsim.asset.browser`**: `Window > Browsers > Isaac Sim Assets` menu exists, but window is not created (`menu_trigger` silent no-op). Add to `ISAAC_SIM_EXTRA_EXT_IDS` if necessary. Actual window title is `Isaac Sim Assets [Beta]` (different from menu label)
 
 ## Related Boundaries
 
-- Module Responsibility Matrix + Character Constraints + base.py Pattern: `CLAUDE.md` (sibling)
+- Module Responsibility Matrix + Character Constraints + base.py Pattern: `AGENTS.md` (sibling)
 - ProcessModule operation manual: `process-ops.md` (sibling)
 - USD load invariants: `../../../docs/invariants/usd-load.md`
 - Scenario validation (R1/R1a/R2/R3): `../../../docs/invariants/scenario-validation.md`

@@ -39,7 +39,7 @@ def test_ui_contract_prefers_existing_bounded_tools():
 
 
 def test_active_windows_host_lock_has_safe_static_verification_route():
-    text = _text("scripts/CLAUDE.md")
+    text = _text("scripts/AGENTS.md")
 
     assert "**Windows active-host lock**" in text
     assert "uv lock --check" in text
@@ -85,7 +85,7 @@ def test_scratch_helper_authority_does_not_imply_product_or_acceptance_edits():
 def test_visual_gateway_preserves_final_review_without_universal_layout_recipe():
     visual = _text("docs/invariants/visual-validation.md")
     scenario = _text("docs/invariants/scenario-validation.md")
-    root = _text("CLAUDE.md")
+    root = _text("AGENTS.md")
 
     assert "inspect each final acceptance image" in root
     assert "[visual validation](visual-validation.md)" in scenario

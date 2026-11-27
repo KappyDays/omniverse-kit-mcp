@@ -1,0 +1,18 @@
+2026-11-09T14:35:25Z [7ms] [Warning] [omni.ext.plugin] [ext: docs] Extensions config 'extension.toml' doesn't exist '<local-user-path>' or '<local-user-path>'
+2026-11-09T14:35:31Z [5,993ms] [Warning] [carb.omniclient.plugin]  Main: core: Core::getServerInfo: rejecting empty URL as invalid
+2026-11-09T14:35:32Z [7,122ms] [Warning] [pxr.Semantics] pxr.Semantics is deprecated - please use Semantics instead
+2026-11-09T14:35:32Z [7,237ms] [Warning] [omni.replicator.core.scripts.extension] No material configuration file, adding configuration to material settings directly.
+2026-11-09T14:35:38Z [13,200ms] [Warning] [omni.graph.core._impl._registration.register_python_ogn] Python import process in omni.anim.graph.core failed - 'NoneType' object is not subscriptable. Aborting Python node registration
+[15.522s] Isaac Sim Full Version: 6.2.0-rc.14
+2026-11-09T14:35:43Z [18,750ms] [Warning] [omni.mycompany.navmesh_playground.extension] [omni.mycompany.navmesh_playground] on_startup (omni.mycompany.navmesh_playground-0.1.0)
+2026-11-09T14:35:43Z [18,753ms] [Warning] [omni.mycompany.validation_api.extension] [validation_api] on_startup called
+2026-11-09T14:35:44Z [18,858ms] [Warning] [omni.mycompany.validation_api.services.ui_service] [validation_api] omni.kit.ui_test.input.emulate_mouse patched (zero-dimension fallback active).
+2026-11-09T14:35:44Z [18,956ms] [Warning] [omni.mycompany.validation_api.extension] [validation_api] router imported — 133 routes
+2026-11-09T14:35:44Z [18,957ms] [Warning] [omni.mycompany.validation_api.extension] [validation_api] SUCCESS — routes registered at /validation/v1
+2026-11-09T14:35:44Z [19,083ms] [Warning] [carb.omniclient.plugin]  Main: core: Core::getServerInfo: rejecting empty URL as invalid
+2026-11-09T14:36:03Z [38,691ms] [Warning] [omni.usd] Unexpected reference count of 2 for UsdStage 'anon:000004342A0C0000:World0.usd' while being closed in UsdContext (this may indicate it is still resident in memory).
+2026-11-09T14:36:08Z [43,725ms] [Warning] [omni.fabric.plugin] Warning: attribute material:binding not found for path /World/LogisticsPreflight/Pallet/aluminumpallet_a01_inst/Looks
+2026-11-09T14:37:02Z [97,361ms] [Warning] [omni.mycompany.validation_api.services.log_capture_service] [log_capture] started (maxlen=10000)
+2026-11-09T14:38:17Z [172,434ms] [Warning] [omni.usd] Unexpected reference count of 2 for UsdStage '<local-user-path>' while being closed in UsdContext (this may indicate it is still resident in memory).
+2026-11-09T14:38:27Z [181,833ms] [Warning] [omni.mycompany.validation_api.services.log_capture_service] [log_capture] started (maxlen=10000)
+2026-11-09T14:40:57Z [332,265ms] [Warning] [omni.usd] Unexpected reference count of 2 for UsdStage '<local-user-path>' while being closed in UsdContext (this may indicate it is still resident in memory).

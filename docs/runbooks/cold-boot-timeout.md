@@ -1,4 +1,4 @@
-<!-- Parent: ../../CLAUDE.md -->
+<!-- Parent: ../../AGENTS.md -->
 <!-- Scope: kit_app_start timeout response (still_loading / crashed) branch analysis -->
 # Interpretation of cold boot timeout response
 

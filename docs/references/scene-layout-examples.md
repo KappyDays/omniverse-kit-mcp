@@ -1,4 +1,4 @@
-<!-- Parent: CLAUDE.md -->
+<!-- Parent: AGENTS.md -->
 # Scene Layout Examples
 
 Historical Franka/conveyor workshop observations, retained from the former

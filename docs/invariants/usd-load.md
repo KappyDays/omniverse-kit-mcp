@@ -1,4 +1,4 @@
-<!-- Parent: ../../CLAUDE.md -->
+<!-- Parent: ../../AGENTS.md -->
 <!-- Scope: stage_load_usd / stage_open / robot_load / character_load Required knowledge before starting work -->
 # USD Load — Invariants
 
@@ -16,6 +16,17 @@ Allowed prefix:
 - `https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/{ArchVis,DigitalTwin,Vegetation}/...`
 
 `file:///` Local cache **prohibited** (stale cache causes silent miss when re-querying S3).
+
+This catalog acquisition rule does not prohibit reopening or composing a user's
+authored USD document. Explicit authored-file workflows may use an absolute
+local USD path with recorded provenance; never substitute a downloaded NVIDIA
+cache for its catalog URL. Keep relative dependencies with the source document.
+The workflow template's `source_kind="authored"` checks file access before build
+and refuses links/junctions or a dirty/stale loaded root instead of forcing a
+shared-layer reload. Root comparison does not certify transitive dependency
+freshness. All log-capture, main-loop, payload and ownership guards below still
+apply, including when the document references remote MDL-heavy assets.
+Do not compose the active Stage's root back into itself; use another Stage.
 
 Catalog SoT: `docs/assets/isaac/asset_inventory.md` entry point + `docs/assets/isaac/assets/*.md`.
 

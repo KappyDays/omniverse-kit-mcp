@@ -18,7 +18,7 @@ import yaml
 import scripts.probe_mcp_surface as mcp_probe
 
 PROJECT = Path(__file__).resolve().parents[2]
-ROOT_CLAUDE = PROJECT / "CLAUDE.md"
+ROOT_AGENTS = PROJECT / "AGENTS.md"
 MCP_WORKFLOW_RECIPES = PROJECT / "docs/references/mcp-workflow-recipes.md"
 SCENARIO_PROOF_RECIPES = PROJECT / "docs/references/scenario-proof-recipes.md"
 
@@ -46,6 +46,9 @@ _F1_EXTERNAL_BASENAMES = frozenset({
     "user.config.json",     # Kit runtime config written by Isaac Sim itself
     "extensions.json",      # ignored local generated reference catalog
     "extensions-catalog.md",  # ignored local generated reference catalog render
+})
+_F1_EXTERNAL_PATHS = frozenset({
+    (ROOT_AGENTS, "config/index.md"),  # My Brain index relative to the discovered KB root
 })
 
 # Source-tree roots used by F1/F6 for unique-basename fallback. We avoid
@@ -86,7 +89,7 @@ def _referenced_path_exists(rel: str, md_parent: Path) -> bool:
         return True
     if (PROJECT / rel_path).exists():
         return True
-    # Ancestor walk — catches `modules/CLAUDE.md` referred to from a sibling dir.
+    # Ancestor walk — catches `modules/AGENTS.md` referred to from a sibling dir.
     for ancestor in md_parent.parents:
         try:
             ancestor.relative_to(PROJECT)
@@ -110,8 +113,8 @@ def _referenced_path_exists(rel: str, md_parent: Path) -> bool:
     return len(matches) == 1
 
 
-def _all_claude_mds() -> list[Path]:
-    return sorted(PROJECT.glob("**/CLAUDE.md"))
+def _all_agents_mds() -> list[Path]:
+    return sorted(PROJECT.glob("**/AGENTS.md"))
 
 
 def _expected_tool_names() -> set[str]:
@@ -154,7 +157,7 @@ def _expected_tool_names() -> set[str]:
 
 def test_f1_referenced_files_exist():
     missing: list[str] = []
-    for md in _all_claude_mds():
+    for md in _all_agents_mds():
         parent = md.parent
         for line in md.read_text(encoding="utf-8").splitlines():
             if not _CUE_RE.search(line):
@@ -163,7 +166,7 @@ def test_f1_referenced_files_exist():
                 rel = match.group(1)
                 if ":" in rel or rel.startswith("/"):
                     continue
-                if Path(rel).name in _F1_EXTERNAL_BASENAMES:
+                if Path(rel).name in _F1_EXTERNAL_BASENAMES or (md, rel) in _F1_EXTERNAL_PATHS:
                     continue
                 if not _referenced_path_exists(rel, parent):
                     missing.append(f"{md.relative_to(PROJECT)}: `{rel}`")
@@ -175,7 +178,7 @@ def test_f1_referenced_files_exist():
 
 
 # ---------------------------------------------------------------------------
-# F2: root CLAUDE.md mentions only tools that are actually registered
+# F2: root AGENTS.md mentions only tools that are actually registered
 # ---------------------------------------------------------------------------
 
 # Backticked snake_case identifiers in docs that look tool-ish but aren't:
@@ -188,6 +191,8 @@ _F2_NON_TOOL_TOKENS = frozenset({
 # Current MCP docs intentionally mention result fields, scenario step ids,
 # diagnostic ids, and MCP resources that share registered tool prefixes.
 _F2_CURRENT_DOC_NON_TOOL_TOKENS = _F2_NON_TOOL_TOKENS | frozenset({
+    "robot_path",  # Workcell setup field, not an MCP tool.
+    "asset_url",  # Workflow recipe source field, not an MCP tool.
     "content_verified_no_bbox",
     "content_verified_with_bbox",
     "job_id",
@@ -218,6 +223,7 @@ _F2_CURRENT_DOC_NON_TOOL_TOKENS = _F2_NON_TOOL_TOKENS | frozenset({
     "simulation_step_observe_error",
     "stage_mutation_steps",
     "stage_mutation_summary",
+    "stage_placement_validation",  # Scenario evidence kind, not a tool name.
     "viewport_destroy_error",
     "viewport_project_points_error",
     "viewport_set_camera_lookat_error",
@@ -228,11 +234,11 @@ _F2_CURRENT_DOC_NON_TOOL_TOKENS = _F2_NON_TOOL_TOKENS | frozenset({
 })
 
 
-def test_f2_root_claude_mentions_registered_tools():
+def test_f2_root_agents_mentions_registered_tools():
     expected = _expected_tool_names()
     if not expected:
         pytest.skip("EXPECTED_*_TOOLS frozenset not parseable")
-    root = ROOT_CLAUDE.read_text(encoding="utf-8")
+    root = ROOT_AGENTS.read_text(encoding="utf-8")
     tokens = set(_SNAKE_TOKEN_RE.findall(root)) - _F2_NON_TOOL_TOKENS
     # Restrict to tokens whose prefix matches a registered tool's prefix.
     # This filters out unrelated snake_case like `file_path`, `env_file`, etc.
@@ -240,22 +246,22 @@ def test_f2_root_claude_mentions_registered_tools():
     suspects = {t for t in tokens if t.split("_", 1)[0] in prefixes}
     unknown = sorted(suspects - expected)
     assert not unknown, (
-        "Root CLAUDE.md mentions tool-like tokens that are NOT in "
+        "Root AGENTS.md mentions tool-like tokens that are NOT in "
         "EXPECTED_*_TOOLS (likely stale/typo):\n  " + "\n  ".join(unknown)
     )
 
 
 def _current_mcp_doc_paths() -> list[Path]:
     return [
-        ROOT_CLAUDE,
+        ROOT_AGENTS,
         PROJECT / "README.md",
-        PROJECT / "docs" / "CLAUDE.md",
+        PROJECT / "docs" / "AGENTS.md",
         PROJECT / "docs" / "mcp-usage-guide.md",
         MCP_WORKFLOW_RECIPES,
         PROJECT / "docs" / "tool-diagnostic-map.md",
-        PROJECT / "src" / "omniverse_kit_mcp" / "tools" / "CLAUDE.md",
-        PROJECT / "scripts" / "CLAUDE.md",
-        PROJECT / "tests" / "CLAUDE.md",
+        PROJECT / "src" / "omniverse_kit_mcp" / "tools" / "AGENTS.md",
+        PROJECT / "scripts" / "AGENTS.md",
+        PROJECT / "tests" / "AGENTS.md",
         *sorted((PROJECT / "docs" / "invariants").glob("*.md")),
         *sorted((PROJECT / "docs" / "references").glob("*.md")),
     ]
@@ -315,14 +321,14 @@ def test_f2d_current_mcp_docs_call_registered_tools():
 
 
 def test_f2e_current_mcp_docs_avoid_stale_fixed_surface_counts():
+    current_count = len(_expected_tool_names())
     stale_patterns = (
         r"\b5 MCP resources\b",
         r"\b5 resources\b",
         r"\b102 REST\b",
         r"\b102 endpoints\b",
         r"\b17 domain modules\b",
-        r"\b152 tools\b",
-        r"--expect-tool-count\s+152",
+        rf"--expect-tool-count\s+(?!{current_count}\b)\d+\b",
         r"\b621 ext\b",
         r"\bKit 107 returns\b",
         r"should print 0\.\d+\.\d+ or later",
@@ -450,8 +456,8 @@ def test_f2h_workspace_readme_distinguishes_default_from_slim_tool_profile():
 def test_f2i_current_mcp_docs_avoid_internal_phase_labels():
     docs_to_check = (
         *_current_mcp_doc_paths(),
-        PROJECT / "scenarios" / "CLAUDE.md",
-        PROJECT / "kkr-extensions" / "CLAUDE.md",
+        PROJECT / "scenarios" / "AGENTS.md",
+        PROJECT / "kkr-extensions" / "AGENTS.md",
     )
     forbidden_literals = (
         "MCP tool, Phase",
@@ -562,11 +568,11 @@ def test_f3_phase_report_artifacts_exist():
 
 def test_f3b_robot_rtx_live_proof_route_order():
     guide = (MCP_WORKFLOW_RECIPES).read_text(encoding="utf-8")
-    scripts_doc = (PROJECT / "scripts" / "CLAUDE.md").read_text(encoding="utf-8")
+    scripts_doc = (PROJECT / "scripts" / "AGENTS.md").read_text(encoding="utf-8")
     invariant = (
         SCENARIO_PROOF_RECIPES
     ).read_text(encoding="utf-8")
-    scenario_authoring = (PROJECT / "scenarios" / "CLAUDE.md").read_text(
+    scenario_authoring = (PROJECT / "scenarios" / "AGENTS.md").read_text(
         encoding="utf-8"
     )
     diagnostic_map = (PROJECT / "docs" / "tool-diagnostic-map.md").read_text(
@@ -1285,7 +1291,7 @@ def test_f3b_usage_guide_task_routes_point_to_live_proof_pull_docs():
     assert "docs/references/official-asset-catalog.md" in official_route
     assert "docs/invariants/asset-discovery.md" in official_route
     assert "docs/invariants/scenario-validation.md" in official_route
-    assert "scenarios/CLAUDE.md" in official_route
+    assert "scenarios/AGENTS.md" in official_route
     assert official_route.index("docs/invariants/asset-discovery.md") < (
         official_route.index("docs/invariants/scenario-validation.md")
     )
@@ -1332,16 +1338,16 @@ def test_f3b_usage_guide_task_routes_point_to_live_proof_pull_docs():
         "scenario_validate(smoke/robot_rtx_sensor_golden_workflow.yaml)"
     )
     assert "docs/invariants/scenario-validation.md" in robot_route
-    assert "scenarios/CLAUDE.md" in robot_route
+    assert "scenarios/AGENTS.md" in robot_route
     assert "src/omniverse_kit_mcp/modules/integration-facts.md" in robot_route
     assert robot_route.index("docs/invariants/scenario-validation.md") < (
         robot_route.index("src/omniverse_kit_mcp/modules/integration-facts.md")
     )
 
 
-def test_f3b_root_claude_routes_live_proofs_to_pull_docs():
-    root = ROOT_CLAUDE.read_text(encoding="utf-8")
-    table = root[root.index("## ⚠️ Required pull-doc before work"):root.index(
+def test_f3b_root_agents_routes_live_proofs_to_pull_docs():
+    root = ROOT_AGENTS.read_text(encoding="utf-8")
+    table = root[root.index("## Required pull-docs before work"):root.index(
         "Fault diagnosis"
     )]
     robot_route = next(
@@ -1352,12 +1358,12 @@ def test_f3b_root_claude_routes_live_proofs_to_pull_docs():
     )
 
     assert "docs/invariants/scenario-validation.md" in robot_route
-    assert "scenarios/CLAUDE.md" in robot_route
+    assert "scenarios/AGENTS.md" in robot_route
     assert "src/omniverse_kit_mcp/modules/integration-facts.md" in robot_route
     assert "docs/references/official-asset-catalog.md" in official_route
     assert "docs/invariants/asset-discovery.md" in official_route
     assert "docs/invariants/scenario-validation.md" in official_route
-    assert "scenarios/CLAUDE.md" in official_route
+    assert "scenarios/AGENTS.md" in official_route
 
 
 def test_f3b_usage_guide_live_probe_commands_have_assertion_gates(monkeypatch):
@@ -1493,7 +1499,7 @@ def test_f3b_scenario_authoring_selectors_match_compiled_plans():
     from omniverse_kit_mcp.scenario.loader import load_scenario
     from omniverse_kit_mcp.tools.scenario_tools import _scenario_plan_payload
 
-    scenario_authoring = (PROJECT / "scenarios" / "CLAUDE.md").read_text(
+    scenario_authoring = (PROJECT / "scenarios" / "AGENTS.md").read_text(
         encoding="utf-8"
     )
 
@@ -1566,7 +1572,7 @@ def test_f3b_usage_guide_artifact_links_exist():
 def test_f3b_current_proof_anchor_artifact_links_exist_across_pull_docs():
     source_paths = (
         SCENARIO_PROOF_RECIPES,
-        PROJECT / "scenarios/CLAUDE.md",
+        PROJECT / "scenarios/AGENTS.md",
         PROJECT / "src/omniverse_kit_mcp/modules/integration-facts.md",
         PROJECT / "docs/references/official-asset-catalog.md",
         PROJECT / "docs/invariants/asset-discovery.md",
@@ -1913,6 +1919,8 @@ def test_f3b_robot_rtx_public_evidence_redaction_guidance():
 def test_f3b_current_probe_commands_pin_runtime_profile_gate():
     expected_tool_count = str(len(_expected_tool_names()))
     assert expected_tool_count != "0"
+    # The recipe is executable guidance. Dated artifacts preserve the measured
+    # June baseline; changing today's surface must never rewrite that evidence.
     current_sources = (
         "docs/references/mcp-workflow-recipes.md",
         "docs/artifacts/extension-log-capture-stop-guard-2026-06-26.md",
@@ -1942,8 +1950,8 @@ def test_f3b_current_probe_commands_pin_runtime_profile_gate():
         "docs/artifacts/runtime-fresh-after-evidence-error-code-guard-2026-06-26.md",
         "docs/artifacts/workspace-live-preflight-current-gate-2026-06-26.md",
     )
-    scripts_claude = (PROJECT / "scripts" / "CLAUDE.md").read_text(encoding="utf-8")
-    assert "../docs/references/mcp-workflow-recipes.md" in scripts_claude
+    scripts_agents = (PROJECT / "scripts" / "AGENTS.md").read_text(encoding="utf-8")
+    assert "../docs/references/mcp-workflow-recipes.md" in scripts_agents
 
     for rel in current_sources:
         text = (PROJECT / rel).read_text(encoding="utf-8")
@@ -1961,7 +1969,8 @@ def test_f3b_current_probe_commands_pin_runtime_profile_gate():
             command = " ".join(command.split())
             assert "--expect-tool-profile full" in command, rel
             assert "--expect-app-profile isaac-sim" in command, rel
-            assert f"--expect-tool-count {expected_tool_count}" in command, rel
+            count = expected_tool_count if rel == "docs/references/mcp-workflow-recipes.md" else "151"
+            assert f"--expect-tool-count {count}" in command, rel
             assert "--require-runtime-fresh" in command, rel
             assert "--require-robot-probe-error-contract" in command, rel
             assert "--runtime-info" in command or "--live-preflight" in command, rel
@@ -1975,11 +1984,12 @@ def test_f3b_current_probe_commands_pin_runtime_profile_gate():
         text = (PROJECT / rel).read_text(encoding="utf-8")
         for match in runtime_count_re.finditer(text):
             count = match.group("inline") or match.group("label")
-            if count != expected_tool_count:
+            expected_observed = expected_tool_count if rel == "docs/references/mcp-workflow-recipes.md" else "151"
+            if count != expected_observed:
                 stale_counts.append(f"{rel}: {match.group(0)}")
 
     assert not stale_counts, (
-        "Current proof artifacts have stale observed tool-count prose:\n  "
+        "Probe recipes or dated baseline artifacts have incorrect tool-count prose:\n  "
         + "\n  ".join(stale_counts)
     )
 
@@ -2090,7 +2100,9 @@ def test_f3b_robot_rtx_usage_guide_links_current_public_evidence_artifacts():
     assert "test_f3b_current_probe_commands_pin_runtime_profile_gate" in (
         profile_gate_artifact
     )
-    assert f"--expect-tool-count {expected_tool_count}" in profile_gate_artifact
+    assert f"--expect-tool-count {expected_tool_count}" in guide
+    assert "--expect-tool-count 151" in profile_gate_artifact
+    assert "Historical baseline" in profile_gate_artifact
     assert "registered tool SoT" in profile_gate_artifact
     route_artifact = (PROJECT / route_boundary).read_text(encoding="utf-8")
     assert "Post-Route Dry-Run Recheck" in route_artifact
@@ -2566,7 +2578,7 @@ def test_f3b_robot_rtx_success_artifact_commands_parse(monkeypatch):
 
 def test_f3b_official_asset_scenario_proof_route_order():
     guide = (MCP_WORKFLOW_RECIPES).read_text(encoding="utf-8")
-    scripts_claude = (PROJECT / "scripts" / "CLAUDE.md").read_text(encoding="utf-8")
+    scripts_agents = (PROJECT / "scripts" / "AGENTS.md").read_text(encoding="utf-8")
     asset_discovery = (
         PROJECT / "docs" / "invariants" / "asset-discovery.md"
     ).read_text(encoding="utf-8")
@@ -2582,7 +2594,7 @@ def test_f3b_official_asset_scenario_proof_route_order():
     invariant = (
         SCENARIO_PROOF_RECIPES
     ).read_text(encoding="utf-8")
-    scenario_authoring = (PROJECT / "scenarios" / "CLAUDE.md").read_text(
+    scenario_authoring = (PROJECT / "scenarios" / "AGENTS.md").read_text(
         encoding="utf-8"
     )
     sequence = [
@@ -2987,9 +2999,9 @@ def test_f3b_official_asset_scenario_proof_route_order():
         assert fallback_assertion in read_only_probe
     assert "official_asset_sync_status" in read_only_probe
     assert "asset_search" in read_only_probe
-    assert "../docs/references/mcp-workflow-recipes.md" in scripts_claude
-    assert "scenario_validate` wrapper checks" not in scripts_claude
-    assert "live wrapper order" not in scripts_claude
+    assert "../docs/references/mcp-workflow-recipes.md" in scripts_agents
+    assert "scenario_validate` wrapper checks" not in scripts_agents
+    assert "live wrapper order" not in scripts_agents
     assert "live wrapper execution" not in guide
     assert "scenario wrapper host" not in diagnostic_map
     assert "get_pallet_wrong_profile=OFFICIAL_ASSET_NOT_FOUND" in invariant
@@ -3688,7 +3700,7 @@ def test_f3b_usage_guide_explains_visual_capture_plan_alignment():
 
 
 def test_f3b_scenario_authoring_guide_mentions_report_and_plan_evidence():
-    guide = (PROJECT / "scenarios" / "CLAUDE.md").read_text(encoding="utf-8")
+    guide = (PROJECT / "scenarios" / "AGENTS.md").read_text(encoding="utf-8")
 
     assert "evidence_summary` for official verify, lidar" in guide
     assert "`failure_summary`" in guide
@@ -3720,7 +3732,7 @@ def test_f3b_scenario_authoring_guide_mentions_report_and_plan_evidence():
 
 def test_f3b_standalone_script_docs_mention_public_safe_reports():
     guide = (MCP_WORKFLOW_RECIPES).read_text(encoding="utf-8")
-    script_docs = (PROJECT / "scripts" / "CLAUDE.md").read_text(encoding="utf-8")
+    script_docs = (PROJECT / "scripts" / "AGENTS.md").read_text(encoding="utf-8")
 
     assert "--report-format markdown --redact-local-paths" in guide
     assert "--report-format markdown --redact-local-paths" in script_docs
@@ -3730,7 +3742,7 @@ def test_f3b_standalone_script_docs_mention_public_safe_reports():
 def test_f3c_simulation_guidance_uses_settled_timeline_readback():
     paths = [
         MCP_WORKFLOW_RECIPES,
-        PROJECT / "src" / "omniverse_kit_mcp" / "tools" / "CLAUDE.md",
+        PROJECT / "src" / "omniverse_kit_mcp" / "tools" / "AGENTS.md",
         PROJECT / "src" / "omniverse_kit_mcp" / "modules" / "integration-facts.md",
     ]
 
@@ -3790,11 +3802,11 @@ def test_f4_scenario_usd_urls_are_remote():
 
 def test_f5_referenced_scripts_exist():
     missing: list[str] = []
-    for md in _all_claude_mds():
+    for md in _all_agents_mds():
         parent = md.parent
         for match in _BACKTICK_SCRIPT_RE.finditer(md.read_text(encoding="utf-8")):
             rel = match.group(1)
-            # Resolve parent-relative first (e.g. a sub-CLAUDE.md referring
+            # Resolve parent-relative first (e.g. a sub-AGENTS.md referring
             # to its own scripts/), fall back to project-root interpretation.
             if (parent / rel).exists():
                 continue

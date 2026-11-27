@@ -1,0 +1,22 @@
+#usda 1.0
+(
+    defaultPrim = "Assembly"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+def Xform "Assembly"
+{
+    def Xform "seating" (
+        prepend references = @./group-seating.usda@
+    )
+    {
+    }
+
+    def Xform "tables" (
+        prepend references = @./group-tables.usda@
+    )
+    {
+    }
+}
+

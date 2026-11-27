@@ -1,4 +1,4 @@
-<!-- Parent: ../../CLAUDE.md -->
+<!-- Parent: ../../AGENTS.md -->
 <!-- Scope: visible Stage results, capture timing, and asset/layout preflight -->
 # Visual Validation — Invariants
 

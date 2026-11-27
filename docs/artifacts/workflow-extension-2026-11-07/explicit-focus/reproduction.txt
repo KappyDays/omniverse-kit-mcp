@@ -1,0 +1,160 @@
+F                                                                        [100%]
+================================== FAILURES ===================================
+______________________ test_camera_service_with_real_usd ______________________
+
+tmp_path = WindowsPath('./reproduction/test_camera_service_with_real_0')
+
+    def test_camera_service_with_real_usd(tmp_path):
+        root = Path(__file__).resolve().parents[2]
+        case_file = tmp_path / "test_camera_cases.py"
+        shutil.copyfile(root / "tests/fixtures/viewport_camera_cases.py", case_file)
+        env = dict(os.environ)
+        env["CAMERA_SERVICE_SOURCE"] = str(
+            root / "kkr-extensions/omni.mycompany.validation_api/omni/mycompany/validation_api"
+            / "services/viewport_render_service.py"
+        )
+        # This child must not import tests/conftest.py's fake pxr modules.
+        env.pop("PYTEST_ADDOPTS", None)
+        result = subprocess.run(
+            [sys.executable, "-m", "pytest", str(case_file), "-q", "-p", "no:cacheprovider",
+             "--confcutdir", str(tmp_path), "-o", "asyncio_mode=auto"],
+            cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60,
+        )
+>       assert result.returncode == 0, result.stdout + result.stderr
+E       AssertionError: FFFFFFF............................                                      [100%]
+E         ================================== FAILURES ===================================
+E         _____ test_focus_uses_explicit_sdk_target_with_matching_signature[False] ______
+E         
+E         focus_env = (<module 'camera_service_under_test' from '<user>//workspace//omniverse-kit-mcp//kkr-extensions//omni.mycompa...command=False, selection=['/Parent'], selection_writes=[], framed=[], selection_frames=[['/Parent']], sdk_result=True))
+E         select = False
+E         
+E             @pytest.mark.parametrize("select", [False, True])
+E             async def test_focus_uses_explicit_sdk_target_with_matching_signature(focus_env, select):
+E                 _, service, _, viewport, calls, state = focus_env
+E                 result = await service.focus_prim({"prim_path": "/Cube", "select": select})
+E         >       assert result["method"] == "frame_viewport_prims"
+E         E       AssertionError: assert 'frame_viewport_selection' == 'frame_viewport_prims'
+E         E         
+E         E         - frame_viewport_prims
+E         E         + frame_viewport_selection
+E         
+E         test_camera_cases.py:129: AssertionError
+E         ______ test_focus_uses_explicit_sdk_target_with_matching_signature[True] ______
+E         
+E         focus_env = (<module 'camera_service_under_test' from '<user>//workspace//omniverse-kit-mcp//kkr-extensions//omni.mycompa...nd=False, selection=['/Cube'], selection_writes=[['/Cube']], framed=[], selection_frames=[['/Cube']], sdk_result=True))
+E         select = True
+E         
+E             @pytest.mark.parametrize("select", [False, True])
+E             async def test_focus_uses_explicit_sdk_target_with_matching_signature(focus_env, select):
+E                 _, service, _, viewport, calls, state = focus_env
+E                 result = await service.focus_prim({"prim_path": "/Cube", "select": select})
+E         >       assert result["method"] == "frame_viewport_prims"
+E         E       AssertionError: assert 'frame_viewport_selection' == 'frame_viewport_prims'
+E         E         
+E         E         - frame_viewport_prims
+E         E         + frame_viewport_selection
+E         
+E         test_camera_cases.py:129: AssertionError
+E         _ test_focus_sdk_failure_never_reports_false_success_or_frames_other_selection[False-False] _
+E         
+E         focus_env = (<module 'camera_service_under_test' from '<user>//workspace//omniverse-kit-mcp//kkr-extensions//omni.mycompa...ommand=False, selection=['/Parent'], selection_writes=[], framed=[], selection_frames=[['/Parent']], sdk_result=False))
+E         failure = False, select = False
+E         
+E             @pytest.mark.parametrize("failure", [False, RuntimeError("SDK unavailable")])
+E             @pytest.mark.parametrize("select", [False, True])
+E             async def test_focus_sdk_failure_never_reports_false_success_or_frames_other_selection(focus_env, failure, select):
+E                 _, service, _, _, calls, state = focus_env
+E                 state.sdk_result = failure
+E                 result = await service.focus_prim({"prim_path": "/Cube", "select": select})
+E         >       assert result["method"] == "camera_lookat"
+E         E       AssertionError: assert 'frame_viewport_selection' == 'camera_lookat'
+E         E         
+E         E         - camera_lookat
+E         E         + frame_viewport_selection
+E         
+E         test_camera_cases.py:143: AssertionError
+E         _ test_focus_sdk_failure_never_reports_false_success_or_frames_other_selection[False-failure1] _
+E         
+E         focus_env = (<module 'camera_service_under_test' from '<user>//workspace//omniverse-kit-mcp//kkr-extensions//omni.mycompa.../Parent'], selection_writes=[], framed=[], selection_frames=[['/Parent']], sdk_result=RuntimeError('SDK unavailable')))
+E         failure = RuntimeError('SDK unavailable'), select = False
+E         
+E             @pytest.mark.parametrize("failure", [False, RuntimeError("SDK unavailable")])
+E             @pytest.mark.parametrize("select", [False, True])
+E             async def test_focus_sdk_failure_never_reports_false_success_or_frames_other_selection(focus_env, failure, select):
+E                 _, service, _, _, calls, state = focus_env
+E                 state.sdk_result = failure
+E                 result = await service.focus_prim({"prim_path": "/Cube", "select": select})
+E         >       assert result["method"] == "camera_lookat"
+E         E       AssertionError: assert 'frame_viewport_selection' == 'camera_lookat'
+E         E         
+E         E         - camera_lookat
+E         E         + frame_viewport_selection
+E         
+E         test_camera_cases.py:143: AssertionError
+E         _ test_focus_sdk_failure_never_reports_false_success_or_frames_other_selection[True-False] _
+E         
+E         focus_env = (<module 'camera_service_under_test' from '<user>//workspace//omniverse-kit-mcp//kkr-extensions//omni.mycompa...d=False, selection=['/Cube'], selection_writes=[['/Cube']], framed=[], selection_frames=[['/Cube']], sdk_result=False))
+E         failure = False, select = True
+E         
+E             @pytest.mark.parametrize("failure", [False, RuntimeError("SDK unavailable")])
+E             @pytest.mark.parametrize("select", [False, True])
+E             async def test_focus_sdk_failure_never_reports_false_success_or_frames_other_selection(focus_env, failure, select):
+E                 _, service, _, _, calls, state = focus_env
+E                 state.sdk_result = failure
+E                 result = await service.focus_prim({"prim_path": "/Cube", "select": select})
+E         >       assert result["method"] == "camera_lookat"
+E         E       AssertionError: assert 'frame_viewport_selection' == 'camera_lookat'
+E         E         
+E         E         - camera_lookat
+E         E         + frame_viewport_selection
+E         
+E         test_camera_cases.py:143: AssertionError
+E         _ test_focus_sdk_failure_never_reports_false_success_or_frames_other_selection[True-failure1] _
+E         
+E         focus_env = (<module 'camera_service_under_test' from '<user>//workspace//omniverse-kit-mcp//kkr-extensions//omni.mycompa...'], selection_writes=[['/Cube']], framed=[], selection_frames=[['/Cube']], sdk_result=RuntimeError('SDK unavailable')))
+E         failure = RuntimeError('SDK unavailable'), select = True
+E         
+E             @pytest.mark.parametrize("failure", [False, RuntimeError("SDK unavailable")])
+E             @pytest.mark.parametrize("select", [False, True])
+E             async def test_focus_sdk_failure_never_reports_false_success_or_frames_other_selection(focus_env, failure, select):
+E                 _, service, _, _, calls, state = focus_env
+E                 state.sdk_result = failure
+E                 result = await service.focus_prim({"prim_path": "/Cube", "select": select})
+E         >       assert result["method"] == "camera_lookat"
+E         E       AssertionError: assert 'frame_viewport_selection' == 'camera_lookat'
+E         E         
+E         E         - camera_lookat
+E         E         + frame_viewport_selection
+E         
+E         test_camera_cases.py:143: AssertionError
+E         _______ test_focus_explicit_other_camera_does_not_frame_active_viewport _______
+E         
+E         focus_env = (<module 'camera_service_under_test' from '<user>//workspace//omniverse-kit-mcp//kkr-extensions//omni.mycompa...command=False, selection=['/Parent'], selection_writes=[], framed=[], selection_frames=[['/Parent']], sdk_result=True))
+E         
+E             async def test_focus_explicit_other_camera_does_not_frame_active_viewport(focus_env):
+E                 _, service, _, viewport, calls, state = focus_env
+E                 result = await service.focus_prim({"prim_path": "/Cube", "camera_path": "/Parent/Camera", "select": False})
+E         >       assert result["method"] == "camera_lookat"
+E         E       AssertionError: assert 'frame_viewport_selection' == 'camera_lookat'
+E         E         
+E         E         - camera_lookat
+E         E         + frame_viewport_selection
+E         
+E         test_camera_cases.py:153: AssertionError
+E         =========================== short test summary info ===========================
+E         FAILED test_camera_cases.py::test_focus_uses_explicit_sdk_target_with_matching_signature[False]
+E         FAILED test_camera_cases.py::test_focus_uses_explicit_sdk_target_with_matching_signature[True]
+E         FAILED test_camera_cases.py::test_focus_sdk_failure_never_reports_false_success_or_frames_other_selection[False-False]
+E         FAILED test_camera_cases.py::test_focus_sdk_failure_never_reports_false_success_or_frames_other_selection[False-failure1]
+E         FAILED test_camera_cases.py::test_focus_sdk_failure_never_reports_false_success_or_frames_other_selection[True-False]
+E         FAILED test_camera_cases.py::test_focus_sdk_failure_never_reports_false_success_or_frames_other_selection[True-failure1]
+E         FAILED test_camera_cases.py::test_focus_explicit_other_camera_does_not_frame_active_viewport
+E         7 failed, 28 passed in 0.41s
+E         
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['<user>//workspace//omniverse-kit-mcp//.venv//Scripts//python.exe', '-m', 'pytest', 'C..._cases.py::test_focus_explicit_other_camera_does_not_frame_active_viewport/n7 failed, 28 passed in 0.41s/n', stderr='').returncode
+
+tests/unit/test_viewport_camera_service.py:26: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/unit/test_viewport_camera_service.py::test_camera_service_with_real_usd
+1 failed in 1.08s

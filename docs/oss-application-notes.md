@@ -31,7 +31,7 @@ Support would directly improve:
 
 - MCP tool coverage for Isaac Sim and USD Composer workflows.
 - Regression tests around tool registration, generated catalogs, and scenarios.
-- Documentation that helps other developers wire Codex or Claude Code into a
+- Documentation that helps other developers wire Codex or Codex into a
   local Omniverse Kit app safely.
 - Public examples for agent-driven robotics, simulation, SDG, and USD scene
   manipulation.

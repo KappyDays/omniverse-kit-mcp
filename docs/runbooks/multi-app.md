@@ -1,4 +1,4 @@
-<!-- Parent: ../../CLAUDE.md -->
+<!-- Parent: ../../AGENTS.md -->
 <!-- Scope: Multi-app / multi-instance failure response — port conflict / USD Composer startup failure / cross infection -->
 # Multi-App failure response
 
@@ -110,15 +110,45 @@ If hub.exe disappears, regression is confirmed.
 `tests/unit/test_process_module_multi_app.py::test_hub_cleanup_skipped_when_other_kit_alive`
 Verification.
 
-## Symptom 6 — There is only one `omniverse-kit-mcp-*` entry in `~/.claude.json`
+## Symptom 6 — The expected workspace Kit MCP entry is missing
 
-**Cause**: The setup script was run with an old version (before multi-app).
+**Diagnosis**: Confirm the current directory is the intended
+`workspaces/<app>/instance-N` and inspect its `.codex/config.toml`. Run
+`codex mcp list` there. Each workspace declares one Kit entry; global MCPs may
+also appear. Check project trust when local configuration is ignored.
 
-**Recovery**: From feature branch:
-```bash
-cmd //c "setup\\setup-omniverse-kit-mcp.bat"
-```
-Afterwards, verify `~/.claude.json` (refer to Phase 5.2 Step 2).
+**Recovery**: Restore the intended working directory or fix the affected project
+entry, then start a fresh Codex session and verify `mcp_runtime_info`. Do not
+rewrite global client configuration or stop another host to fix discovery.
+
+**Historical cause**: Before the Codex-only transition, an older setup could
+leave a single legacy global MCP registration. That symptom belonged to the
+previous client setup; current setup checks committed workspace TOML files.
+The pre-transition procedure remains available in repository history.
+
+## Symptom 7 — Parent instructions or shared skills are missing
+
+**Diagnosis**: Codex CLI 0.164.0 stops default parent discovery at a `.git`
+marker, even when the directory is empty and Git does not recognize it as a
+repository. Check the exact instance's marker, hidden entries and link status;
+compare `git rev-parse --show-toplevel` from the instance with the intended root.
+Check the marker explicitly with `git --git-dir=<instance>/.git rev-parse
+--is-inside-git-dir`; also inspect parent gitlink/worktree registration before
+classifying it. Never infer an empty marker from an ordinary clean Git status.
+
+**Recovery**: Preserve real repositories, worktree pointers and nonempty or
+linked markers. With explicit repair authorization, recheck a proven empty
+ordinary directory immediately before moving that exact marker to a verified
+nonsynced backup outside the project. Keep restoration information; never run
+blanket Git cleanup. If contents appear or ownership is unclear, stop that move.
+An intentionally retained boundary may use the workspace launch override.
+
+**Acceptance**: Start a fresh Codex session without a root-marker override and
+verify root/profile instructions, all four explicitly invoked project skills,
+and the correct instance-local MCP entry. Then run non-stage runtime/plan/dry-run
+checks. This does not require stopping Kit, changing a Stage or editing global
+configuration. The 2026-11-07 Composer instance-1 repair passed these checks;
+its marker contained zero entries, no Git history and no redirect.
 
 ## Related Boundaries
 

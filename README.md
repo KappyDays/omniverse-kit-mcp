@@ -1,10 +1,24 @@
 # omniverse-kit-mcp
 
-**Drive NVIDIA Omniverse Kit apps in natural language from Claude Code (or any MCP client).**
+**Drive NVIDIA Omniverse Kit apps in natural language from Codex (or any MCP client).**
 
 An MCP (Model Context Protocol) server that exposes Omniverse Kit app workflows — stage editing, multi-viewport capture, physics, lighting, SDG, OmniGraph, content browsing, extension management, and Isaac Sim robot / character / sensor workflows — as a generated full-profile compatibility tool surface plus on-demand resources. Pair it with the bundled Kit Extension so your MCP client controls the selected Kit app through stdio.
 
-![python](https://img.shields.io/badge/python-3.11%2B-blue) ![isaac-sim](https://img.shields.io/badge/Isaac%20Sim-6.0.0-green) ![mcp](https://img.shields.io/badge/MCP-stdio-purple)
+The product goal is to make user-requested workflows easy to develop as Kit
+extensions and easy to perform in Isaac Sim or USD Composer, including placing
+existing assets and running robot simulations. Development priorities and the
+accepted improvement-cycle criteria live in the [workflow development record](improve_0626.md#approved-workflow-development--2026-11-06).
+
+For offline extension authoring, newly built wheels provide
+`omniverse-kit-workflow create`, `dependency`, `package` and `verify`. See the
+[installed workflow guide](docs/references/workflow-extension-creation.md#use-the-installed-authoring-command)
+for layout, assembly and robot setup templates.
+The same operations are available through `workflow_extension_create`,
+`workflow_extension_dependency`, `workflow_extension_package` and
+`workflow_extension_verify` in the full/app MCP profiles. Writes default to
+preview; see the [MCP authoring steps](docs/references/workflow-extension-creation.md#author-through-mcp).
+
+![python](https://img.shields.io/badge/python-3.12%2B-blue) ![isaac-sim](https://img.shields.io/badge/Isaac%20Sim-6.0.0-green) ![mcp](https://img.shields.io/badge/MCP-stdio-purple)
 
 ---
 
@@ -12,7 +26,7 @@ An MCP (Model Context Protocol) server that exposes Omniverse Kit app workflows 
 
 ```
 ┌──────────────┐   stdio (JSON-RPC)   ┌──────────────────────┐
-│ Claude Code  │ ◀──────────────────▶ │  omniverse-kit-mcp        │ FastMCP server (Python)
+│ Codex  │ ◀──────────────────▶ │  omniverse-kit-mcp        │ FastMCP server (Python)
 │  (or any     │                      │                      │
 │   MCP client)│                      │  • ProcessModule  ─▶ subprocess → kit.exe
 └──────────────┘                      │  • domain modules    │
@@ -31,11 +45,12 @@ An MCP (Model Context Protocol) server that exposes Omniverse Kit app workflows 
                                           kit.exe (Isaac Sim / USD Composer)
 ```
 
-Two operational paths:
+Operational paths:
 
 | Path | Purpose | Example tools |
 |---|---|---|
 | **Subprocess lifecycle** | Start/stop/restart kit.exe — works without the Kit app running | `kit_app_start`, `kit_app_stop`, `kit_app_restart` |
+| **Offline authoring** | Generate/package extension files without starting Kit | `workflow_extension_create`, `workflow_extension_package`, … |
 | **REST → Extension → Kit SDK** | Scene manipulation while the selected Kit app is running | `stage_load_usd`, `robot_navigate_path`, `replicator_trigger_once`, … |
 
 Scenario tools (`scenario_validate`, `scenario_plan`, …) are orchestrators — they compile a YAML Arrange/Act/Assert/Cleanup document into typed module calls.
@@ -56,9 +71,9 @@ uv sync
 # 2. Verify tooling
 uv run python scripts/verify_project_quality.py  # static/unit/security/package gate
 
-# 3. Run setup (deps + .env + cleanup of legacy global mcpServers entries)
+# 3. Run setup (deps + .env + workspace config checks)
 setup/setup-omniverse-kit-mcp.bat
-#    — workspaces/<profile>/instance-<N>/.mcp.json (4 files) ship in-repo
+#    — workspaces/<profile>/instance-<N>/.codex/config.toml (4 files) ship in-repo
 #      with relative `../../..` to repo root; no per-machine generation
 #    — see setup/ for details
 ```
@@ -161,18 +176,18 @@ Or hit the REST route directly on the selected workspace port: `POST http://127.
 
 **Exposing your extension as MCP tools**
 
-Loading is one step; surfacing your extension's functionality as natural-language tools is another. See the "New MCP tool (`tools/`)" row in root [`CLAUDE.md`](CLAUDE.md).
+Loading is one step; surfacing your extension's functionality as natural-language tools is another. See the "New MCP tool (`tools/`)" row in root [`AGENTS.md`](AGENTS.md).
 
-### Wiring into Claude Code — workspace folders
+### Workspace architecture
 
-Four `.mcp.json` files ship under `workspaces/`, one per Kit instance — each uses a relative `../../..` to the repo root for `uv --directory`, so they work on any clone without per-machine generation. **Each workspace folder provides one Kit MCP entry** for that app/instance instead of registering every app/instance globally. Open Claude Code from inside a workspace folder:
+Four `.codex/config.toml` files ship under `workspaces/`, one per Kit instance — each uses a relative `../../..` to the repo root for `uv --directory`, so they work on any clone without per-machine generation. **Each workspace folder provides one Kit MCP entry** for that app/instance instead of registering every app/instance globally. Open Codex from inside a workspace folder:
 
 ```powershell
 cd workspaces/isaac/instance-1     # Isaac Sim instance 1, port 8111
-claude
+codex
 ```
 
-| Scenario | CC windows | Folders |
+| Scenario | Codex sessions | Folders |
 |---|---|---|
 | Isaac × 1 | 1 | `workspaces/isaac/instance-1` |
 | USD Composer × 1 | 1 | `workspaces/usd-composer/instance-1` |
@@ -180,7 +195,7 @@ claude
 | Isaac × 2 | 2 | `workspaces/isaac/instance-{1,2}` |
 | USD Composer × 2 | 2 | `workspaces/usd-composer/instance-{1,2}` |
 
-For server-code development (modifying the MCP server itself), open Claude Code (or codex) at the repo root — no workspace Kit MCP loads there by design, keeping the dev session focused on code. Validate runtime behavior via `scripts/run_*_standalone.py` or by entering a workspace folder.
+For server-code development (modifying the MCP server itself), open Codex at the repo root — no workspace Kit MCP loads there by design, keeping the dev session focused on code. Validate runtime behavior via `scripts/run_*_standalone.py` or by entering a workspace folder.
 
 For a full setup (Extension registration, `.env` defaults, ROS2 path, Windows specifics), see **`setup/`**. Workspace layout and promote-path details live in [`workspaces/README.md`](workspaces/README.md).
 
@@ -240,7 +255,7 @@ The command should include the workspace entry (`isaacsim-mcp-1`, `isaacsim-mcp-
 
 Use CodeGraph as a user/global Codex MCP entry plus a per-clone repo index. Do
 not add it to the committed workspace `.codex/config.toml` files: those files
-mirror exactly one sibling `.mcp.json` Kit entry and are guarded by
+contain exactly one canonical Kit MCP entry and are guarded by
 `tests/unit/test_codex_entrypoint_sync.py`.
 
 ```cmd
@@ -260,7 +275,7 @@ codex mcp list
 
 In this repo, CodeGraph is a navigation accelerator. Use it to find symbols,
 callers/callees, and impact radius before reading the narrowed files. It does
-not replace the root/local `CLAUDE.md` loading rule, pull-docs, runbooks, or
+not replace the root/local `AGENTS.md` loading rule, pull-docs, runbooks, or
 the verification commands documented below.
 
 ---
@@ -274,7 +289,7 @@ the verification commands documented below.
 | `scenarios/` | YAML scenarios (Arrange / Act / Assert / Cleanup) + JSON Schema |
 | `scripts/` | Developer utilities — tool catalog regen, sync verification, ad-hoc live validation helpers, optional local reference harvest |
 | `tests/` | Mock-based pytest suite |
-| `setup/` | Windows installer + MCP-safe manual launcher templates + `~/.claude.json` wiring helpers |
+| `setup/` | Windows installer + MCP-safe manual launcher templates + Codex workspace configuration checks |
 | `docs/` | `mcp-usage-guide.md`, `tool-catalog.md` (auto-generated), `invariants/`, `runbooks/`, `assets/isaac/` + `assets/composer/` (asset URL catalogs), public-safe references |
 | `kkr-extensions/omni.mycompany.usd_mouse_interact/workshop/` | Workshop material (design / verification / tests) for the Composer mouse interaction demo |
 
@@ -305,7 +320,7 @@ references.
 
 ## Typical Workflows
 
-### 1 — Ask the agent (Claude / codex) to build a scene from scratch
+### 1 — Ask the agent (Codex) to build a scene from scratch
 
 > "Load the Simple_Warehouse environment, place a NovaCarter at the origin, drop five SimReady boxes, bake the NavMesh, then capture both the viewport and the Kit window."
 
@@ -323,7 +338,7 @@ then combines `stage_load_usd` → `robot_load` → `physics_apply_rigid_body` �
 scenarios/smoke/full_pipeline.yaml
 ```
 
-From Claude Code or codex: `scenario_validate("smoke/full_pipeline.yaml")` — the runner compiles the YAML, drives Arrange → Act → Assert → Cleanup, and returns a per-step pass/fail report.
+From Codex: `scenario_validate("smoke/full_pipeline.yaml")` — the runner compiles the YAML, drives Arrange → Act → Assert → Cleanup, and returns a per-step pass/fail report.
 
 ### 3 — Generate synthetic data (SDG)
 
@@ -348,7 +363,7 @@ uv run python scripts/verify_project_quality.py
 # Scenario compile smoke (no Kit launch; catches schema/plan drift)
 .venv/Scripts/python.exe scripts/run_scenario_standalone.py --dry-run smoke/full_pipeline.yaml
 
-# Live REST helpers are ad-hoc gap checks; see scripts/CLAUDE.md before using them.
+# Live REST helpers are ad-hoc gap checks; see scripts/AGENTS.md before using them.
 ```
 
 Process-level control without restarting the MCP host (bypasses the MCP import cache):
@@ -387,14 +402,14 @@ applications, see [`docs/oss-application-notes.md`](./docs/oss-application-notes
 
 ## Documentation Map
 
-Everything is reachable from the root `CLAUDE.md` "Scope-specific CLAUDE.md document map" table. High-signal entries:
+Start with the root `AGENTS.md` pull-doc table and Document Map. High-signal entries:
 
-- **Operational rules & escalation protocols** → root [`CLAUDE.md`](./CLAUDE.md)
+- **Operational rules & escalation protocols** → root [`AGENTS.md`](./AGENTS.md)
 - **Task-oriented MCP usage** → [`docs/mcp-usage-guide.md`](./docs/mcp-usage-guide.md)
-- **Tool surface contract** → [`docs/tool-catalog.md`](./docs/tool-catalog.md) + [`src/omniverse_kit_mcp/tools/CLAUDE.md`](./src/omniverse_kit_mcp/tools/CLAUDE.md)
-- **Kit Extension internals** → [`kkr-extensions/CLAUDE.md`](./kkr-extensions/CLAUDE.md)
-- **Module integration facts** (Kit / Isaac runtime gotchas — viewport caching, articulation warm-up, NavMesh lock) → [`src/omniverse_kit_mcp/modules/CLAUDE.md`](./src/omniverse_kit_mcp/modules/CLAUDE.md)
-- **Scenario authoring guide** → [`scenarios/CLAUDE.md`](./scenarios/CLAUDE.md)
+- **Tool surface contract** → [`docs/tool-catalog.md`](./docs/tool-catalog.md) + [`src/omniverse_kit_mcp/tools/AGENTS.md`](./src/omniverse_kit_mcp/tools/AGENTS.md)
+- **Kit Extension internals** → [`kkr-extensions/AGENTS.md`](./kkr-extensions/AGENTS.md)
+- **Module integration facts** (Kit / Isaac runtime gotchas — viewport caching, articulation warm-up, NavMesh lock) → [`src/omniverse_kit_mcp/modules/AGENTS.md`](./src/omniverse_kit_mcp/modules/AGENTS.md)
+- **Scenario authoring guide** → [`scenarios/AGENTS.md`](./scenarios/AGENTS.md)
 - **Asset URL catalogs** → [`docs/assets/isaac/asset_inventory.md`](./docs/assets/isaac/asset_inventory.md) (Isaac Sim 6.0 bundle) + `docs/assets/composer/` (Composer scope)
 - **Open-source application notes** → [`docs/oss-application-notes.md`](./docs/oss-application-notes.md)
 

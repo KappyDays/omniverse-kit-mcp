@@ -4,7 +4,7 @@ This document is the single source of truth for upgrading this repository from
 Isaac Sim 5.1 / Kit 107 to Isaac Sim 6.0.0 / Kit 110.1.1. Every agent thread
 must read this document before planning, editing, testing, or delegating work.
 
-If this document conflicts with `AGENTS.md`, `CLAUDE.md`, or
+If this document conflicts with `AGENTS.md` or
 `docs/invariants/*.md`, the repository rules win. Update this document before
 continuing.
 
@@ -165,25 +165,25 @@ Every resumed session starts here:
 
 1. Read this document.
 2. Read root `AGENTS.md`.
-3. Read root `CLAUDE.md`.
-4. Use root `CLAUDE.md` "Required pull-docs before work" table to choose pull-docs.
+3. Confirm the root/profile instruction chain; see `workspaces/README.md` for nested Git roots.
+4. Use root `AGENTS.md` "Required pull-docs before work" table to choose pull-docs.
 5. Enumerate local rules:
    ```powershell
-   rg --files -g CLAUDE.md
+   rg --files -g AGENTS.md
    rg --files docs/invariants -g "*.md"
    rg --files docs/runbooks -g "*.md"
    ```
 6. Read all minimum pull-docs below.
 7. Before editing a path, walk from repo root to that path and read everything
-   applicable `CLAUDE.md`.
-8. If a `CLAUDE.md` references `.claude/skills/*/SKILL.md`, read the relevant
+   applicable `AGENTS.md`.
+8. If an `AGENTS.md` references `.agents/skills/*/SKILL.md`, read the relevant
    skill before acting.
 9. Use `uv`; never use `pip install`.
 10. Preserve DO-NOT-EDIT regions.
 
 Minimum pull-docs for this upgrade:
 
-- `docs/CLAUDE.md`
+- `docs/AGENTS.md`
 - `docs/invariants/multi-app.md`
 - `docs/invariants/process-lifecycle.md`
 - `docs/invariants/ext-reload.md`
@@ -194,11 +194,11 @@ Minimum pull-docs for this upgrade:
 - `docs/invariants/usd-load.md`
 - `docs/invariants/scenario-validation.md`
 - `docs/invariants/visual-validation.md`
-- `docs/references/CLAUDE.md`
-- `.claude/skills/omniverse-kit-extension-catalog-sync/SKILL.md`
-- `.claude/skills/omniverse-asset-inventory-sync/SKILL.md`
-- `.claude/skills/omniverse-docs-sweep/SKILL.md`
-- `.claude/skills/omniverse-mcp-tool-upgrade/SKILL.md` if a missing MCP tool
+- `docs/references/AGENTS.md`
+- `.agents/skills/omniverse-kit-extension-catalog-sync/SKILL.md`
+- `.agents/skills/omniverse-asset-inventory-sync/SKILL.md`
+- `.agents/skills/omniverse-docs-sweep/SKILL.md`
+- `.agents/skills/omniverse-mcp-tool-upgrade/SKILL.md` if a missing MCP tool
   blocks live verification.
 
 Read runbooks only when the matching failure appears:
@@ -238,7 +238,7 @@ Before editing, run and save the output summary in this document or a linked
 artifact:
 
 ```powershell
-rg -n "5\.1|5\.1\.0|Kit 107|107\.3|Python 3\.11|Assets/Isaac/5\.1|Isaac-Sim Full/5\.1|isaac-sim-standalone-5\.1|omni\.isaac|isaacsim\.core\.api|isaacsim\.core\.prims|isaacsim\.core\.utils|isaacsim\.sensors|isaacsim\.robot_motion|isaacsim\.robot\.wheeled_robots|isaacsim\.ros2\.bridge" README.md AGENTS.md CLAUDE.md .env.example setup docs scripts src tests kkr-extensions scenarios
+rg -n "5\.1|5\.1\.0|Kit 107|107\.3|Python 3\.11|Assets/Isaac/5\.1|Isaac-Sim Full/5\.1|isaac-sim-standalone-5\.1|omni\.isaac|isaacsim\.core\.api|isaacsim\.core\.prims|isaacsim\.core\.utils|isaacsim\.sensors|isaacsim\.robot_motion|isaacsim\.robot\.wheeled_robots|isaacsim\.ros2\.bridge" README.md AGENTS.md .env.example setup docs scripts src tests kkr-extensions scenarios
 ```
 
 Classify every finding:
@@ -290,11 +290,11 @@ Files to audit and update:
 - `src/omniverse_kit_mcp/modules/process_module.py`
 - `.env.example`
 - `setup/setup_omniverse_kit_mcp.ps1`
-- `setup/CLAUDE.md`
+- `setup/AGENTS.md`
 - `README.md`
 - `AGENTS.md`
 - `workspaces/README.md`
-- `workspaces/isaac/CLAUDE.md`
+- `workspaces/isaac/AGENTS.md`
 - tests asserting profile defaults or launch command construction
 
 Required outcomes:
@@ -321,7 +321,7 @@ uv run pytest tests/unit/test_kit_launchers.py
 
 ## Phase 2: Extension Catalog Sync
 
-Use `.claude/skills/omniverse-kit-extension-catalog-sync/SKILL.md`.
+Use `.agents/skills/omniverse-kit-extension-catalog-sync/SKILL.md`.
 
 Files to audit and update:
 
@@ -331,7 +331,7 @@ Files to audit and update:
 - `tests/unit/test_catalog_integrity.py`
 - `tests/unit/test_harvest_bootstrap.py`
 - `tests/unit/test_render_catalog.py`
-- `docs/references/CLAUDE.md` if workflow changed
+- `docs/references/AGENTS.md` if workflow changed
 
 Required outcomes:
 
@@ -473,7 +473,7 @@ Required outcomes:
 
 ## Phase 4: Assets, Scenarios, Sensor Menu
 
-Use `.claude/skills/omniverse-asset-inventory-sync/SKILL.md`, but update or
+Use `.agents/skills/omniverse-asset-inventory-sync/SKILL.md`, but update or
 override any 5.x-only skill assumptions before relying on it.
 
 Files to audit and update:
@@ -517,18 +517,17 @@ Files to audit:
 
 - `README.md`
 - `AGENTS.md`
-- `CLAUDE.md`
-- local `CLAUDE.md` files for edited paths
+- local `AGENTS.md` files for edited paths
 - `docs/invariants/*.md`
 - `docs/runbooks/*.md` only if failure/debug procedures changed
-- `docs/references/CLAUDE.md`
-- `.claude/skills/*/SKILL.md` only when workflow is stale
+- `docs/references/AGENTS.md`
+- `.agents/skills/*/SKILL.md` only when workflow is stale
 
 Required outcomes:
 
 - Active docs say Isaac Sim 6.0.0, not 5.1.
 - Historical 5.1 incidents remain clearly historical.
-- Root `CLAUDE.md` DO-NOT-EDIT regions are untouched.
+- Root `AGENTS.md` DO-NOT-EDIT regions are untouched.
 - Pull-First architecture remains intact.
 - Local skills do not silently encode 5.x assumptions for a 6.0 upgrade path.
 
@@ -538,7 +537,7 @@ Required checks:
 .venv/Scripts/python.exe -m pytest tests/unit/test_doc_integrity.py -q
 ```
 
-Run `.claude/skills/omniverse-docs-sweep/SKILL.md` near the end if docs changed
+Run `.agents/skills/omniverse-docs-sweep/SKILL.md` near the end if docs changed
 beyond this SoT.
 
 ## Phase 6: Static Verification Gate
@@ -678,7 +677,7 @@ External blockers may include:
   while ROS2 message transport is blocked or skipped with evidence.
 - Official docs and local source disagree on an API path.
 - Required MCP tool is missing and must be added through
-  `.claude/skills/omniverse-mcp-tool-upgrade/SKILL.md`.
+  `.agents/skills/omniverse-mcp-tool-upgrade/SKILL.md`.
 
 ## Evidence Ledger
 

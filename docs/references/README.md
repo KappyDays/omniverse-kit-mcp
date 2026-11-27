@@ -5,7 +5,7 @@
 | File/Folder | what | Editable? |
 |-----------|------|-----------|
 | `sensor_menu_catalog.md` | `Create > Sensors` Menu Catalog. MCP resource source | ✅ Update when needed |
-| `CLAUDE.md` | Instructions for working with this directory | ✅ Sync when editing tasks |
+| `AGENTS.md` | Instructions for working with this directory | ✅ Sync when editing tasks |
 
 ## Local-Only Generated References
 

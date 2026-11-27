@@ -72,7 +72,7 @@ def compile_scenario(
             )
         return tuple(compiled)
 
-    return CompiledScenario(
+    scenario = CompiledScenario(
         scenario_id=metadata["id"],
         name=metadata["name"],
         tags=tuple(metadata.get("tags", [])),
@@ -83,6 +83,18 @@ def compile_scenario(
         assert_steps=compile_steps("assert"),
         cleanup_steps=compile_steps("cleanup"),
     )
+    seen: set[str] = set()
+    for step in (*scenario.arrange_steps, *scenario.act_steps, *scenario.assert_steps, *scenario.cleanup_steps):
+        if step.id in seen:
+            raise ScenarioCompileError(f"Duplicate step id: {step.id}")
+        for key in ("preview_step_id", "source_step_id", "path_step_id"):
+            reference = step.args.get(key)
+            if reference is not None and (not isinstance(reference, str) or reference not in seen):
+                raise ScenarioCompileError(f"{step.id}: {key} must name an earlier step")
+        if step.args.get("allow_missing") is True and (step.module != ModuleName.JOB or step.action != "cancel" or step.phase != "cleanup"):
+            raise ScenarioCompileError("allow_missing is only valid in cleanup job.cancel")
+        seen.add(step.id)
+    return scenario
 
 
 def _substitute_variables(obj: Any, variables: dict[str, Any]) -> Any:

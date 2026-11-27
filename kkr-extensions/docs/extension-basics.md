@@ -1,4 +1,4 @@
-<!-- Parent: ../CLAUDE.md -->
+<!-- Parent: ../AGENTS.md -->
 <!-- Scope: Common basic knowledge of Kit Extension creation / modification / debugging -->
 
 # Extension Basics
@@ -20,6 +20,9 @@ Common information you need to know when creating a new Kit Extension or modifyi
 
 ## Release validation
 
+When independent layouts share an asset, verify both rendered outputs and
+cleanup; see [layout prototype isolation](kit-sdk-pitfalls.md#independent-asset-layouts-sharing-a-prototype-kit-110).
+
 Before deployment, compare the exact source payload and release ZIP with
 `scripts/verify_extension_release.py`. Existing result exports can also be checked
 against the packaged version and runtime source hash. See
@@ -33,6 +36,10 @@ the command and the separate SDK, physical, and UI acceptance boundaries.
 
 ## Extension API call priority
 
+Camera annotator setup must report real attachments and valid render-product
+paths and release owned SDK handles before Stage transitions; see
+`kit-sdk-pitfalls.md` "Camera annotator names and attachment evidence".
+
 1. `omni.kit.commands.execute(...)` — USD operation standard, **undo/redo automatic support**
 2. `omni.usd.get_context().get_stage()` — When direct access to the stage is required
 3. `omni.timeline.get_timeline_interface()` — Simulation Control
@@ -42,14 +49,24 @@ The prim created with `omni.kit.commands.CreatePrimWithDefaultXformCommand` alre
 
 ## omni.ui constraints (must read before UI planning)
 
+- For automated numeric entry, compare the requested value with native post-state
+  before applying it. See [numeric field replacement](kit-sdk-pitfalls.md#numeric-field-replacement-can-retain-part-of-the-displayed-number)
+  for the reproduced Isaac 6.2 input defect, verified bridge replacement and
+  tested widget/SDK boundaries.
+
 - **Actual measurement of `omni.ui` CJK rendering constraints even in Isaac Sim 6.0 / Kit 110 series**, UI strings are written focusing on ASCII / Latin
 - **Do not include Korean/CJK characters in UI** — Broken by mojibake or missing glyph. Label, tooltip, status all in English
 - `ui.Workspace.get_window` can return a `WindowHandle` without `destroy`; use capability-checked cleanup and initialize shutdown handles before UI creation. See `kit-sdk-pitfalls.md` "Workspace lookup returns WindowHandle on Kit 110".
 - Extension metadata uses native `carb.dictionary.Item.get(path, default)`; do not require Python dict inheritance when checking an optional UI extension version. See `kit-sdk-pitfalls.md` "Extension metadata is a native Item (Kit 110)".
 - UI introspection must select implemented Python model getters; inherited `AbstractValueModel` methods are not capability checks. Preserve native `Simple*` conversions. See `kit-sdk-pitfalls.md` "AbstractValueModel getters are not capability checks (Kit 110)".
-- Capture the existing active camera with awaited `wait_for_result()`; never temporarily switch/resize its native viewport or restore stale native IDs. CPU output resizing must report native/output dimensions. Retain pending operations; new Replicator products require explicit ownership and cleanup. See `kit-sdk-pitfalls.md` "Viewport capture ownership and completion (Kit110)".
+- Capture the selected viewport with awaited `wait_for_result()`; never temporarily switch/resize its native viewport or restore stale native IDs. Pin exact named-window selection through warmup/retries and reject missing/replaced windows. CPU output resizing reports native/output dimensions. Owned native-resolution test windows also require disabling widget UI sizing and checking settled dimensions. Retain pending operations; new products require ownership and cleanup. See `kit-sdk-pitfalls.md` "Capture must retain the selected viewport" and "Viewport capture ownership and completion (Kit110)".
 - `omni.ui` cannot verify widget behavior in the pytest environment (stub level) — Actual UI QA uses **live Kit + QA_CHECKLIST manual** method
+- Verify settings-section transitions at the default window size, actual collapsed state and input readback; child visible flags alone do not prove reachability. See `kit-sdk-pitfalls.md` "Expanded settings can clip actions below the window".
 - Viewport overlay UI places a single root `ui.ZStack` under `viewport_window.get_frame()` and places multiple `ui.Placer` within it. Details: "Viewport-owned overlay UI" of `kit-sdk-pitfalls.md`
+- Grid/axis controls resolve the requested viewport's actual ID, preserve the integer `displayOptions`, and require visual verification. See `kit-sdk-pitfalls.md` "Grid and axis guides use the actual viewport ID (Kit 110)".
+- Camera framing must verify composed world pose and fit the real lens/viewport cone; preserve explicit activation. See `kit-sdk-pitfalls.md` "Camera framing must use composed world pose and the actual viewing cone".
+- Explicit-target focus uses the SDK's `prims` argument and checks its boolean result; `select=false` must not fall back to another selection. Preserve explicitly requested camera identity. Its perspective fallback fits the authored lens/viewport cone and clipping range without rewriting the lens. See `kit-sdk-pitfalls.md` "Explicit prim focus must not fall back to an unrelated selection".
+- Camera guides can render outside ordinary bounds and leave session overs after hiding. Preserve foreign metadata during owned cleanup; see `kit-sdk-pitfalls.md` "Camera guides can leave session metadata after being hidden (Isaac 6.2)".
 - Image tile click UI is prohibited for `with ui.Button` / `with button`. `ui.ZStack` + image + transparent mouse-event rectangle pattern used. Details: "`omni.ui.Button` is not a context manager" in `kit-sdk-pitfalls.md`
 - The Viewport overlay button is made with the actual `ui.Button(opaque_for_mouse_events=True)` within `ui.ZStack(..., content_clipping=True)`. `Rectangle + Label + transparent Rectangle` composite buttons are at risk of losing Prim selection penetration/hover. Details: "Viewport overlay button of `kit-sdk-pitfalls.md` is `content_clipping=True` + `ui.Button`"
 - Viewport point hover/pick is prohibited from relying solely on `ViewportAPI.request_query`. In fixed camera mode, camera-ray fallback is enabled. Details: "Viewport point picking must not depend solely on `request_query`" of `kit-sdk-pitfalls.md`
@@ -63,7 +80,12 @@ The prim created with `omni.kit.commands.CreatePrimWithDefaultXformCommand` alre
 
 ## New independent Extension skeleton (copy-paste)
 
-> ⚠️ In accordance with the **"new extension is an independent structure"** policy of the root `CLAUDE.md`, the new extension does not depend on `validation_api` but uses the Kit SDK directly.
+For an existing-asset layout workflow, use the
+[configured workflow generator](../../docs/references/workflow-extension-creation.md)
+to create a complete independent editable extension. Use this minimal skeleton
+when that template does not match the intended behavior.
+
+> ⚠️ In accordance with the **"new extension is an independent structure"** policy of the root `AGENTS.md`, the new extension does not depend on `validation_api` but uses the Kit SDK directly.
 
 ```
 kkr-extensions/omni.mycompany.<my_ext>/

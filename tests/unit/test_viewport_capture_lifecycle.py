@@ -1,8 +1,9 @@
-"""Behavioral tests for the unapplied viewport capture lifecycle candidate."""
+"""Behavioral capture selection, ownership and native-completion regressions."""
 
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import importlib.util
 import sys
 import types
@@ -27,7 +28,7 @@ def capture_env(monkeypatch, tmp_path):
     state = types.SimpleNamespace(
         stage_id=7, gate=asyncio.Event(), waiting=asyncio.Event(), aovs=["LdrColor"],
         error=None, callback=None, missing_wait=False, no_handle=False, no_file=False,
-        bad_dimensions=False, pixels=30, viewport=None, app_ticks=0,
+        bad_dimensions=False, pixels=30, viewport=None, app_ticks=0, windows={}, tick_callback=None,
     )
     state.gate.set()
 
@@ -90,10 +91,13 @@ def capture_env(monkeypatch, tmp_path):
 
     async def update():
         state.app_ticks += 1
+        if state.tick_callback:
+            state.tick_callback()
         await asyncio.sleep(0)
 
     app_module.get_app = lambda: types.SimpleNamespace(next_update_async=update)
     utility.get_active_viewport = lambda: state.viewport
+    utility.get_viewport_from_window_name = lambda name: state.windows.get(name)
 
     def schedule(current, filename):
         events.append(("schedule", str(current.camera_path), tuple(current.resolution)))
@@ -133,6 +137,116 @@ async def test_matching_viewport_has_no_mutations_or_replicator(capture_env):
     assert events == [("schedule", "/Original", (4, 3)), ("wait_for_result",), ("native_complete",)]
     assert viewport.camera_path == "/Original"
     assert not list(Path(service._OUTPUT_DIR).iterdir())
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("explicit_camera", [False, True])
+async def test_named_capture_uses_secondary_without_focusing_or_mutating(capture_env, monkeypatch, explicit_camera):
+    service, state, active, events, _ = capture_env
+    secondary = type(active)()
+    secondary._camera = "/Secondary"
+    secondary._resolution = (6, 2)
+    secondary.render_product_path = "/Render/Secondary"
+    state.windows["Robot detail"] = secondary
+    checks = []
+    monkeypatch.setattr(service, "_ensure_renderable_camera_path", lambda *a, **k: checks.append((a, k)))
+    result = await service.ViewportService().capture({
+        "viewport_name": "Robot detail", "width": 6, "height": 2,
+        "camera_prim_path": "/Secondary" if explicit_camera else None,
+    })
+    assert result["diagnostics"]["camera_prim_path"] == "/Secondary"
+    assert result["diagnostics"]["native_render_resolution"] == [6, 2]
+    assert [e for e in events if e[0] == "schedule"] == [("schedule", "/Secondary", (6, 2))]
+    assert state.viewport is active
+    if explicit_camera:
+        assert checks[0][1]["usd_context"] is secondary.usd_context
+    assert not any(e[0] in ("camera", "resolution", "scale") for e in events)
+
+
+@pytest.mark.asyncio
+async def test_missing_named_viewport_rejected_before_warmup_or_output(capture_env, tmp_path):
+    service, state, _, events, _ = capture_env
+    destination = tmp_path / "new-folder" / "wrong.png"
+    with pytest.raises(ValueError, match="Viewport.*not found"):
+        await service.ViewportService().capture({
+            "viewport_name": "Missing", "output_path": str(destination),
+        })
+    assert state.app_ticks == 0 and not events and not destination.parent.exists()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("timing", ["warmup", "native", "retry"])
+async def test_default_selection_stays_pinned_when_focus_changes(capture_env, timing):
+    service, state, original, events, _ = capture_env
+    other = type(original)()
+    other._camera = "/Other"
+    other.render_product_path = "/Render/Other"
+    def switch_focus():
+        state.viewport = other
+    if timing == "warmup":
+        state.tick_callback = switch_focus
+    else:
+        state.callback = switch_focus
+    if timing == "retry":
+        state.pixels = 0
+    result = await service.ViewportService().capture({"width": 4, "height": 3})
+    schedules = [e for e in events if e[0] == "schedule"]
+    assert len(schedules) == (5 if timing == "retry" else 1)
+    assert all(e[1] == "/Original" for e in schedules)
+    assert result["diagnostics"]["camera_prim_path"] == "/Original"
+    assert state.viewport is other
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("change", ["camera", "resolution", "stage", "product"])
+async def test_warmup_change_rejects_before_scheduling(capture_env, change):
+    service, state, viewport, events, _ = capture_env
+    def mutate():
+        if change == "camera":
+            viewport._camera = "/Changed"
+        elif change == "resolution":
+            viewport._resolution = (8, 6)
+        elif change == "stage":
+            state.stage_id = 8
+        else:
+            viewport.render_product_path = "/Render/Changed"
+    state.tick_callback = mutate
+    with pytest.raises(RuntimeError, match="changed"):
+        await service.ViewportService().capture({"width": 4, "height": 3})
+    assert not events and service._CAPTURE_TASK is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("timing", ["warmup", "native"])
+@pytest.mark.parametrize("replacement", [False, True])
+async def test_named_window_removed_or_replaced_never_falls_back(capture_env, timing, replacement):
+    service, state, active, events, _ = capture_env
+    selected = type(active)()
+    selected.render_product_path = "/Render/Selected"
+    state.windows["Selected"] = selected
+    def replace():
+        if replacement:
+            state.windows["Selected"] = active  # Same camera; distinct render product.
+        else:
+            state.windows.pop("Selected", None)
+    if timing == "warmup":
+        state.tick_callback = replace
+    else:
+        state.callback = replace
+    with pytest.raises(RuntimeError, match="changed|unavailable"):
+        await service.ViewportService().capture({"viewport_name": "Selected", "width": 4, "height": 3})
+    assert len([e for e in events if e[0] == "schedule"]) == (timing == "native")
+    assert service._CAPTURE_UNCERTAIN is None
+    assert not list(Path(service._OUTPUT_DIR).iterdir())
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", ["", "   ", None, 42])
+async def test_invalid_viewport_name_fails_before_render(capture_env, name):
+    service, state, _, events, _ = capture_env
+    with pytest.raises(ValueError, match="viewport_name"):
+        await service.ViewportService().capture({"viewport_name": name})
+    assert state.app_ticks == 0 and not events
 
 
 @pytest.mark.asyncio
@@ -273,9 +387,82 @@ async def test_public_capture_preserves_artifact_stats_and_warmup_contract(captu
     assert Path(result["path"]).is_file() and len(result["sha256"]) == 64
     assert len(list(Path(service._OUTPUT_DIR).iterdir())) == 1
     assert result["diagnostics"] == {
+        "viewport_name": "Viewport", "selection_mode": "active_at_request",
+        "render_product_path": "/Render/ExistingViewport",
         "camera_prim_path": "/Original", "native_render_resolution": [4, 3],
         "output_resolution": [4, 3], "resampled": False, "resample_filter": None,
     }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fmt,extension", [("png", "png"), ("jpg", "jpeg")])
+async def test_capture_requested_path_creates_parents_and_hashes_real_image(capture_env, tmp_path, fmt, extension):
+    service, state, _, _, _ = capture_env
+    destination = tmp_path / "workflow" / "evidence" / f"result.{extension}"
+    result = await service.ViewportService().capture({
+        "width": 4, "height": 3, "output_format": fmt, "output_path": str(destination),
+    })
+    assert Path(result["path"]) == destination
+    assert result["sha256"] == hashlib.sha256(destination.read_bytes()).hexdigest()
+    with Image.open(destination) as image:
+        assert image.format == ("PNG" if fmt == "png" else "JPEG")
+        assert image.size == (4, 3)
+    original, ticks = destination.read_bytes(), state.app_ticks
+    with pytest.raises(FileExistsError):
+        await service.ViewportService().capture({"output_path": str(destination), "output_format": fmt})
+    assert destination.read_bytes() == original and state.app_ticks == ticks
+    state.pixels = 100
+    replacement = await service.ViewportService().capture({
+        "width": 4, "height": 3, "output_path": str(destination), "output_format": fmt, "overwrite": True,
+    })
+    assert replacement["sha256"] != result["sha256"]
+    assert not list(destination.parent.glob(".capture-*"))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("value", ["", "relative.png", "result.jpg", 5])
+async def test_invalid_capture_destination_rejected_before_render(capture_env, value):
+    service, state, _, events, _ = capture_env
+    with pytest.raises(ValueError):
+        await service.ViewportService().capture({"output_path": value})
+    assert state.app_ticks == 0 and not events
+
+
+@pytest.mark.asyncio
+async def test_capture_destination_created_during_render_is_not_overwritten(capture_env, tmp_path):
+    service, _, _, _, _ = capture_env
+    destination = tmp_path / "race.png"
+    service._capture_output_path({"output_path": str(destination)}, "png")
+    destination.write_bytes(b"other writer")
+    with pytest.raises(FileExistsError):
+        service._save_capture_image(np.ones((3, 4, 3), dtype=np.uint8), str(destination), "png", overwrite=False)
+    assert destination.read_bytes() == b"other writer"
+
+
+def test_failed_capture_encoding_preserves_existing_file(capture_env, tmp_path, monkeypatch):
+    service, _, _, _, _ = capture_env
+    destination = tmp_path / "existing.png"
+    destination.write_bytes(b"original")
+    def fail(*args, **kwargs):
+        raise OSError("encoder failed")
+    monkeypatch.setattr(Image.Image, "save", fail)
+    with pytest.raises(OSError, match="encoder failed"):
+        service._save_capture_image(np.ones((3, 4, 3), dtype=np.uint8), str(destination), "png", overwrite=True)
+    assert destination.read_bytes() == b"original"
+    assert not list(destination.parent.glob(".capture-*"))
+
+
+def test_failed_capture_publish_preserves_existing_file(capture_env, tmp_path, monkeypatch):
+    service, _, _, _, _ = capture_env
+    destination = tmp_path / "existing.png"
+    destination.write_bytes(b"original")
+    def fail(*args):
+        raise PermissionError("replacement denied")
+    monkeypatch.setattr(service.os, "replace", fail)
+    with pytest.raises(PermissionError):
+        service._save_capture_image(np.ones((3, 4, 3), dtype=np.uint8), str(destination), "png", overwrite=True)
+    assert destination.read_bytes() == b"original"
+    assert not list(destination.parent.glob(".capture-*"))
 
 
 @pytest.mark.asyncio
@@ -317,6 +504,8 @@ async def test_omitted_camera_captures_actual_view_and_resamples_output(capture_
     assert viewport.resolution_scale == 0.5 and viewport.resolution == (4, 3)
     assert (result["width"], result["height"]) == size
     assert result["diagnostics"] == {
+        "viewport_name": "Viewport", "selection_mode": "active_at_request",
+        "render_product_path": "/Render/ExistingViewport",
         "camera_prim_path": "/CurrentTop", "native_render_resolution": [4, 3],
         "output_resolution": list(size), "resampled": True, "resample_filter": "cpu_lanczos",
     }
@@ -445,6 +634,14 @@ def headless_env(capture_env):
         step_async=step_async, stop_async=stop_async,
     )
     return service, headless, events
+
+
+@pytest.mark.asyncio
+async def test_named_capture_does_not_create_headless_fallback(headless_env):
+    service, _, events = headless_env
+    with pytest.raises(ValueError, match="not found"):
+        await service.ViewportService().capture({"viewport_name": "Missing", "camera_prim_path": "/Camera"})
+    assert not events and service._CAPTURE_TASK is None
 
 
 @pytest.mark.asyncio

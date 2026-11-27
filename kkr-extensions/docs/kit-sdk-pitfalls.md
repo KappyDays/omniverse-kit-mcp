@@ -1,4 +1,4 @@
-<!-- Parent: ../CLAUDE.md -->
+<!-- Parent: ../AGENTS.md -->
 <!-- Scope: Isaac Sim / Kit SDK A collection of ground truth traps — 5.1 historical + 6.0 current deltas -->
 
 # Kit SDK Trap Collection
@@ -8,6 +8,29 @@ Traps actually encountered in the Isaac Sim/Kit environment. 5.1 / Kit 107 histo
 ---
 
 ## Stage / USD load
+
+### Independent asset layouts sharing a prototype (Kit 110)
+
+Generated Asset Layout 0.1.1 extensions reproduced a missing second layout on
+Composer 110.1.2 and Isaac 6.2 / Kit 110.4.0: valid loaded instance proxies and
+bounds did not establish visible rendering. Three sources in two independent
+anonymous layers shared one prototype. Composer also hung during first-layout
+cleanup; no unique renderer/MDL cause was established.
+
+A controlled Isaac experiment added only an empty class under the second owned
+layout root and a direct Source inherit arc. This split its prototype while
+preserving instanceability, bounds, transforms and mesh-point hashes. The second
+chair then rendered; UI cleanup and export/reopen passed. Workbench 0.1.2 authors
+this arc before placement, preserving sharing within a layout. Fresh generated
+copies passed the complete UI lifecycle and both export reopens on both apps;
+see the [retained acceptance](../../docs/artifacts/workflow-extension-2026-11-07/validation-summary.json).
+This is a scoped workaround, not proof that all shared prototypes are unsafe.
+
+[OpenUSD instancing](https://openusd.org/dev/api/_usd__page__scenegraph_instancing.html)
+describes composition arcs as part of instance sharing identity. Keep the empty
+class inside the owned export root; preserve source opinions and do not hardcode
+generated prototype paths. Separate layouts may consume additional prototype
+memory. Validate real rendering as well as composition, export and cleanup.
 
 ### Extension metadata is a native Item (Kit 110)
 
@@ -67,7 +90,24 @@ selecting a camera on an existing RenderProduct. These native identities are not
 replayable configuration; never overwrite them with old USD values to claim
 restoration. Keep the observed differences as failed-preservation evidence.
 
-`viewport_capture` uses the actual active camera when `camera_prim_path` is
+When native-resolution validation needs a disposable viewport, isolate it from
+the existing main viewport. Composer's ViewportWidget109.2.0 can drive texture
+size from the UI even after assigning `ViewportAPI.resolution`: window/layers
+startup resolves nonpositive global dimensions as `fill_frame`, and queued UI
+resizes can overwrite the assignment. Inspect the owned widget's `fill_frame`,
+`expand_viewport` and API `fill_frame` flags. Disable those UI sizing modes and
+use the widget's public `set_resolution((width, height))`, then await settling
+and check actual dimensions before focus and after capture. Never change global
+resolution settings to fix one owned test viewport. Capture's `resampled` flag
+must be false when proving native dimensions.
+
+SDK window destruction can leave authored RenderProduct/settings residue after
+native release. Use the shared probe's guarded ownership checkpoint on an
+exclusively owned scratch Stage; see
+[scratch restoration](../../docs/references/workflow-extension-creation.md#scratch-camera-restoration).
+Exact layer/main viewport comparisons still decide acceptance.
+
+`viewport_capture` uses the selected viewport's camera when `camera_prim_path` is
 omitted. A different explicit camera is rejected before warmup or capture work;
 use `viewport_set_active_camera` as a separate, intentional Stage/view operation
 first. Requested width/height are output image dimensions: capture the existing
@@ -80,6 +120,15 @@ dimensions but its setter takes full dimensions; capture uses neither that
 setter nor `resolution_scale`. Complete authored before/after comparisons remain
 required for exact Stage preservation; headless Replicator global restoration
 is a separate unproven lifecycle scope.
+
+Capture destinations are public parameters: `output_path` selects an absolute
+PNG/JPG path matching `output_format`; omitted/null keeps a generated temporary
+path. Parent directories are created. Existing paths fail before rendering
+unless `overwrite=True`; exclusive creation also protects against a writer
+appearing during rendering. Encoding completes before destination writes, and
+explicit replacement publishes from a temporary sibling. Failed pixel assertions
+retain the captured file for inspection. Use returned path/SHA-256, not an unused
+scenario variable or a private `_OUTPUT_DIR` override, to identify the evidence.
 
 ### xformOps exists after `CreatePrimWithDefaultXformCommand`
 
@@ -185,6 +234,54 @@ Toggle `carb.settings.get_settings().set("/persistent/exts/omni.anim.navigation.
 - **RTX Lidar**: Based on Camera prim + `config_preset` (`Example_Rotary`, etc.) + `annotator: "RtxSensorCpuIsaacCreateRTXLidarScanBuffer"` customData recording. Actual Lidar data acquisition requires activation of `isaacsim.sensors.rtx` extension + annotator attach at the time of capture.
 - **RTX Depth Camera**: Camera prim + `annotator: "distance_to_camera"` metadata. Viewport capture attaches a depth annotator to create a grayscale distance map
 
+### Camera annotator names and attachment evidence
+
+Replicator 1.13.38 registers `distance_to_camera` (radial distance) and
+`distance_to_image_plane` (camera-forward depth), not `depth`. The MCP
+`sensor_set_annotator` accepts `depth` as an explicit radial-distance alias,
+matching `sensor_attach_rtx_depth_camera`; diagnostics expose resolved names.
+Only successful SDK attachments belong in `annotators`. Metadata alone is
+not attachment evidence. Partial/backend failure returns a failed module
+result so scenario validation cannot silently pass. The render-product result
+uses the owned HydraTexture's `.path`, never its object
+representation. Reported names describe this operation, not an inventory of
+other callers' attachments. Attachment success still requires separate data
+readback to establish useful RGB/depth output.
+The 6.2 fixture produced nonfinite background depth despite documentation
+describing zero for infinity. Count zero and nonfinite samples separately;
+use finite positive samples for measured-distance checks.
+
+Retain the actual annotator objects and releasable HydraTexture handle.
+`get_annotator()` creates a new object; deleting the Camera prim does not
+release its render graph. `sensor_set_annotator` creates a uniquely named,
+forced-new product and releases its previous managed configuration first.
+Use `sensor_release_annotators` before Save As, Stage open/close or camera
+deletion, including scenario cleanup after partial setup. It preserves the
+camera and shared products. The default `resource_kind="camera_annotators"`
+releases camera resources; `"rtx_lidar"` releases the cached sensor runtime
+and pending fallback readback resources. External writers are excluded.
+Replicator 1.13.38 `HydraTexture.destroy()` removes its product from all layers
+of the **current** Stage. Therefore stale Stage/changed ownership is a failure,
+not permission to destroy the same path in a new Stage. Failed handles remain
+tracked for retry; successful detach plus product absence establishes release.
+Native save/reopen exposed a further requirement: SDK destroy leaves dangling
+`RenderSettings.products` targets. Release removes only the owned path from
+authored local relationship specs and verifies both composed and authored
+target absence. Shared targets and global RenderVars/PostProcess remain intact.
+Use [SdfRelationshipSpec.RemoveTargetPath](https://openusd.org/release/api/class_sdf_relationship_spec.html)
+for the exact target; clearing the whole shared relationship is incorrect.
+The contract is explicit release before Stage transitions, not automatic cleanup
+of resources saved/reopened or created by another caller/process.
+
+LiDAR fallback reads retain the actual annotator and forced-new product and
+release them in `finally`, including read errors/cancellation. Cleanup failure
+returns failure even with nonempty points and retains handles for explicit retry.
+Same-sensor concurrent read/release/reattach is rejected while readback is active.
+The cached RTX runtime uses a new service-owned product instead of borrowing
+an asset's matching product; release requires verified ownership and no external
+writers before SDK invalidation. The SDK-private selection/invalidation hooks
+need native version-specific validation; static tests alone are insufficient.
+
 ### Contact / IMU is a fallback pattern
 
 Try `from isaacsim.sensors.physics import ContactSensor` → Upon success, call the ContactSensor constructor (automatically create prim). In case of ImportError / RuntimeError, set fallback to `CreatePrimWithDefaultXformCommand(prim_type="Xform")` + `xformOp:translate`. stamp `backend` (success path or `fallback_xform:<ErrorType>`) into customData.
@@ -228,6 +325,147 @@ Executes decisively once when ActionGraph is waiting for a scene event. The non-
 ---
 
 ## Viewport/Window capture
+
+### Capture must retain the selected viewport
+
+`viewport_capture` and `viewport_capture_assert` already accept `viewport_name`.
+Resolve an explicit secondary window with `get_viewport_from_window_name` and
+pass that API object to `capture_viewport_to_file`; repeatedly calling
+`get_active_viewport` ignores the requested window and can switch targets during
+warmup. The legacy default `Viewport` means the active view at request start.
+Other names are exact and missing names fail before rendering or output creation.
+An explicit camera must match the selected viewport's USD context and camera.
+Retain selection through cold-frame retries, validate Stage/render-product and
+camera/resolution/scale identities before/after native completion, and fail if
+a named window disappears or is replaced. Never focus another window or silently
+substitute active/headless capture for a missing named window. Capture diagnostics
+report the requested name, selection mode, camera and render-product path.
+The REST client must not replay capture requests after HTTP or transport failures:
+a fresh request can silently select a replacement window, and lost responses can
+leave completed output writes or pending native work. Preserve the first error;
+only the service's bounded cold-frame retries reuse the pinned selection.
+
+Verified API source: installed viewport utility 2.0.1; official
+[2.1.2 usage examples](https://docs.omniverse.nvidia.com/kit/docs/omni.kit.viewport.utility/2.1.2/USAGE_PYTHON.html).
+The [workflow record](../../improve_0626.md#approved-workflow-development--2026-11-06)
+distinguishes pre-fix native diagnosis, regression checks and corrected acceptance.
+
+### Camera framing must use composed world pose and the actual viewing cone
+
+Composer Kit 110.1.2 diagnosis found `set_camera_lookat` returned success while
+the default Perspective stayed at (500, 500, 500): its session-layer SRT order
+overrode the root-layer matrix order. A camera under a transformed parent also
+received a world matrix as its local matrix. Use Kit's `TransformPrimCommand`
+(the route used by `ViewportCameraState`), convert world pose through the parent
+inverse unless resetXformStack is set, and verify the composed world pose after
+updates. The command targets existing session-owned ops; do not clear the
+default camera's order in a weaker layer. Preserve the caller's edit target.
+
+`viewport_frame_prims` now treats `fov_deg` as horizontal FOV, authors that lens
+when `set_camera=True`, and fits a bounding sphere to the narrower filmback and
+viewport angle. Include near/far clipping limits. The previous 60-degree distance
+calculation left an authored lens at 23.67 degrees and ignored the viewport's
+10.49-degree vertical FOV, clipping seven of eight bbox corners. Planning with
+`set_camera=False` does not author anything. An explicitly selected camera is
+not activated by framing; activate it separately before capture. This operation
+requires a perspective camera and a non-empty finite geometric union. Valid
+non-geometric members (such as sensor Camera/OmniLidar prims) are reported in
+`diagnostics.ignored_empty_bounds`; all-empty target sets still fail. Invalid frusta fail
+instead of reporting an image fit. Native acceptance is tracked in the workflow
+development record; a source edit alone does not establish runtime correction.
+
+Sources: installed viewport.utility 2.0.1 camera_state.py and omni.usd 1.16.0
+TransformPrimCommand; [command contract](https://docs.omniverse.nvidia.com/kit/docs/omni.usd/1.13.61/omni.usd.commands/omni.usd.commands.TransformPrimCommand.html)
+and [USD transform order/reset semantics](https://openusd.org/25.11/api/class_usd_geom_xformable.html).
+
+### Explicit prim focus must not fall back to an unrelated selection
+
+Installed viewport.utility 2.1.2 declares
+`frame_viewport_prims(viewport_api=None, prims=None)`. The bridge previously used
+`prim_paths`, caught the TypeError and called `frame_viewport_selection` instead.
+With `select=false`, this framed the previous selection or the whole Stage,
+while the response still named the requested prim. The orbit-center diagnostic
+retains the resulting tiny-cube view. Use the exact `prims` keyword and require
+a true SDK result. A false return is not successful framing.
+
+Selection-based fallback is allowed only when selection was requested and still
+equals the target. Otherwise use the explicit-target camera fallback without
+temporarily changing selection. An explicit camera different from the viewport's
+active camera must bypass viewport-only utilities; do not move the active camera
+or activate another camera implicitly. Offline SDK doubles must use real argument
+names and boolean outcomes so broad `**kwargs` cannot hide this compatibility gap.
+Native checks on Isaac 6.2 / Kit 110.4.0 and Composer 110.1.2 confirmed direct
+target framing with another selection, no selection and requested selection;
+the explicit nonactive-camera case preserved the active camera and selection.
+See [acceptance evidence](../../docs/artifacts/workflow-extension-2026-11-07/explicit-focus/validation-summary.json).
+These cases do not establish full-frustum fitting for arbitrary fallback lenses.
+
+The subsequent fallback-lens regression reproduced clipping at 100/120/200 mm:
+`radius * padding * 2.5` ignored the actual field of view. The fallback now reuses
+the framing cone calculation with the authored focal length, both apertures,
+offsets and viewport aspect, and fits a padded bounding sphere with near/far
+clip checks. It moves the requested camera without rewriting its lens. With no
+viewport, the authored filmback determines the aspect. This fallback requires a
+perspective camera and padding at least one; invalid or unfittable frusta raise
+before camera authoring. The SDK-first path remains unchanged, including native
+orthographic support when the SDK succeeds. Offline checks use independent USD
+projection for authored, horizontal-conformed and vertical-conformed filmbacks.
+Current [lens acceptance](../../docs/artifacts/workflow-extension-2026-11-07/focus-lens/validation-summary.json)
+is incomplete: Isaac lens behavior passed, but both observer cleanup attempts
+failed; Composer remains pending. Named-window destruction alone did not remove
+its authored RenderProduct/settings. Preserve ownership evidence and establish
+SDK release before considering scoped disposal; an empty image is not proof of
+exact layer restoration.
+
+### Camera guides can leave session metadata after being hidden (Isaac 6.2)
+
+The installed `omni.kit.viewport.actions` 110.1.1 action
+`toggle_camera_visibility(viewport_api=..., visible=False)` backs Show > Cameras.
+With `visibilityToggle/removeCameraMeshes=true`, it sets
+`/app/viewport/createCameraModelRep=false`. A native comparison removed the
+`OmniverseKitViewportCameraMesh` reference and its rendered geometry, but left
+empty ancestor overs and `kind=component` on the original Camera in the session
+layer. These contribute to an ancestor's `GetPrimStack()` even after the guide
+is gone. The guide mesh's deliberately empty extent excluded it from ordinary
+bounds, although it visibly obscured the small Jetbot. Inspect the actual PNG.
+
+Do not delete the session subtree or weaken owner checks based on a guide name.
+Workcell Cleanup recognizes only session-layer, untyped `over` ancestor chains
+ending at composed Cameras with `kind=component`, no properties or other
+metadata/arcs/children. It preserves those specs byte-for-byte while removing
+its own defining layer. Undefined metadata-only prims can remain; they are not
+live station geometry. Anything else still blocks deletion. Camera visibility
+is a USD-context display choice: use the official action/menu explicitly and
+restore it after validation. It is not a robot pose/physics correction.
+Native 0.2.1 verification found an additional limit: restoring camera display
+after this metadata-preserving recovery recreated undefined guide references
+under the orphan overs. They were not visible in the capture, but the strict
+no-recreated-guide criterion failed. Do not call this full guide cleanup.
+Hiding guides **before** Spawn avoided all session residue; Cleanup followed by
+display restoration left neither the station root nor guides. Prefer that order
+for new stations while the SDK's recreation behavior remains unresolved.
+
+### Grid and axis guides use the actual viewport ID (Kit 110)
+
+Kit's Display menu reads
+`/persistent/app/viewport/{viewport.id}/guide/{grid|axis}/visible`.
+Resolve the requested window with `get_viewport_from_window_name`; its ID is
+not necessarily `{window_name}/Viewport0`, especially for secondary viewports.
+Reject a missing named viewport instead of silently changing the active one.
+The old `/persistent/app/viewport/grid/enabled` write returned success without
+hiding Composer's grid in the 2026-11-06 baseline. Runtime inspection confirmed
+the guide key on Isaac too. Never write children below `displayOptions`: it is
+an integer bitmask, and converting it to a dictionary breaks legacy readers.
+Verify the named guide value, another viewport's unchanged state, and actual
+before/after captures; a settings write alone does not prove a visible effect.
+In Composer 110.1.2, the settled-window diagnostic confirmed that
+`LegacyGridScene.visible` forwards guide writes to `/app/viewport/grid/enabled`,
+which broadcasts to all viewports. The official Kit action behaved identically.
+Independent grid visibility is therefore not established with legacy gizmos;
+the bridge reports `diagnostics.visibility_scope=all_viewports` when that
+extension is enabled. Axis guides remain per-viewport, and RTX stats are global.
+The repair's current acceptance is tracked in the
+[workflow record](../../improve_0626.md#approved-workflow-development--2026-11-06).
 
 ### Viewport-owned overlay UI — single root required under `Frame`
 
@@ -304,6 +542,30 @@ If `wait_stable=true` is given, it will be recaptured at intervals of `stable_in
 
 ## UI Window / Menu Introspection
 
+### Expanded settings can clip actions below the window
+
+On 2026-11-07, Isaac 6.2 / Kit 110.4 with omni.ui 3.3.10 reproduced a
+490x800 Workcell window whose expanded Stage binding and Task setup sections
+pushed Export below the bottom and reduced the result viewport to zero height.
+The application callback was correct, but offscreen UI clicks could report
+success without producing a file. Clicking an expanded CollapsableFrame's
+center also did not collapse it; target its visible header and verify state.
+
+The subsequent Workcell adapter run also observed `visible=true` on child
+StringFields/buttons while their CollapsableFrame was collapsed. A type/click
+tool response succeeded, but the field remained empty and no setup file was
+created. Read the actual frame's `collapsed` state, click its native header
+label when needed, then verify expansion and input readback. Child visibility
+flags alone do not establish that a control can receive input.
+
+Keep settings within the default window's available height. Workcell uses one
+open section at a time through `collapsed_changed_fn(bool)`; closing a section
+does not discard its models. Check each header, action and result viewport in
+the actual runtime, including transitions between sections. A larger test
+window or manually hiding other sections does not verify the default layout.
+The initial failure and scoped follow-up are recorded in
+[Workcell validation](../omni.mycompany.workcell_tasks/VALIDATION.md).
+
 ### AbstractValueModel getters are not capability checks (Kit 110)
 
 In Isaac 6.0, `omni.ui` 3.1.3 exposes all value getters on
@@ -343,7 +605,42 @@ Self-reload is prohibited; see `../../docs/invariants/ext-reload.md`.
 
 - `omni.kit.ui_test.find/find_all()` is **sync**, `WidgetRef.click/double_click/input()` is **async**
 - Path grammar requires the widget class to be specified, such as typed: `"Win Title//Frame/**/Button[*]"` to match. `**/*` matches 0 because `*` is interpreted only as an index wildcard.
-- `ui_invoke(action=type)` is `WidgetRef.input(text, clear_before_input=True)` + `end_key=ENTER`. Omni ui `StringField` is committed with Enter — If omitted, the value is not reflected in the model. After typing, turn `app.next_update_async()` 4 frames to read post-state
+- `ui_invoke(action=type)` keeps `WidgetRef.input(text, clear_before_input=True)` for nonnumeric-field widgets. Exact FloatField/IntField types use the guarded keyboard replacement below. Enter commits the edit; four update frames precede post-state inspection.
+
+### Numeric field replacement can retain part of the displayed number
+
+Isaac 6.2 / Kit 110.4.0 with `omni.kit.ui_test` 1.5.3 reproduced native
+`FloatField` input `1` returning `0.01` before the extension's Apply callback.
+Three bounded paired trials also reproduced the problem with `1.0` and numeric
+`value=1`; Apply correctly used the actual model value and left the Stage intact.
+See the [exact calls and observations](../../docs/artifacts/workflow-extension-2026-11-07/assembly-editor/fixed/isaac/continuation/measurements.json).
+
+The installed `WidgetRef.input` implementation clears this field's model with
+an empty string, double-clicks, types characters, then presses Enter. It emitted
+`SimpleFloatModel float invalid_argument. Using 0.0`. Clearing/selection is the
+leading explanation; the unique SDK cause was not isolated. Compare requested values with
+native `post_state` before clicking an action; an `ok` response alone does not
+prove the requested value reached the field. Do not substitute direct model
+assignment for actual UI input acceptance. A bounded SDK experiment passed six
+FloatField replacements, two IntField replacements and literal JSON, including
+end-edit callbacks, without clearing models or using setters. The bridge now
+uses double-click, Ctrl+A, character input and Enter for exact FloatField and
+IntField types; empty text sends Backspace before Enter. It checks the canonical
+target and every ancestor for enabled/visible state before focus and again
+before keyboard events, rejecting detached/replaced targets. Other widget
+classes keep their previous input route. The query traversal root is obtained
+from `element.window.frame`: querying `Window//Frame` alone did not resolve it
+on Isaac. Child `enabled` getters can reflect inherited disabling; record local
+assignments and effective getters separately instead of requiring independence.
+Actual MCP numeric/empty/string, target/ancestor guards and recipe persistence
+passed across two corrected-source Isaac runs and one full Composer run
+(Kit110.1.2 / ui_test1.4.4). Initial root-query, test-assumption and observer
+failures remain separate. Empty numeric input normalizes to zero and can emit a
+native warning; nonempty replacement no longer reproduces the tested defect.
+See the [retained bridge regression](../../docs/artifacts/workflow-extension-2026-11-07/assembly-editor/numeric-input/validation-summary.json).
+The public [keyboard event API](https://docs.omniverse.nvidia.com/kit/docs/omni.kit.ui_test/latest/omni.kit.ui_test/omni.kit.ui_test.emulate_keyboard_press.html)
+supports explicit modifier keys, while installed SDK source remains the version
+reference for this observation.
 
 ### Menu introspection
 

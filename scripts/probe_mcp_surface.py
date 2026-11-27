@@ -2,7 +2,7 @@
 
 By default this lists tools/resources/prompts from a fresh local server. Pass
 ``--workspace workspaces/isaac/instance-1`` to spawn the same workspace-local
-stdio entry used by Codex/Claude Code, ``--runtime-info`` to confirm the active
+stdio entry used by Codex, ``--runtime-info`` to confirm the active
 tool/app profile and import freshness, and ``--scenario-plan`` to verify that a
 scenario plan payload exposes the expected preflight fields without mutating a
 live stage.
@@ -16,6 +16,7 @@ import json
 import math
 import os
 import sys
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -219,24 +220,31 @@ def _summary_field_value(row: dict[str, Any], field: str) -> Any:
 def _load_workspace_stdio_entry(workspace: Path) -> tuple[list[str], Path, dict[str, str]]:
     if not workspace.is_absolute():
         workspace = REPO_ROOT / workspace
-    mcp_path = workspace / ".mcp.json"
-    config = json.loads(mcp_path.read_text(encoding="utf-8"))
-    servers = config.get("mcpServers")
+    mcp_path = workspace / ".codex" / "config.toml"
+    config = tomllib.loads(mcp_path.read_text(encoding="utf-8"))
+    servers = config.get("mcp_servers")
     if not isinstance(servers, dict) or len(servers) != 1:
-        raise ValueError(f"{mcp_path} must contain exactly one mcpServers entry")
+        raise ValueError(f"{mcp_path} must contain exactly one mcp_servers entry")
     _server_name, server_config = next(iter(servers.items()))
-    if server_config.get("type") != "stdio":
-        raise ValueError(f"{mcp_path} server must use type='stdio'")
+    if not isinstance(server_config, dict) or "url" in server_config:
+        raise ValueError(f"{mcp_path} server must use stdio")
+    if server_config.get("enabled", True) is not True:
+        raise ValueError(f"{mcp_path} server is disabled")
     command = server_config.get("command")
     args = server_config.get("args", [])
-    if not isinstance(command, str) or not isinstance(args, list):
+    if (
+        not isinstance(command, str) or not command.strip()
+        or not isinstance(args, list) or not all(isinstance(arg, str) for arg in args)
+    ):
         raise ValueError(f"{mcp_path} server command/args are invalid")
     env = server_config.get("env", {})
-    if not isinstance(env, dict):
-        raise ValueError(f"{mcp_path} server env must be an object")
-    return [command, *(str(arg) for arg in args)], workspace, {
-        str(key): str(value) for key, value in env.items()
-    }
+    if not isinstance(env, dict) or not all(isinstance(value, str) for value in env.values()):
+        raise ValueError(f"{mcp_path} server env must be a string-valued table")
+    cwd = server_config.get("cwd")
+    if cwd is not None and (not isinstance(cwd, str) or not cwd.strip()):
+        raise ValueError(f"{mcp_path} server cwd is invalid")
+    working_dir = (workspace / cwd).resolve() if cwd is not None else workspace
+    return [command, *args], working_dir, env
 
 
 def _default_stdio_entry() -> tuple[list[str], Path, dict[str, str]]:
@@ -1712,7 +1720,7 @@ def main(argv: list[str] | None = None) -> int:
         "--workspace",
         type=Path,
         help=(
-            "Workspace instance folder containing .mcp.json, "
+            "Workspace instance folder containing .codex/config.toml, "
             "e.g. workspaces/isaac/instance-1."
         ),
     )

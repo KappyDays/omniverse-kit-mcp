@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Any
+from omniverse_kit_mcp.types.scenario import CompiledStep
 
 
 class ScenarioContext:
@@ -11,6 +12,13 @@ class ScenarioContext:
     def __init__(self) -> None:
         self._artifacts: dict[str, str] = {}
         self._step_data: dict[str, Any] = {}
+        self._steps: dict[str, tuple[CompiledStep, bool]] = {}
+
+    def mark_step(self, step: CompiledStep, passed: bool) -> None:
+        self._steps[step.id] = (step, passed)
+
+    def prior_step(self, step_id: str) -> tuple[CompiledStep, bool] | None:
+        return self._steps.get(step_id)
 
     def store_artifact(self, step_id: str, key: str, path: str) -> None:
         self._artifacts[f"{step_id}.{key}"] = path

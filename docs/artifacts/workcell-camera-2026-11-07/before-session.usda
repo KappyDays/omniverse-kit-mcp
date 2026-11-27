@@ -1,0 +1,165 @@
+#usda 1.0
+
+def Camera "OmniverseKit_Persp" (
+    prepend apiSchemas = ["OmniRtxCameraAutoExposureAPI_1", "OmniRtxCameraExposureAPI_1"]
+    customData = {
+        dictionary omni = {
+            dictionary kit = {
+                bool hide_in_stage_window = 1
+                bool no_delete = 1
+            }
+        }
+    }
+    hide_in_stage_window = true
+    kind = "component"
+    no_delete = true
+)
+{
+    float2 clippingRange = (0.01, 10000000)
+    float focalLength = 18.147562
+    float focusDistance = 400
+    custom uniform vector3d omni:kit:centerOfInterest = (-4.440892098500626e-16, -1.1102230246251565e-16, -3.0725000100769098)
+    float3 xformOp:rotateXYZ = (61.314598, 9.541664e-15, 43.15239)
+    float3 xformOp:scale = (1, 1, 1)
+    double3 xformOp:translate = (5.369000003136694, -1.9664000064492217, 1.6548000048369165)
+    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+}
+
+def Camera "OmniverseKit_Front" (
+    customData = {
+        dictionary omni = {
+            dictionary kit = {
+                bool hide_in_stage_window = 1
+                bool no_delete = 1
+            }
+        }
+    }
+    hide_in_stage_window = true
+    kind = "component"
+    no_delete = true
+)
+{
+    float2 clippingRange = (1, 10000000)
+    float horizontalAperture = 50
+    custom uniform vector3d omni:kit:centerOfInterest = (0, 0, -5)
+    token projection = "orthographic"
+    float verticalAperture = 50
+    float3 xformOp:rotateXYZ = (90, -1.2722219e-14, 90)
+    float3 xformOp:scale = (1, 1, 1)
+    double3 xformOp:translate = (5, 0, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+}
+
+def Camera "OmniverseKit_Top" (
+    customData = {
+        dictionary omni = {
+            dictionary kit = {
+                bool hide_in_stage_window = 1
+                bool no_delete = 1
+            }
+        }
+    }
+    hide_in_stage_window = true
+    kind = "component"
+    no_delete = true
+)
+{
+    float2 clippingRange = (1, 10000000)
+    float horizontalAperture = 50
+    custom uniform vector3d omni:kit:centerOfInterest = (0, 0, -5)
+    token projection = "orthographic"
+    float verticalAperture = 50
+    float3 xformOp:rotateXYZ = (1.2722219e-14, -7.016709e-15, -90)
+    float3 xformOp:scale = (1, 1, 1)
+    double3 xformOp:translate = (0, 0, 5)
+    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+}
+
+def Camera "OmniverseKit_Right" (
+    customData = {
+        dictionary omni = {
+            dictionary kit = {
+                bool hide_in_stage_window = 1
+                bool no_delete = 1
+            }
+        }
+    }
+    hide_in_stage_window = true
+    kind = "component"
+    no_delete = true
+)
+{
+    float2 clippingRange = (1, 10000000)
+    float horizontalAperture = 50
+    custom uniform vector3d omni:kit:centerOfInterest = (0, 0, -5)
+    token projection = "orthographic"
+    float verticalAperture = 50
+    float3 xformOp:rotateXYZ = (90, 7.06225e-31, -1.2722219e-14)
+    float3 xformOp:scale = (1, 1, 1)
+    double3 xformOp:translate = (0, -5, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+}
+
+over "Render"
+{
+    over "OmniverseKit"
+    {
+        over "HydraTextures"
+        {
+            over "omni_kit_widget_viewport_ViewportTexture_0"
+            {
+                custom uint64 viewPickingId = 3200890116488844904
+                custom int viewportHandle = 0
+            }
+        }
+    }
+}
+
+over "World"
+{
+    over "Workcell_obstacle_brake_c75ba232"
+    {
+        over "Robot"
+        {
+            over "chassis"
+            {
+                over "rgb_camera"
+                {
+                    over "jetbot_camera" (
+                        kind = "component"
+                    )
+                    {
+                        over "OmniverseKitViewportCameraMesh" (
+                            always_pick_model = true
+                            hide_in_stage_window = true
+                            kind = "subcomponent"
+                            no_delete = true
+                            prepend references = @<user-home>/workspace/branch/isaac-sim-standalone-6.2.0-windows-x86_64/kit/resources/models/camera/camera.usd@
+                        )
+                        {
+                            bool primvars:doNotCastShadows = 1
+                            bool primvars:invisibleToSecondaryRays = 1
+                            bool primvars:omni:kit:isGizmo = 1
+                            token visibility
+                            float3 xformOp:scale = (0.01, 0.01, 0.01)
+                            uniform token[] xformOpOrder = ["xformOp:scale"]
+
+                            over "CameraModel" (
+                                always_pick_model = true
+                                hide_in_stage_window = true
+                                no_delete = true
+                            )
+                            {
+                                float3[] extent = [(3.4028235e38, 3.4028235e38, 3.4028235e38), (-3.4028235e38, -3.4028235e38, -3.4028235e38)]
+                                bool primvars:doNotCastShadows = 1
+                                bool primvars:invisibleToSecondaryRays = 1
+                                bool primvars:omni:kit:isGizmo = 1
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+

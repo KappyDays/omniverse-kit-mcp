@@ -117,6 +117,40 @@ catalog/probe readiness and inspect each final acceptance image.
   `end_effector_initial_height_source` in diagnostics. Use explicit
   `picking_position` / `end_effector_orientation` when the bbox center is not
   the visual grasp point.
+  The direct MCP call now exposes `robot_description="FR3"`; its default remains
+  `"Franka"`. Select the model that matches the loaded articulation. This route
+  measures actual geometry without trusting stored extents and refuses empty or
+  degenerate objects before preparing physics. Current direct/playback adapters
+  require `metersPerUnit=1` and Z-up: their gripper/hover/tolerance conventions are
+  not fully converted by RMPflow's own stage-unit handling. Unsupported scenes
+  fail explicitly; the tool does not change their units or replace the object.
+  For the direct FR3 route, omitting `picking_position`, `end_effector_offset`
+  and `end_effector_orientation` selects a measured top-down grasp. It projects
+  the actual palm/pad collision geometry relative to `fr3_hand_tcp`, checks
+  finger travel from joint anchors (including an already-open hand), and derives
+  the vertical offset internally. Explicit values, including a zero offset,
+  preserve the caller's strategy. No extra tool or required parameter is added.
+  `diagnostics.grasp_clearance` reports the selection and its limits. The bounded
+  policy uses 5 mm palm clearance, at least 10 mm pad engagement, and at most
+  20 mm upward correction, rounded up to 1 mm. Missing/infeasible geometry is
+  refused before physics authoring or gripper motion. These static bounds do
+  not prove contact forces, concave grasp stability or swept-path clearance;
+  physical acceptance still requires the interaction observer. This automatic
+  policy applies to the direct FR3 call, not the separate playback-demo adapter.
+  FR3 resolves the generic manipulator controller with its FR3 RMPflow factory;
+  it does not require the separate Franka examples extension. Direct physical
+  pick/place requests are sent once: an error or lost response may follow motion,
+  so inspect the actual scene before deciding whether another run is appropriate.
+  The client waits at least 120 seconds for this controller response, preserving
+  a longer configured read timeout and leaving ordinary REST reads unchanged.
+  A response timeout means completion is unknown; it does not stop the robot.
+  The error gives that limitation and asks the caller to inspect state and pause
+  the owned run before an explicit retry. No extra tool input is required.
+  Existing `diagnostics.controller_trace` automatically retains bounded first/last
+  samples per controller event: timeline time, object center, measured gripper
+  joints/commands and four exact link poses. This supporting detail adds no input
+  or tool. It uses articulation/USD measurements and is not independent PhysX
+  contact evidence; compare it with the observation job when diagnosing a failure.
 - Continuous robot control runs within Kit frames. Reuse an existing native
   controller or Extension callback when it fits. For a new MCP-authored
   closed-loop behavior, create an ActionGraph ScriptNode with

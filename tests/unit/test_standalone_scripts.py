@@ -169,20 +169,14 @@ def _isolate_mcp_probe_repo_root(monkeypatch, tmp_path):
     probe_root.mkdir()
     workspace = probe_root / "workspaces" / "isaac" / "instance-1"
     workspace.mkdir(parents=True)
-    (workspace / ".mcp.json").write_text(
-        json.dumps({
-            "mcpServers": {
-                "isaacsim-mcp-1": {
-                    "type": "stdio",
-                    "command": "cmd",
-                    "args": ["/c", "uv", "run", "omniverse-kit-mcp"],
-                    "env": {
-                        "ISAAC_MCP_APP_PROFILE": "isaac-sim",
-                        "ISAAC_MCP_INSTANCE_ID": "1",
-                    },
-                },
-            },
-        }),
+    (workspace / ".codex").mkdir()
+    (workspace / ".codex" / "config.toml").write_text(
+        '[mcp_servers.isaacsim-mcp-1]\n'
+        'command = "cmd"\n'
+        'args = ["/c", "uv", "run", "omniverse-kit-mcp"]\n'
+        '[mcp_servers.isaacsim-mcp-1.env]\n'
+        'ISAAC_MCP_APP_PROFILE = "isaac-sim"\n'
+        'ISAAC_MCP_INSTANCE_ID = "1"\n',
         encoding="utf-8",
     )
     monkeypatch.setattr(mcp_probe, "REPO_ROOT", probe_root)
@@ -563,28 +557,14 @@ def test_scenario_standalone_rejects_non_object_input_overrides(capsys):
 def test_mcp_probe_loads_workspace_stdio_entry(tmp_path):
     workspace = tmp_path / "workspaces" / "isaac" / "instance-1"
     workspace.mkdir(parents=True)
-    (workspace / ".mcp.json").write_text(
-        json.dumps({
-            "mcpServers": {
-                "isaacsim-mcp-1": {
-                    "type": "stdio",
-                    "command": "cmd",
-                    "args": [
-                        "/c",
-                        "uv",
-                        "--directory",
-                        "../../..",
-                        "run",
-                        "--no-sync",
-                        "omniverse-kit-mcp",
-                    ],
-                    "env": {
-                        "ISAAC_MCP_APP_PROFILE": "isaac-sim",
-                        "ISAAC_MCP_INSTANCE_ID": "1",
-                    },
-                },
-            },
-        }),
+    (workspace / ".codex").mkdir()
+    (workspace / ".codex" / "config.toml").write_text(
+        '[mcp_servers.isaacsim-mcp-1]\n'
+        'command = "cmd"\n'
+        'args = ["/c", "uv", "--directory", "../../..", "run", "--no-sync", "omniverse-kit-mcp"]\n'
+        '[mcp_servers.isaacsim-mcp-1.env]\n'
+        'ISAAC_MCP_APP_PROFILE = "isaac-sim"\n'
+        'ISAAC_MCP_INSTANCE_ID = "1"\n',
         encoding="utf-8",
     )
 
@@ -605,6 +585,38 @@ def test_mcp_probe_loads_workspace_stdio_entry(tmp_path):
         "ISAAC_MCP_APP_PROFILE": "isaac-sim",
         "ISAAC_MCP_INSTANCE_ID": "1",
     }
+
+
+@pytest.mark.parametrize("entry, error", [
+    ('', "exactly one"),
+    ('[mcp_servers.a]\ncommand="cmd"\n[mcp_servers.b]\ncommand="cmd"', "exactly one"),
+    ('[mcp_servers.a]\nurl="http://localhost:8111"', "stdio"),
+    ('[mcp_servers.a]\ncommand="cmd"\nenabled=false', "disabled"),
+    ('[mcp_servers.a]\ncommand=""', "command/args"),
+    ('[mcp_servers.a]\ncommand="cmd"\nargs=[1]', "command/args"),
+    ('[mcp_servers.a]\ncommand="cmd"\nenv={KEY=1}', "string-valued"),
+    ('[mcp_servers.a]\ncommand="cmd"\ncwd=1', "cwd"),
+])
+def test_mcp_probe_rejects_invalid_workspace_config(tmp_path, entry, error):
+    config = tmp_path / ".codex" / "config.toml"
+    config.parent.mkdir()
+    config.write_text(entry, encoding="utf-8")
+    with pytest.raises(ValueError, match=error):
+        mcp_probe._load_workspace_stdio_entry(tmp_path)
+
+
+def test_mcp_probe_uses_toml_working_directory_and_ignores_legacy_json(tmp_path):
+    config = tmp_path / ".codex" / "config.toml"
+    config.parent.mkdir()
+    config.write_text(
+        '[mcp_servers.kit]\ncommand="cmd"\nargs=["/c", "uv"]\ncwd="child"\n',
+        encoding="utf-8",
+    )
+    (tmp_path / ".mcp.json").write_text("invalid legacy config", encoding="utf-8")
+    command, cwd, env = mcp_probe._load_workspace_stdio_entry(tmp_path)
+    assert command == ["cmd", "/c", "uv"]
+    assert cwd == (tmp_path / "child").resolve()
+    assert env == {}
 
 
 def test_mcp_probe_summarizes_scenario_plan_shape():

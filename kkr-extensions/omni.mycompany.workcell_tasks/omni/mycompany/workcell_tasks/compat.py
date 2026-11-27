@@ -1,6 +1,6 @@
-"""Serialize the Isaac 6.0 Robot Inspector's shared-layer USD traversal.
+"""Serialize reviewed Robot Inspector versions' shared-layer USD traversal.
 
-Schema UI 0.3.4 and 0.3.5 open the live root layer in an executor; a second Stage is
+Schema UI 0.3.4, 0.3.5 and 0.4.1 open the live root layer in an executor; a second Stage is
 not an isolated snapshot. Its cancelled asyncio tasks do not stop those
 readers. This optional, fingerprinted adapter drains the known executors and
 uses the SDK's existing synchronous refresh on Kit's main thread instead.
@@ -41,6 +41,17 @@ METHOD_DIGESTS = {
 SDK_CONTRACTS = {
     "0.3.4": dict(METHOD_DIGESTS),
     "0.3.5": dict(METHOD_DIGESTS),
+    # Isaac 6.2 moves worker generation into its own method and retains refresh
+    # ownership across awaits. Pin those additional scheduling boundaries too.
+    "0.4.1": {
+        "__init__": "cd7ca55003f848aed0a2453c8696e2199dfe2f99234b00abefab4701f703e7e9",
+        "_schedule_refresh_ui": "fcaecef8b89c310a55e0a1bcf74ed6b57d4f72552b1e9531d0e55de5add7a0c7",
+        "_deferred_refresh_ui": "af6e733b4da3422ada727268028bd99d95607c6f6484aeec3dc7825146cc6901",
+        "_generate_hierarchy_async": "061f243d40381b97014e4f57f7fb0ff59260a115cad2570224355286abb18b41",
+        "_apply_effective_visibility": "6f272794c4f24cf8e8d69c9e65594795e4dc76681690a0d3636e43495f79f48b",
+        "destroy": "3d722c1dc50525bd980ed98fb1eb8e49fcba513db146f65404ad8a80320c86e3",
+        "refresh_ui": "f069cd587356b355e758b61323968c8668a1ad2f0fff8d2ebf538a3de37d6ebd",
+    },
 }
 _active = True
 _install_task = None
@@ -102,7 +113,7 @@ def _sdk_contract():
     package_get = getattr(package, "get", None)
     version = package_get("version", None) if callable(package_get) else None
     if not isinstance(version, str) or version not in SDK_CONTRACTS:
-        _refuse("only the inspected Schema UI 0.3.4 and 0.3.5 contracts are supported")
+        _refuse("only the inspected Schema UI 0.3.4, 0.3.5 and 0.4.1 contracts are supported")
     return ext_id, version, SDK_CONTRACTS[version]
 
 
@@ -176,30 +187,46 @@ def _executors(windows, retired=()):
 
 
 def _replacement(state):
+    modern = state["sdk_version"] == "0.4.1"
+
+    def refresh(window):
+        if window._stage_widget is None or not window._is_effectively_visible():
+            return
+        _main_thread()
+        _verify_current(state)
+        started = time.perf_counter()
+        state["last_refresh_thread_id"] = threading.get_ident()
+        state["last_refresh_on_main_thread"] = True
+        try:
+            window.refresh_ui()
+            state["refresh_count"] += 1
+        except Exception:
+            state["refresh_error_count"] += 1
+            raise
+        finally:
+            state["last_refresh_seconds"] = time.perf_counter() - started
+
     async def deferred(window):
         # This coroutine is the only patched SDK entry. UI generation itself
         # remains NVIDIA's public synchronous implementation.
         state["windows"].add(window)
+        task = asyncio.current_task()
         try:
             await state["next_update"]()
             await asyncio.shield(state["task"])
-            if (window._stage_widget is not None and window._is_effectively_visible()):
-                _main_thread()
-                _verify_current(state)
-                started = time.perf_counter()
-                state["last_refresh_thread_id"] = threading.get_ident()
-                state["last_refresh_on_main_thread"] = True
-                try:
-                    window.refresh_ui()
-                    state["refresh_count"] += 1
-                except Exception:
-                    state["refresh_error_count"] += 1
-                    raise
-                finally:
-                    state["last_refresh_seconds"] = time.perf_counter() - started
+            if modern:
+                while window._refresh_ui_pending:
+                    window._refresh_ui_pending = False
+                    refresh(window)
+                    if window._refresh_ui_pending:
+                        await state["next_update"]()
+            else:
+                refresh(window)
         finally:
-            window._refresh_ui_task = None
-            window._refresh_ui_pending = False
+            # 0.4.1 can install a new owner after hide/reopen cancels this task.
+            if not modern or window._refresh_ui_task is task:
+                window._refresh_ui_task = None
+                window._refresh_ui_pending = False
 
     return deferred
 

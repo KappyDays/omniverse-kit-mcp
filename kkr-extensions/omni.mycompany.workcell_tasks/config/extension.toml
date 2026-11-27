@@ -1,5 +1,5 @@
 [package]
-version = "0.1.3"
+version = "0.6.0"
 title = "Robot Workcell Tasks"
 description = "Reusable robot task stations with instrumented fixtures and measured execution evidence."
 category = "Simulation"

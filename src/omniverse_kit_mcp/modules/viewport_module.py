@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
+from pathlib import Path
 
 from omniverse_kit_mcp.clients.isaac_rest_client import IsaacRestClient
 from omniverse_kit_mcp.modules.base import error_result, fail_result, ok_result
@@ -128,8 +129,12 @@ class ViewportModule:
                     "transparent_background": request.transparent_background,
                     "warmup_frames": request.warmup_frames,
                     "return_stats": request.return_stats,
+                    "output_path": request.output_path,
+                    "overwrite": request.overwrite,
                 }
             )
+            if request.output_path is not None and Path(raw["path"]).resolve() != Path(request.output_path).resolve():
+                raise RuntimeError("Capture backend did not honor the requested output_path")
             artifact = ImageArtifact(
                 artifact_id=raw["artifact_id"],
                 path=raw["path"],
@@ -446,6 +451,9 @@ class ViewportModule:
                     overlay=str(raw.get("overlay", request.overlay)),
                     visible=bool(raw.get("visible", request.visible)),
                     setting_path=str(raw.get("setting_path", "")),
+                    diagnostics=(
+                        dict(raw["diagnostics"]) if isinstance(raw.get("diagnostics"), dict) else {}
+                    ),
                 ),
                 started_ms=started,
             )
@@ -771,6 +779,8 @@ class ViewportModule:
                 transparent_background=request.transparent_background,
                 warmup_frames=request.warmup_frames,
                 return_stats=True,
+                output_path=request.output_path,
+                overwrite=request.overwrite,
             ),
         )
         if not capture.ok or capture.data is None:

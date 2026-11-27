@@ -641,13 +641,24 @@ class RobotService:
 
         _assert_articulation(robot_prim_path)
         _assert_prim_exists(object_prim_path)
+        # Refuse unsupported units or missing geometry before authoring physics
+        # or issuing a gripper action on the user's existing object.
+        preflight_bbox = _compute_world_bbox(object_prim_path)
+        from .grasp_clearance import resolve_grasp_clearance
+
+        grasp_clearance = resolve_grasp_clearance(request, preflight_bbox)
+        if grasp_clearance["source"] == "fr3_collision_geometry":
+            end_effector_offset = np.array(grasp_clearance["offset_m"], dtype=np.float32)
+            # Pin the orientation used for measurement instead of depending on
+            # a future SDK controller's default orientation.
+            end_effector_orientation = np.array(grasp_clearance["orientation_wxyz"], dtype=np.float32)
         _ensure_pickable_physics(object_prim_path)
 
-        classes = _resolve_official_franka_pick_place_classes()
+        robot_description = str(request.get("robot_description", "Franka"))
+        classes = _resolve_official_franka_pick_place_classes(robot_description)
         robot = classes.single_articulation(robot_prim_path)
         await _ensure_articulation_ready(robot, robot_prim_path, max_frames=180)
 
-        robot_description = str(request.get("robot_description", "Franka"))
         gripper = _create_franka_parallel_gripper(
             classes,
             robot,
@@ -688,6 +699,7 @@ class RobotService:
         )
         diagnostics["end_effector_initial_height"] = resolved_hover_height
         diagnostics["end_effector_initial_height_source"] = hover_height_source
+        diagnostics["grasp_clearance"] = grasp_clearance
         diagnostics["requested_pick_strategy"] = _franka_pick_place_strategy_diagnostics(
             picking_position_source=picking_position_source,
             picking_position=picking_position,
@@ -725,6 +737,10 @@ class RobotService:
         last_event = 0
         reason: str | None = None
 
+        from .pick_place_trace import PickPlaceTrace, link_poses
+
+        trace = PickPlaceTrace()
+
         try:
             for steps in range(1, max_steps + 1):
                 joints = robot.get_joint_positions()
@@ -739,6 +755,7 @@ class RobotService:
                     if explicit_picking_position is not None
                     else object_center
                 )
+                event_before = int(controller.get_current_event())
                 actions = controller.forward(
                     picking_position=np.array(current_picking_position, dtype=np.float32),
                     placing_position=np.array(target_position, dtype=np.float32),
@@ -746,6 +763,17 @@ class RobotService:
                     end_effector_offset=end_effector_offset,
                     end_effector_orientation=end_effector_orientation,
                 )
+                if trace.needs_sample(steps, event_before):
+                    trace.record(event_before, {
+                        "step": steps,
+                        "timeline_time_s": float(timeline.get_current_time()),
+                        "object_center_m": list(object_center),
+                        "link_poses": link_poses(robot_prim_path, robot_description),
+                        "gripper": _franka_pick_place_demo_gripper_progress(
+                            robot=robot, current_joint_positions=joints,
+                            actions=actions, robot_description=robot_description,
+                        ),
+                    })
                 try:
                     robot.apply_action(actions)
                 except Exception:
@@ -781,15 +809,14 @@ class RobotService:
             if not was_playing:
                 timeline.pause()
 
+        diagnostics["controller_trace"] = trace.report()
+
         return {
             "ok": bool(ok),
             "robot_prim_path": robot_prim_path,
             "object_prim_path": object_prim_path,
             "target_position": target_position,
-            "controller": (
-                "isaacsim.robot.manipulators.examples.franka.controllers."
-                "PickPlaceController"
-            ),
+            "controller": f"{type(controller).__module__}.{type(controller).__qualname__}",
             "gripper": "ParallelGripper",
             "uses_kinematic_carry": False,
             "steps": int(steps),
@@ -843,6 +870,7 @@ class RobotService:
             endpoint="franka_pick_place_demo",
         )
 
+        _require_pick_place_stage()
         self._clear_pick_place_demo_subscription()
         _assert_articulation(robot_prim_path)
         if bool(request.get("create_demo_scene", True)):
@@ -854,9 +882,11 @@ class RobotService:
                 grid_asset_url=request.get("grid_asset_url"),
             )
         _assert_prim_exists(object_prim_path)
+        _compute_world_bbox(object_prim_path)
         _ensure_pickable_physics(object_prim_path)
 
-        classes = _resolve_official_franka_pick_place_classes()
+        robot_description = str(request.get("robot_description", "Franka"))
+        classes = _resolve_official_franka_pick_place_classes(robot_description)
         robot = classes.single_articulation(robot_prim_path)
         await _ensure_articulation_ready(robot, robot_prim_path, max_frames=180)
 
@@ -865,7 +895,6 @@ class RobotService:
             raise ValueError("Robot joint positions unavailable while installing demo")
         initial_joints = np.asarray(initial_joints, dtype=np.float32).copy()
 
-        robot_description = str(request.get("robot_description", "Franka"))
         gripper = _create_franka_parallel_gripper(
             classes,
             robot,
@@ -1030,7 +1059,7 @@ class RobotService:
 
         **Precondition**: timeline must be **playing** — per project rule
         "모든 Robot 관련 동작은 물리 시뮬레이션 활성화 상태에서만 검증" (see root
-        CLAUDE.md). Raises ``ValueError`` (→ HTTP 400) if timeline is stopped /
+        AGENTS.md). Raises ``ValueError`` (→ HTTP 400) if timeline is stopped /
         paused so callers cannot silently skip physics. Caller must explicitly
         `simulation_play` before navigate_path.
         """
@@ -1339,10 +1368,14 @@ def _has_articulation_api(prim: Any) -> bool:
         return False
 
 
-def _resolve_official_franka_pick_place_classes() -> _OfficialFrankaPickPlaceClasses:
-    """Resolve Isaac Sim 5.1 official Franka PickPlace classes lazily."""
+def _resolve_official_franka_pick_place_classes(
+    robot_description: str = "Franka",
+) -> _OfficialFrankaPickPlaceClasses:
+    """Resolve only the selected model's controller and shared wrappers."""
     controller_mod = importlib.import_module(
-        "isaacsim.robot.manipulators.examples.franka.controllers.pick_place_controller"
+        "isaacsim.robot.manipulators.controllers.pick_place_controller"
+        if str(robot_description or "").strip().lower() == "fr3"
+        else "isaacsim.robot.manipulators.examples.franka.controllers.pick_place_controller"
     )
     gripper_mod = importlib.import_module(
         "isaacsim.robot.manipulators.grippers.parallel_gripper"
@@ -1401,29 +1434,36 @@ def _ensure_pickable_physics(prim_path: str) -> None:
         UsdPhysics.CollisionAPI.Apply(root)
 
 
-def _compute_world_bbox(prim_path: str) -> dict[str, list[float]]:
+def _require_pick_place_stage():
     import omni.usd
-    from pxr import Usd, UsdGeom
+    from pxr import UsdGeom
 
     stage = omni.usd.get_context().get_stage()
     if stage is None:
         raise RuntimeError("No USD stage available")
+    # The current gripper targets, hover offsets and result thresholds are in
+    # metres/Z-up. RMPflow's own conversion does not convert these other values.
+    units = float(UsdGeom.GetStageMetersPerUnit(stage))
+    if not math.isfinite(units) or units != 1.0 or UsdGeom.GetStageUpAxis(stage) != UsdGeom.Tokens.z:
+        raise ValueError("Pick/place currently requires metersPerUnit=1 and Z-up; scene conversion is not automatic")
+    return stage
+
+
+def _compute_world_bbox(prim_path: str) -> dict[str, list[float]]:
+    from pxr import UsdGeom
+    from .geometry_bounds import GeometryBounds
+
+    stage = _require_pick_place_stage()
     prim = stage.GetPrimAtPath(prim_path)
     if not prim.IsValid():
         raise ValueError(f"Prim not found at {prim_path}")
 
     purposes = [UsdGeom.Tokens.default_, UsdGeom.Tokens.render, UsdGeom.Tokens.proxy]
-    cache = UsdGeom.BBoxCache(Usd.TimeCode.Default(), purposes)
-    aligned = cache.ComputeWorldBound(prim).ComputeAlignedRange()
+    aligned = GeometryBounds(purposes).world_range(prim)
     minimum = aligned.GetMin()
     maximum = aligned.GetMax()
     if aligned.IsEmpty():
-        matrix = UsdGeom.Xformable(prim).ComputeLocalToWorldTransform(
-            Usd.TimeCode.Default()
-        )
-        translate = matrix.ExtractTranslation()
-        center = [float(translate[0]), float(translate[1]), float(translate[2])]
-        return {"min": center, "max": center, "center": center, "size": [0.0, 0.0, 0.0]}
+        raise ValueError(f"Pick/place requires nonempty measured object geometry: {prim_path}")
 
     min_list = [float(minimum[0]), float(minimum[1]), float(minimum[2])]
     max_list = [float(maximum[0]), float(maximum[1]), float(maximum[2])]
@@ -1437,6 +1477,8 @@ def _compute_world_bbox(prim_path: str) -> dict[str, list[float]]:
         max_list[1] - min_list[1],
         max_list[2] - min_list[2],
     ]
+    if any(value <= 0 for value in size):
+        raise ValueError(f"Pick/place requires nondegenerate object bounds: {prim_path}")
     return {"min": min_list, "max": max_list, "center": center, "size": size}
 
 
@@ -1710,7 +1752,7 @@ def _ensure_franka_pick_place_demo_gripper_ready(
         logger.debug("demo gripper reinitialize failed: %s", exc)
 
     if not _franka_parallel_gripper_has_joint_indices(state.gripper):
-        classes = _resolve_official_franka_pick_place_classes()
+        classes = _resolve_official_franka_pick_place_classes(state.robot_description)
         state.robot = classes.single_articulation(state.robot_prim_path)
         _ensure_initialized(state.robot)
         state.gripper = _create_franka_parallel_gripper(
@@ -1862,7 +1904,7 @@ def _reset_franka_pick_place_demo_state(state: _FrankaPickPlaceDemoState) -> Non
     events_dt = state.request.get("events_dt")
     if events_dt is not None:
         events_dt = [float(v) for v in events_dt]
-    classes = _resolve_official_franka_pick_place_classes()
+    classes = _resolve_official_franka_pick_place_classes(state.robot_description)
     state.status = "resetting"
     state.steps = 0
     state.controller_event = 0
@@ -2509,27 +2551,31 @@ def _franka_action_gripper_positions(
     gripper_indices: list[int],
     current_count: int,
 ) -> list[float]:
-    action_positions = _float_sequence(getattr(actions, "joint_positions", None))
-    if not action_positions or not gripper_indices:
+    raw_positions = getattr(actions, "joint_positions", None)
+    if raw_positions is None or not gripper_indices:
         return []
+    # ArticulationAction uses None slots for untouched joints. Dropping those
+    # slots changes the DOF indices and loses full-length gripper commands.
+    action_positions = _flatten_sequence(raw_positions, preserve_none=True)
     action_indices = _int_sequence(getattr(actions, "joint_indices", None))
     if action_indices and len(action_indices) == len(action_positions):
         by_index = {
             index: action_positions[position_index]
             for position_index, index in enumerate(action_indices)
         }
-        return [
-            by_index[index]
-            for index in gripper_indices
-            if index in by_index
-        ]
-    if len(action_positions) == current_count:
-        return [
-            action_positions[index]
-            for index in gripper_indices
-            if 0 <= index < len(action_positions)
-        ]
-    return []
+        selected = [by_index.get(index) for index in gripper_indices]
+    elif not action_indices and len(action_positions) == current_count:
+        selected = [action_positions[index] if 0 <= index < current_count else None
+                    for index in gripper_indices]
+    else:
+        return []
+    if any(value is None for value in selected):
+        return []  # A partial finger command cannot establish commanded aperture.
+    try:
+        values = [float(value) for value in selected]
+    except (TypeError, ValueError):
+        return []
+    return values if all(math.isfinite(value) for value in values) else []
 
 
 def _franka_gripper_aperture_m(joint_positions: list[float]) -> float | None:
@@ -3103,9 +3149,9 @@ def _int_sequence(value: Any) -> list[int]:
     return [int(v) for v in _flatten_sequence(value)]
 
 
-def _flatten_sequence(value: Any) -> list[Any]:
+def _flatten_sequence(value: Any, *, preserve_none: bool = False) -> list[Any]:
     if value is None:
-        return []
+        return [None] if preserve_none else []
     if hasattr(value, "tolist"):
         value = value.tolist()
     if isinstance(value, (str, bytes)):
@@ -3117,7 +3163,7 @@ def _flatten_sequence(value: Any) -> list[Any]:
 
     flattened: list[Any] = []
     for item in iterator:
-        flattened.extend(_flatten_sequence(item))
+        flattened.extend(_flatten_sequence(item, preserve_none=preserve_none))
     return flattened
 
 
@@ -4151,6 +4197,72 @@ def _ee_pose_frame_candidate_names(frame_name: str) -> tuple[str, ...]:
 # Drive Physics — Pure Pursuit + DifferentialController (spec §8.2)
 # ---------------------------------------------------------------------------
 
+def _drive_base_velocity(art):
+    """Read the base link, avoiding stale articulation-root velocities at rest.
+
+    Kit 110.4 root getters retained pre-sleep velocities in native same-frame
+    probes while link 0 and the same rigid body correctly reported zero.
+    Reuse the controller's existing view; never create or invalidate a shared
+    simulation view as a side effect of a velocity read.
+    """
+    import numpy as np
+    view = getattr(getattr(art, "_articulation_view", None), "_physics_view", None)
+    if view is None or view.count != 1 or not view.link_paths or not view.link_paths[0]:
+        raise RuntimeError("Physical drive base-link view is unavailable")
+    values = view.get_link_velocities()
+    if values is None:
+        raise RuntimeError("Physical drive velocity readback is unavailable")
+    if hasattr(values, "detach"):
+        values = values.detach().cpu()
+    if hasattr(values, "numpy"):
+        values = values.numpy()
+    array = np.asarray(values)
+    if array.ndim != 3 or array.shape[0] != 1 or array.shape[1] < 1 or array.shape[2] != 6:
+        raise RuntimeError("Physical drive base-link velocity shape is invalid")
+    return array[0, 0, :3], array[0, 0, 3:], str(view.link_paths[0][0])
+
+
+async def _settle_physics_drive(art, app, zero_action, timeline, deadline: float, check_state=None) -> dict[str, Any]:
+    """Observe physical rest after braking, within the existing job deadline."""
+    import math
+    stable_since = None
+    speed = angular_speed = None
+    ticks = 0
+    motion_prim_path = None
+    # Drive targets persist. Rewriting even the same zero target can wake the
+    # articulation every frame and prevent PhysX from reaching rest.
+    art.apply_action(zero_action)
+    while time.monotonic() < deadline:
+        if check_state is not None:
+            check_state(art)
+        if not timeline.is_playing():
+            raise RuntimeError("Simulation stopped or paused before physical drive settled")
+        await app.next_update_async()
+        if check_state is not None:
+            check_state(art)
+        if not timeline.is_playing():
+            raise RuntimeError("Simulation stopped or paused before physical drive settled")
+        linear, angular, motion_prim_path = _drive_base_velocity(art)
+        speed = math.sqrt(sum(float(v) ** 2 for v in linear))
+        angular_speed = math.sqrt(sum(float(v) ** 2 for v in angular))
+        if not math.isfinite(speed) or not math.isfinite(angular_speed):
+            raise RuntimeError("Physical drive velocity readback is non-finite")
+        ticks += 1
+        now = float(timeline.get_current_time())
+        if speed <= 0.03 and angular_speed <= 0.1:
+            if stable_since is None:
+                stable_since = now
+            if now - stable_since >= 0.1:
+                return {"stopped": True, "final_speed_mps": speed,
+                        "final_angular_speed_rad_s": angular_speed, "braking_ticks": ticks,
+                        "velocity_source": "physx_base_link", "velocity_prim_path": motion_prim_path}
+        else:
+            stable_since = None
+    return {"stopped": False, "final_speed_mps": speed,
+            "final_angular_speed_rad_s": angular_speed, "braking_ticks": ticks,
+            "velocity_source": "physx_base_link", "velocity_prim_path": motion_prim_path}
+
+
 async def _drive_physics_coro(
     *,
     prim_path: str,
@@ -4163,6 +4275,7 @@ async def _drive_physics_coro(
     timeout_s: float,
     lookahead: float,
     update_progress,
+    check_state=None,
 ) -> dict[str, Any]:
     """Pure Pursuit + DifferentialController async loop. Spec §8.2.
 
@@ -4173,6 +4286,7 @@ async def _drive_physics_coro(
 
     import carb  # lazy
     import omni.kit.app
+    import omni.timeline
 
     from isaacsim.robot.wheeled_robots.controllers.differential_controller import (
         DifferentialController,
@@ -4213,9 +4327,15 @@ async def _drive_physics_coro(
     ticks = 0
     reached = False
     final_distance = float("inf")
+    braking = {"stopped": False, "final_speed_mps": None,
+               "final_angular_speed_rad_s": None, "braking_ticks": 0}
 
     try:
         while True:
+            if not omni.timeline.get_timeline_interface().is_playing():
+                raise RuntimeError("Simulation stopped or paused during physical drive")
+            if check_state is not None:
+                check_state(art)
             elapsed = time.monotonic() - start_time
             if elapsed > timeout_s:
                 break
@@ -4271,13 +4391,26 @@ async def _drive_physics_coro(
                 prog = max(0.0, min(1.0, 1.0 - d_goal / total_path_len))
                 update_progress(prog)
             await app.next_update_async()
+        # A zero wheel target is only a command; the chassis can still coast
+        # or rock. Do not publish successful arrival until measured rest.
+        zero_action = ArticulationAction(joint_velocities=np.zeros(num_dof, dtype=np.float32))
+        braking = await _settle_physics_drive(
+            art, app, zero_action, omni.timeline.get_timeline_interface(),
+            min(start_time + timeout_s, time.monotonic() + 3.0),
+            check_state=check_state,
+        )
+        pos, _ = art.get_world_pose()
+        final_distance = math.hypot(path_2d[-1][0] - float(pos[0]), path_2d[-1][1] - float(pos[1]))
+        reached = reached and braking["stopped"] and final_distance < arrival_tol
     finally:
-        # Always brake wheels on exit
-        try:
-            zeros = np.zeros(num_dof, dtype=np.float32)
-            art.apply_action(ArticulationAction(joint_velocities=zeros))
-        except Exception as exc:  # noqa: BLE001
-            carb.log_warn(f"[drive_physics] failed to zero wheels on exit: {exc}")
+        # Successful settling already holds zero targets. Do not wake it again;
+        # cancellation, timeout and errors still receive an exit brake command.
+        if not braking["stopped"]:
+            try:
+                zeros = np.zeros(num_dof, dtype=np.float32)
+                art.apply_action(ArticulationAction(joint_velocities=zeros))
+            except Exception as exc:  # noqa: BLE001
+                carb.log_warn(f"[drive_physics] failed to zero wheels on exit: {exc}")
 
     return {
         "reached": reached,
@@ -4287,6 +4420,7 @@ async def _drive_physics_coro(
         "dof_names": dof_names,
         "left_wheel_idx": left_idx,
         "right_wheel_idx": right_idx,
+        **braking,
     }
 
 
@@ -4314,17 +4448,27 @@ def _pure_pursuit_target(
     import math
     if len(path_2d) < 2:
         return path_2d[-1]
-    # Nearest segment
+    # Project onto the nearest segment before walking the remaining arc. Using
+    # the off-path robot position here preserves lateral error and can produce
+    # a target beyond a corner, outside the NavMesh path.
     best_i, best_d = 0, float("inf")
+    projected = path_2d[0]
     for i in range(len(path_2d) - 1):
-        d = _seg_dist(pos_xy, path_2d[i], path_2d[i + 1])
+        a, b = path_2d[i], path_2d[i + 1]
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        length_sq = dx * dx + dy * dy
+        t = (max(0.0, min(1.0, ((pos_xy[0] - a[0]) * dx + (pos_xy[1] - a[1]) * dy) / length_sq))
+             if length_sq > 1e-12 else 0.0)
+        point = (a[0] + t * dx, a[1] + t * dy)
+        d = math.hypot(pos_xy[0] - point[0], pos_xy[1] - point[1])
         if d < best_d:
             best_d, best_i = d, i
+            projected = point
     # Walk forward until cumulative distance >= lookahead
     remaining = lookahead
-    cur = pos_xy
+    cur = projected
     for j in range(best_i, len(path_2d) - 1):
-        ax, ay = path_2d[j]
+        ax, ay = cur
         bx, by = path_2d[j + 1]
         sx, sy = bx - ax, by - ay
         seg_len = math.hypot(sx, sy)
@@ -4332,8 +4476,7 @@ def _pure_pursuit_target(
             continue
         ux, uy = sx / seg_len, sy / seg_len
         if remaining <= seg_len:
-            sx0, sy0 = (cur[0], cur[1]) if j == best_i else (ax, ay)
-            return (sx0 + ux * remaining, sy0 + uy * remaining)
+            return (ax + ux * remaining, ay + uy * remaining)
         remaining -= seg_len
         cur = (bx, by)
     return path_2d[-1]

@@ -1,6 +1,6 @@
 """Protected regression guards for the L17 kit cold-boot diagnosis.
 
-The root CLAUDE.md should stay a compact router. These tests protect the
+The root AGENTS.md should stay a compact router. These tests protect the
 expensive incident knowledge in its canonical homes instead: the process
 lifecycle invariant, the stdin-deadlock runbook, and the launch source.
 """
@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 PROJECT = Path(__file__).resolve().parents[2]
-ROOT_CLAUDE = PROJECT / "CLAUDE.md"
+ROOT_AGENTS = PROJECT / "AGENTS.md"
 PROCESS_MODULE = PROJECT / "src" / "omniverse_kit_mcp" / "modules" / "process_module.py"
 INVARIANT = PROJECT / "docs" / "invariants" / "process-lifecycle.md"
 RUNBOOK = PROJECT / "docs" / "runbooks" / "kit-stdin-deadlock.md"
@@ -25,7 +25,7 @@ def incident_text() -> str:
 
 
 def test_root_routes_to_canonical_incident_docs():
-    root = ROOT_CLAUDE.read_text(encoding="utf-8")
+    root = ROOT_AGENTS.read_text(encoding="utf-8")
     assert "stdin=subprocess.DEVNULL" in root
     assert "docs/invariants/process-lifecycle.md" in root
     assert "docs/runbooks/kit-stdin-deadlock.md" in root

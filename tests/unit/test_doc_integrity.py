@@ -1,4 +1,4 @@
-"""Static integrity tests for CLAUDE.md / docs markdown (category A).
+"""Static integrity tests for AGENTS.md / docs markdown (category A).
 
 Detects drift introduced by documentation restructuring: broken relative
 links, oversized roots/subs, missing navigation sections, pull-doc files
@@ -9,10 +9,10 @@ the root/docs index (A9).
 Hard caps are injected via env so the same test file is usable from both
 the pre baseline (permissive) and the post run (strict).
 
-    CLAUDE_ROOT_HARDCAP        (default 150 — root auto-loads every turn; raised from 100 convention 2026-05-26, env-overridable)
-    CLAUDE_SUB_HARDCAP         (default 150 — sub-CLAUDE.md path-local rules)
-    CLAUDE_INVARIANT_HARDCAP   (default 200 — docs/invariants/*.md)
-    CLAUDE_RUNBOOK_HARDCAP     (default 300 — docs/runbooks/*.md)
+    AGENTS_ROOT_HARDCAP        (default 150 — root instruction budget; raised from 100 convention 2026-05-26, env-overridable)
+    AGENTS_SUB_HARDCAP         (default 150 — sub-AGENTS.md path-local rules)
+    AGENTS_INVARIANT_HARDCAP   (default 200 — docs/invariants/*.md)
+    AGENTS_RUNBOOK_HARDCAP     (default 300 — docs/runbooks/*.md)
 
 These caps are documented in the restructure plan §2.3.
 """
@@ -23,15 +23,14 @@ import os
 import re
 from pathlib import Path
 
-import pytest
 
 PROJECT = Path(__file__).resolve().parents[2]
-ROOT_CLAUDE = PROJECT / "CLAUDE.md"
+ROOT_AGENTS = PROJECT / "AGENTS.md"
 
-ROOT_HARDCAP = int(os.environ.get("CLAUDE_ROOT_HARDCAP", "150"))
-SUB_HARDCAP = int(os.environ.get("CLAUDE_SUB_HARDCAP", "150"))
-INVARIANT_HARDCAP = int(os.environ.get("CLAUDE_INVARIANT_HARDCAP", "200"))
-RUNBOOK_HARDCAP = int(os.environ.get("CLAUDE_RUNBOOK_HARDCAP", "300"))
+ROOT_HARDCAP = int(os.environ.get("AGENTS_ROOT_HARDCAP", "150"))
+SUB_HARDCAP = int(os.environ.get("AGENTS_SUB_HARDCAP", "150"))
+INVARIANT_HARDCAP = int(os.environ.get("AGENTS_INVARIANT_HARDCAP", "200"))
+RUNBOOK_HARDCAP = int(os.environ.get("AGENTS_RUNBOOK_HARDCAP", "300"))
 
 # Match [text](relative.md) — skip http(s), mailto, in-page anchors.
 _LINK_RE = re.compile(
@@ -52,26 +51,34 @@ _FUSED_MARKDOWN_MARKERS = (
     "updateCanonical",
 )
 
-# Memory index location on this workstation. Purely read-only inspection.
-_MEMORY_INDEX = (
-    Path.home()
-    / ".claude"
-    / "projects"
-    / "--".join(PROJECT.resolve().parts).replace(":", "")
-    / "memory"
-    / "MEMORY.md"
-)
-
-
 _A1_EXCLUDED_ROOTS: tuple[Path, ...] = ()
 
 
-def _all_claude_mds() -> list[Path]:
-    return sorted(PROJECT.glob("**/CLAUDE.md"))
+def _historical_instruction_target(source: Path, target: Path) -> bool:
+    historical = (
+        source.is_relative_to(PROJECT / "docs/artifacts")
+        or source.name.startswith("phase-")
+        or "lessons-learned" in source.name
+        or source.name.startswith("VALIDATION")
+    )
+    if not historical:
+        return False
+    try:
+        relative = target.relative_to(PROJECT).as_posix()
+    except ValueError:
+        return False
+    owner = (PROJECT / "docs/invariants/project-records.md").read_text(encoding="utf-8")
+    mapping = dict(re.findall(r"^\| `([^`]+)` \| \[([^\]]+)\]", owner, re.MULTILINE))
+    replacement = mapping.get(relative)
+    return bool(replacement and (PROJECT / replacement).is_file())
 
 
-def _sub_claude_mds() -> list[Path]:
-    return [p for p in _all_claude_mds() if p != ROOT_CLAUDE]
+def _all_agents_mds() -> list[Path]:
+    return sorted(PROJECT.glob("**/AGENTS.md"))
+
+
+def _sub_agents_mds() -> list[Path]:
+    return [p for p in _all_agents_mds() if p != ROOT_AGENTS]
 
 
 def _docs_mds() -> list[Path]:
@@ -88,7 +95,7 @@ def _surface_mds() -> list[Path]:
     excluded_parts = {".git", ".mypy_cache", ".pytest_cache", ".venv"}
     root_docs = [
         path
-        for name in ("AGENTS.md", "CLAUDE.md", "README.md", "improve_0626.md")
+        for name in ("AGENTS.md", "README.md", "improve_0626.md")
         if (path := PROJECT / name).exists()
     ]
     surface_roots = (
@@ -142,7 +149,7 @@ def _stated_count(text: str, anchor: str) -> int | None:
     """Return the integer before 'files' on the first *anchor* line that has one.
 
     Anchored count lookup (NOT a global '\\d+ files' scan) so prose counts like
-    root CLAUDE.md's '8 extensions passed in 13s' (a DO-NOT-EDIT note, not an index count)
+    root AGENTS.md's '8 extensions passed in 13s' (a DO-NOT-EDIT note, not an index count)
     are never matched. Returns None if no anchor line carries a count.
     """
     for line in text.splitlines():
@@ -160,7 +167,7 @@ def _stated_count(text: str, anchor: str) -> int | None:
 def test_a1_markdown_relative_links_resolve():
     missing: list[str] = []
     scanned = sorted({
-        md for md in _all_claude_mds() + _docs_mds() + _extension_mds()
+        md for md in _all_agents_mds() + _docs_mds() + _extension_mds()
         if not _is_design_artifact(md)
     })
     for md in scanned:
@@ -171,7 +178,7 @@ def test_a1_markdown_relative_links_resolve():
             if ":" in raw or raw.startswith("/"):
                 continue
             target = (parent / raw).resolve()
-            if not target.exists():
+            if not target.exists() and not _historical_instruction_target(md, target):
                 missing.append(
                     f"{md.relative_to(PROJECT)} → [{match.group(1)}]({raw})"
                 )
@@ -182,62 +189,67 @@ def test_a1_markdown_relative_links_resolve():
 
 
 # ---------------------------------------------------------------------------
-# A2: MEMORY.md pointers resolve (memory dir only)
+# A2: resume instructions use repository-owned records.
 # ---------------------------------------------------------------------------
 
-def test_a2_memory_index_pointers_resolve():
-    if not _MEMORY_INDEX.exists():
-        pytest.skip(f"MEMORY.md absent: {_MEMORY_INDEX}")
-    text = _MEMORY_INDEX.read_text(encoding="utf-8")
-    pattern = re.compile(r"\[[^\]]+\]\(([^)#]+\.md)\)")
-    missing = [
-        rel
-        for rel in pattern.findall(text)
-        if not (_MEMORY_INDEX.parent / rel).resolve().exists()
-    ]
-    assert not missing, f"Dangling memory pointers: {missing}"
+
+def test_a2_resume_entrypoints_are_repository_owned():
+    text = ROOT_AGENTS.read_text(encoding="utf-8")
+    assert "docs/invariants/project-records.md" in text
+    owner = PROJECT / "docs/invariants/project-records.md"
+    assert owner.is_file()
+    assert "../../AGENTS.md#records-and-resuming-work" in owner.read_text(encoding="utf-8")
+
+
+def test_historical_instruction_mapping_is_scoped_and_exact():
+    historical = PROJECT / "docs/artifacts/project-improvement-2026-09-08.md"
+    retired = PROJECT / "docs/CLAUDE.md"
+    assert _historical_instruction_target(historical, retired)
+    assert not _historical_instruction_target(ROOT_AGENTS, retired)
+    assert not _historical_instruction_target(historical, PROJECT / "missing/CLAUDE.md")
+    assert not _historical_instruction_target(historical, PROJECT.parent / "CLAUDE.md")
 
 
 # ---------------------------------------------------------------------------
-# A3: root CLAUDE.md ≤ ROOT_HARDCAP
+# A3: root AGENTS.md ≤ ROOT_HARDCAP
 # ---------------------------------------------------------------------------
 
 def test_a3_root_hardcap():
-    lines = _line_count(ROOT_CLAUDE)
+    lines = _line_count(ROOT_AGENTS)
     assert lines <= ROOT_HARDCAP, (
-        f"{ROOT_CLAUDE.relative_to(PROJECT)}: {lines} lines "
-        f"> hardcap {ROOT_HARDCAP} (env CLAUDE_ROOT_HARDCAP)"
+        f"{ROOT_AGENTS.relative_to(PROJECT)}: {lines} lines "
+        f"> hardcap {ROOT_HARDCAP} (env AGENTS_ROOT_HARDCAP)"
     )
 
 
 # ---------------------------------------------------------------------------
-# A4: each sub-CLAUDE.md ≤ SUB_HARDCAP
+# A4: each sub-AGENTS.md ≤ SUB_HARDCAP
 # ---------------------------------------------------------------------------
 
 def test_a4_sub_hardcap():
     oversized = [
         f"{md.relative_to(PROJECT)}: {_line_count(md)} > {SUB_HARDCAP}"
-        for md in _sub_claude_mds()
+        for md in _sub_agents_mds()
         if _line_count(md) > SUB_HARDCAP
     ]
     assert not oversized, (
-        "Oversized sub-CLAUDE.md (env CLAUDE_SUB_HARDCAP):\n  "
+        "Oversized sub-AGENTS.md (env AGENTS_SUB_HARDCAP):\n  "
         + "\n  ".join(oversized)
     )
 
 
 # ---------------------------------------------------------------------------
-# A5: every CLAUDE.md has a navigation section
+# A5: every AGENTS.md has a navigation section
 # ---------------------------------------------------------------------------
 
 def test_a5_navigation_section_present():
     missing = [
         str(md.relative_to(PROJECT))
-        for md in _all_claude_mds()
+        for md in _all_agents_mds()
         if not _NAV_SECTION_RE.search(md.read_text(encoding="utf-8"))
     ]
     assert not missing, (
-        "CLAUDE.md missing '## Related Boundaries' or '## Document Map' section: "
+        "AGENTS.md missing '## Related Boundaries' or '## Document Map' section: "
         f"{missing}"
     )
 
@@ -249,8 +261,8 @@ def test_a5_navigation_section_present():
 def test_a6_invariant_and_runbook_hardcaps():
     problems: list[str] = []
     for subdir, cap, env in (
-        ("docs/invariants", INVARIANT_HARDCAP, "CLAUDE_INVARIANT_HARDCAP"),
-        ("docs/runbooks", RUNBOOK_HARDCAP, "CLAUDE_RUNBOOK_HARDCAP"),
+        ("docs/invariants", INVARIANT_HARDCAP, "AGENTS_INVARIANT_HARDCAP"),
+        ("docs/runbooks", RUNBOOK_HARDCAP, "AGENTS_RUNBOOK_HARDCAP"),
     ):
         root = PROJECT / subdir
         if not root.exists():
@@ -265,36 +277,36 @@ def test_a6_invariant_and_runbook_hardcaps():
 
 
 # ---------------------------------------------------------------------------
-# A8: docs/CLAUDE.md pull-doc "N files" counts match actual file counts
+# A8: docs/AGENTS.md pull-doc "N files" counts match actual file counts
 # ---------------------------------------------------------------------------
 
 def test_a8_pull_doc_counts_match():
-    text = (PROJECT / "docs" / "CLAUDE.md").read_text(encoding="utf-8")
+    text = (PROJECT / "docs" / "AGENTS.md").read_text(encoding="utf-8")
     problems: list[str] = []
     for cat in ("invariants", "runbooks"):
         stated = _stated_count(text, f"`{cat}/`")
         actual = len(list((PROJECT / "docs" / cat).glob("*.md")))
         if stated is None:
             problems.append(
-                f"could not locate 'N files' count in docs/CLAUDE.md '{cat}/' row"
+                f"could not locate 'N files' count in docs/AGENTS.md '{cat}/' row"
             )
         elif stated != actual:
             problems.append(
-                f"docs/CLAUDE.md {cat} count says {stated} but found "
+                f"docs/AGENTS.md {cat} count says {stated} but found "
                 f"{actual} files in docs/{cat}/"
             )
     assert not problems, "Pull-doc count drift:\n  " + "\n  ".join(problems)
 
 
 # ---------------------------------------------------------------------------
-# A9: every invariants/runbooks file is indexed in root or docs CLAUDE.md
+# A9: every invariants/runbooks file is indexed in root or docs AGENTS.md
 # ---------------------------------------------------------------------------
 
 def test_a9_pull_docs_indexed():
     index_text = (
-        ROOT_CLAUDE.read_text(encoding="utf-8")
+        ROOT_AGENTS.read_text(encoding="utf-8")
         + "\n"
-        + (PROJECT / "docs" / "CLAUDE.md").read_text(encoding="utf-8")
+        + (PROJECT / "docs" / "AGENTS.md").read_text(encoding="utf-8")
     )
     missing: list[str] = []
     for cat in ("invariants", "runbooks"):
@@ -302,7 +314,7 @@ def test_a9_pull_docs_indexed():
             if md.stem not in index_text:
                 missing.append(
                     f"docs/{cat}/{md.name} (stem '{md.stem}') not indexed in "
-                    "root CLAUDE.md or docs/CLAUDE.md"
+                    "root AGENTS.md or docs/AGENTS.md"
                 )
     assert not missing, "Unindexed pull-doc:\n  " + "\n  ".join(missing)
 
@@ -383,7 +395,7 @@ def test_readme_scene_workflow_prefers_official_asset_route():
 
 
 def test_extension_surface_docs_are_multi_app_neutral():
-    kkr_claude = (PROJECT / "kkr-extensions" / "CLAUDE.md").read_text(
+    kkr_agents = (PROJECT / "kkr-extensions" / "AGENTS.md").read_text(
         encoding="utf-8"
     )
     rest_router = (
@@ -414,9 +426,9 @@ def test_extension_surface_docs_are_multi_app_neutral():
         )
     )
 
-    assert "run inside the Isaac Sim GUI" not in kkr_claude
-    assert "localhost:8111/validation/v1/**" not in kkr_claude
-    assert "All MCP tools in this project depend on this REST" not in kkr_claude
+    assert "run inside the Isaac Sim GUI" not in kkr_agents
+    assert "localhost:8111/validation/v1/**" not in kkr_agents
+    assert "All MCP tools in this project depend on this REST" not in kkr_agents
     assert "live Isaac Sim Extension" not in rest_router
     assert "live Isaac Sim environment" not in generic_surface_text
     assert "Controls Isaac Sim simulation timeline" not in generic_surface_text
@@ -424,14 +436,14 @@ def test_extension_surface_docs_are_multi_app_neutral():
     assert "Full Isaac Sim application window capture" not in generic_surface_text
     assert "auto-detect Isaac Sim / Kit main window" not in generic_surface_text
     assert "when Isaac Sim is minimized" not in generic_surface_text
-    assert "Kit-based Omniverse apps" in kkr_claude
-    assert "selected app profile / instance port" in kkr_claude
+    assert "Kit-based Omniverse apps" in kkr_agents
+    assert "selected app profile / instance port" in kkr_agents
     assert "Full Kit application window capture" in generic_surface_text
 
 
 def test_mcp_package_rest_docs_are_multi_app_neutral():
-    package_claude = (
-        PROJECT / "src" / "omniverse_kit_mcp" / "CLAUDE.md"
+    package_agents = (
+        PROJECT / "src" / "omniverse_kit_mcp" / "AGENTS.md"
     ).read_text(encoding="utf-8")
     rest_client = (
         PROJECT
@@ -441,10 +453,10 @@ def test_mcp_package_rest_docs_are_multi_app_neutral():
         / "isaac_rest_client.py"
     ).read_text(encoding="utf-8")
 
-    assert "default `http://127.0.0.1:8111`" not in package_claude
-    assert "independent of Isaac Sim status" not in package_claude
+    assert "default `http://127.0.0.1:8111`" not in package_agents
+    assert "independent of Isaac Sim status" not in package_agents
     assert "Isaac Sim validation extension REST API" not in rest_client
-    assert "selected Kit app" in package_claude
+    assert "selected Kit app" in package_agents
     assert "selected Kit app validation extension REST API" in rest_client
 
 
@@ -662,9 +674,9 @@ def test_extension_docs_avoid_known_fused_markdown_markers():
 def test_surface_docs_avoid_known_user_facing_typos():
     files = [
         PROJECT / "docs" / "runbooks" / "multi-app.md",
-        PROJECT / "docs" / "references" / "CLAUDE.md",
+        PROJECT / "docs" / "references" / "AGENTS.md",
         PROJECT / "docs" / "invariants" / "mcp-tool-add.md",
-        PROJECT / "src" / "omniverse_kit_mcp" / "tools" / "CLAUDE.md",
+        PROJECT / "src" / "omniverse_kit_mcp" / "tools" / "AGENTS.md",
     ]
     stale_phrases = (
         "kit lunch",
@@ -687,25 +699,25 @@ def test_surface_docs_avoid_known_user_facing_typos():
         + "\n  ".join(offenders)
     )
 
-    tools_claude = (
-        PROJECT / "src" / "omniverse_kit_mcp" / "tools" / "CLAUDE.md"
+    tools_agents = (
+        PROJECT / "src" / "omniverse_kit_mcp" / "tools" / "AGENTS.md"
     ).read_text(encoding="utf-8")
-    references_claude = (
-        PROJECT / "docs" / "references" / "CLAUDE.md"
+    references_agents = (
+        PROJECT / "docs" / "references" / "AGENTS.md"
     ).read_text(encoding="utf-8")
-    assert "official_asset_search` + `official_asset_resolve" in tools_claude
-    assert "curated fallback `asset_search`" in tools_claude
+    assert "official_asset_search` + `official_asset_resolve" in tools_agents
+    assert "curated fallback `asset_search`" in tools_agents
     assert "stale/unverified hits must go through `official_asset_verify`" in (
-        tools_claude
+        tools_agents
     )
-    assert "Prefer first-class MCP tools when they exist" in references_claude
-    assert "advanced command-registry bridge" in references_claude
+    assert "Prefer first-class MCP tools when they exist" in references_agents
+    assert "advanced command-registry bridge" in references_agents
 
 
 def test_robot_guidance_uses_validation_language():
     files = [
-        PROJECT / "src" / "omniverse_kit_mcp" / "modules" / "CLAUDE.md",
-        PROJECT / "src" / "omniverse_kit_mcp" / "tools" / "CLAUDE.md",
+        PROJECT / "src" / "omniverse_kit_mcp" / "modules" / "AGENTS.md",
+        PROJECT / "src" / "omniverse_kit_mcp" / "tools" / "AGENTS.md",
         PROJECT / "src" / "omniverse_kit_mcp" / "modules" / "robot_module.py",
         PROJECT / "src" / "omniverse_kit_mcp" / "robot_arm_profiles.py",
         PROJECT / "src" / "omniverse_kit_mcp" / "types" / "robot.py",

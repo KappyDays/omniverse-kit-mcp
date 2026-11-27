@@ -1,0 +1,96 @@
+apiVersion: isaacsim.validation/v1
+kind: Scenario
+metadata:
+  id: logistics_physics_detour
+  name: NavMesh path to physical differential-drive arrival
+  tags: [robot, navigation, physics, logistics]
+spec:
+  defaults: {stepTimeoutSeconds: 180, scenarioTimeoutSeconds: 360, failFast: true}
+  # Caller owns a scratch, Z-up/metre Stage with a real differential-drive
+  # robot, measured static obstacles and a conservative navigation corridor.
+  # Measure the actual robot footprint and supply agent_radius accordingly.
+  # This route is not a dynamic-obstacle avoidance or contact-safety proof.
+  variables:
+    robot: /World/Route/Jetbot
+    start: [-2.0, 0.0, 0.0]
+    goal: [2.0, 0.0, 0.0]
+    agent_radius: 0.35
+    agent_height: 1.8
+    volume_scale: 12.0
+    max_linear: 0.12
+    wheel_radius: 0.03
+    wheel_base: 0.1125
+    lookahead: 0.15
+    arrival_tolerance: 0.10
+    capture_path: null
+  arrange:
+    - id: stop_before_bake
+      module: simulation
+      action: stop
+      args: {}
+    - id: bake_route
+      module: navigation
+      action: bake
+      args: {volume_scale: '${variables.volume_scale}', timeout_s: 120}
+    - id: planned_route
+      module: navigation
+      action: query_path
+      args:
+        start: ${variables.start}
+        end: ${variables.goal}
+        agent_radius: ${variables.agent_radius}
+        agent_height: ${variables.agent_height}
+        straighten: true
+  act:
+    - id: play_for_drive
+      module: simulation
+      action: play
+      args: {}
+    - id: settle_robot
+      module: simulation
+      action: step
+      args: {frames: 30}
+    - id: drive_route
+      module: robot
+      action: drive_physics
+      args:
+        prim_path: ${variables.robot}
+        path_step_id: planned_route
+        max_linear: ${variables.max_linear}
+        max_angular: 0.6
+        wheel_radius: ${variables.wheel_radius}
+        wheel_base: ${variables.wheel_base}
+        arrival_tolerance: ${variables.arrival_tolerance}
+        lookahead: ${variables.lookahead}
+        timeout_s: 120
+    - id: reached_goal
+      module: job
+      action: status
+      args:
+        source_step_id: drive_route
+        expected_status: done
+        expected_result: {reached: true, stopped: true}
+        poll_interval_s: 0.1
+        max_polls: 1500
+  assert:
+    - id: pause_at_goal
+      module: simulation
+      action: pause
+      args: {}
+    - id: frame_route
+      module: viewport
+      action: frame_prims
+      args: {prim_paths: ['${variables.robot}']}
+    - id: capture_arrival
+      module: viewport
+      action: capture_assert
+      args: {output_path: '${variables.capture_path}', overwrite: false}
+  cleanup:
+    - id: cancel_owned_drive
+      module: job
+      action: cancel
+      args: {source_step_id: drive_route, allow_missing: true}
+    - id: stop_owned_run
+      module: simulation
+      action: stop
+      args: {}

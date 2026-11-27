@@ -1325,7 +1325,16 @@ def test_franka_pick_place_hover_height_is_absolute_world_z_for_tables():
     ) == pytest.approx(0.8)
 
 
-def test_official_pick_place_classes_resolve_from_isaac_sim_namespace(monkeypatch):
+@pytest.mark.parametrize(
+    ("description", "controller_module"),
+    [
+        ("Franka", "isaacsim.robot.manipulators.examples.franka.controllers.pick_place_controller"),
+        ("FR3", "isaacsim.robot.manipulators.controllers.pick_place_controller"),
+    ],
+)
+def test_official_pick_place_classes_resolve_from_isaac_sim_namespace(
+    monkeypatch, description, controller_module
+):
     class FakePickPlaceController:
         pass
 
@@ -1341,7 +1350,7 @@ def test_official_pick_place_classes_resolve_from_isaac_sim_namespace(monkeypatc
         SingleArticulation = FakeSingleArticulation
 
     def fake_import(name):
-        if name == "isaacsim.robot.manipulators.examples.franka.controllers.pick_place_controller":
+        if name == controller_module:
             return FakeModule
         if name == "isaacsim.robot.manipulators.grippers.parallel_gripper":
             return FakeModule
@@ -1351,7 +1360,7 @@ def test_official_pick_place_classes_resolve_from_isaac_sim_namespace(monkeypatc
 
     monkeypatch.setattr("importlib.import_module", fake_import)
 
-    classes = _resolve_official_franka_pick_place_classes()
+    classes = _resolve_official_franka_pick_place_classes(description)
 
     assert classes.pick_place_controller is FakePickPlaceController
     assert classes.parallel_gripper is FakeParallelGripper

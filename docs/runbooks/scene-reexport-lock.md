@@ -1,4 +1,4 @@
-<!-- Parent: ../CLAUDE.md -->
+<!-- Parent: ../AGENTS.md -->
 <!-- Scope: Rebuild thin USD with code → File locking / registry / pycache trap when reopening repeatedly -->
 # Scene Re-export Lock — Runbook
 

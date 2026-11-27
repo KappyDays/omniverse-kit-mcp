@@ -1,4 +1,4 @@
-<!-- Parent: CLAUDE.md -->
+<!-- Parent: AGENTS.md -->
 # Scenario Proof Recipes
 
 These are exact recipes for the named robot/RTX, official-asset, and character
@@ -20,7 +20,16 @@ step(frames=5) -> attach RTX lidar -> lidar visualization -> step(frames=180) ->
 sensor.lidar_get_point_cloud(idempotent=true, retries.maxAttempts=3,
 frames_to_wait=180, min_points=${variables.lidar_min_points} default 1,
 fail_on_warning=true) -> pause ->
-viewport.frame_prims -> viewport.capture_assert -> cleanup`.
+viewport.frame_prims(overview) -> viewport.capture_assert(overview) ->
+viewport.frame_prims(robot detail) -> viewport.capture_assert(robot detail) -> cleanup`.
+The current fixture has 36 steps including automatic cleanup. Keep the overview's
+target layout and the robot-detail view as complementary evidence; both retain
+the robot and sensor paths. The detail view excludes distant scan targets only
+from its framing selection, without changing scene placement or sensor inputs.
+Optional `capture_path` and `capture_detail_path` overrides select separate output
+files. Inspect both images; pixel statistics alone do not establish readability.
+Require `frame_robot_detail:bbox_empty=false` and `capture_robot_detail:passed=true`
+alongside the overview and LiDAR assertions below.
 
 Live proof route: `mcp_runtime_info -> kit_app_start -> simulation_get_status -> scenario_plan(smoke/robot_rtx_sensor_golden_workflow.yaml) -> scenario_validate(smoke/robot_rtx_sensor_golden_workflow.yaml, dry_run=true) -> extension_clear_logs -> scenario_validate(smoke/robot_rtx_sensor_golden_workflow.yaml) -> scenario_last_report(report_format="markdown", redact_local_paths=true) -> extension_capture_logs(level="WARN", stop_after_capture=true)`.
 After the final log capture, record `data.capture_stop_requested=true`, `data.capture_stop_completed=true`, `data.capture_stop_timed_out=false`, and `data.capture_running=false` before treating the request-scoped log hook as closed.

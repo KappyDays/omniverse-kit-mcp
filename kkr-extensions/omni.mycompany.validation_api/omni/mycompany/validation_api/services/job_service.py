@@ -13,12 +13,25 @@ import time
 import traceback
 import uuid
 from collections.abc import Awaitable, Callable
+from copy import deepcopy
+from dataclasses import dataclass
 from typing import Any
 
 logger = logging.getLogger(__name__)
 
 TTL_SECONDS = 3600.0
 CLEANUP_INTERVAL_SECONDS = 120.0
+
+
+@dataclass(slots=True, frozen=True)
+class JobProgress:
+    """Callable progress callback with an optional diagnostic result channel."""
+
+    update: Callable[[float], None]
+    publish_partial_result: Callable[[dict[str, Any]], None]
+
+    def __call__(self, value: float) -> None:
+        self.update(value)
 
 
 class JobService:
@@ -36,7 +49,7 @@ class JobService:
 
     def start_job(
         self,
-        coro_factory: Callable[[Callable[[float], None]], Awaitable[dict[str, Any]]],
+        coro_factory: Callable[[JobProgress], Awaitable[dict[str, Any]]],
     ) -> str:
         """Launch *coro_factory(update_progress)* as a background task and return its job_id.
 
@@ -46,6 +59,7 @@ class JobService:
         never silent.
         """
         job_id = uuid.uuid4().hex[:16]
+        owner_loop = asyncio.get_running_loop()
         now = int(time.time() * 1000)
         self._jobs[job_id] = {
             "status": "pending",
@@ -58,10 +72,30 @@ class JobService:
 
         def _update_progress(value: float) -> None:
             entry = self._jobs.get(job_id)
-            if entry is None:
+            if entry is None or entry["status"] not in {"pending", "running"}:
                 return
             entry["progress"] = max(0.0, min(1.0, float(value)))
             entry["updated_at_ms"] = int(time.time() * 1000)
+
+        def _save_partial_result(result: dict[str, Any]) -> None:
+            entry = self._jobs.get(job_id)
+            if entry is None or entry["status"] in {"done", "error"}:
+                return
+            # Cancellation and resource teardown can finish on different loops.
+            # Publishing evidence never changes the job's terminal verdict.
+            entry["result"] = result
+            entry["updated_at_ms"] = int(time.time() * 1000)
+
+        def _publish_partial_result(result: dict[str, Any]) -> None:
+            snapshot = deepcopy(result)
+            snapshot["partial"] = True
+            snapshot["passed"] = False
+            owner_loop.call_soon_threadsafe(_save_partial_result, snapshot)
+
+        progress = JobProgress(
+            update=lambda value: owner_loop.call_soon_threadsafe(_update_progress, value),
+            publish_partial_result=_publish_partial_result,
+        )
 
         async def _runner() -> None:
             entry = self._jobs.get(job_id)
@@ -70,7 +104,7 @@ class JobService:
             entry["status"] = "running"
             entry["updated_at_ms"] = int(time.time() * 1000)
             try:
-                result = await coro_factory(_update_progress)
+                result = await coro_factory(progress)
                 entry["status"] = "done"
                 entry["progress"] = 1.0
                 entry["result"] = result
@@ -88,6 +122,9 @@ class JobService:
 
         task = asyncio.create_task(_runner(), name=f"job:{job_id}")
         self._tasks[job_id] = task
+        # Results have their own TTL; completed tasks must not retain canceled
+        # coroutine tracebacks and native observer callback closures until then.
+        task.add_done_callback(lambda _: self._tasks.pop(job_id, None))
         self._ensure_cleanup_task()
         return job_id
 

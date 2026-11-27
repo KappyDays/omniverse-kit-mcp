@@ -9,7 +9,7 @@ The algorithm is ported from
 but reshaped to the REST/Pydantic boundary: each method takes a plain ``dict``
 and returns a ``dict`` that ``rest_router`` serialises.
 
-See ``kkr-extensions/CLAUDE.md`` for HTTP status convention
+See ``kkr-extensions/AGENTS.md`` for HTTP status convention
 (``ValueError`` → 400) and the ASYNC Job pattern used by :meth:`navigate_to`.
 """
 

@@ -2,6 +2,11 @@
 
 Date: 2026-06-26
 
+Historical baseline: the commands and observations below retain their dated
+151-tool contract. For the current executable contract, use
+[MCP workflow recipes](../references/mcp-workflow-recipes.md). Adding a tool
+does not renew these recorded runtime results.
+
 Scope: static unit guard for the current `probe_mcp_surface.py` synopsis and
 executable commands used as Robot + RTX and official asset proof references.
 Historical baseline artifacts remain historical; this check covers

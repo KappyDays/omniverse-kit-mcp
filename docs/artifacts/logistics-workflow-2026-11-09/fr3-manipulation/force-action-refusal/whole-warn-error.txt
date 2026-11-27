@@ -1,0 +1,15 @@
+2026-11-10T07:29:58Z [4ms] [Warning] [omni.ext.plugin] [ext: docs] Extensions config 'extension.toml' doesn't exist '<PROJECT_ROOT>/kkr-extensions/docs' or '<PROJECT_ROOT>/kkr-extensions/docs/config'
+2026-11-10T07:30:04Z [5,523ms] [Warning] [carb.omniclient.plugin]  Main: core: Core::getServerInfo: rejecting empty URL as invalid
+2026-11-10T07:30:05Z [6,646ms] [Warning] [pxr.Semantics] pxr.Semantics is deprecated - please use Semantics instead
+2026-11-10T07:30:05Z [6,767ms] [Warning] [omni.replicator.core.scripts.extension] No material configuration file, adding configuration to material settings directly.
+2026-11-10T07:30:10Z [12,019ms] [Warning] [omni.graph.core._impl._registration.register_python_ogn] Python import process in omni.anim.graph.core failed - 'NoneType' object is not subscriptable. Aborting Python node registration
+2026-11-10T07:30:16Z [17,832ms] [Warning] [omni.mycompany.navmesh_playground.extension] [omni.mycompany.navmesh_playground] on_startup (omni.mycompany.navmesh_playground-0.1.0)
+2026-11-10T07:30:16Z [17,835ms] [Warning] [omni.mycompany.validation_api.extension] [validation_api] on_startup called
+2026-11-10T07:30:16Z [17,939ms] [Warning] [omni.mycompany.validation_api.services.ui_service] [validation_api] omni.kit.ui_test.input.emulate_mouse patched (zero-dimension fallback active).
+2026-11-10T07:30:16Z [18,038ms] [Warning] [omni.mycompany.validation_api.extension] [validation_api] router imported — 133 routes
+2026-11-10T07:30:16Z [18,038ms] [Warning] [omni.mycompany.validation_api.extension] [validation_api] SUCCESS — routes registered at /validation/v1
+2026-11-10T07:30:17Z [18,190ms] [Warning] [carb.omniclient.plugin]  Main: core: Core::getServerInfo: rejecting empty URL as invalid
+2026-11-10T07:30:37Z [38,602ms] [Warning] [omni.usd] Unexpected reference count of 2 for UsdStage 'anon:000002CA360F0200:World0.usd' while being closed in UsdContext (this may indicate it is still resident in memory).
+2026-11-10T07:30:40Z [41,316ms] [Warning] [omni.fabric.plugin] Warning: attribute material:binding not found for path /World/LogisticsPreflight/Pallet/aluminumpallet_a01_inst/Looks
+2026-11-10T07:31:59Z [120,554ms] [Warning] [omni.mycompany.validation_api.services.log_capture_service] [log_capture] started (maxlen=10000)
+2026-11-10T07:33:31Z [212,450ms] [Warning] [omni.usd] Unexpected reference count of 2 for UsdStage '<TASK_SCRATCH>/isaac/prepared-unplaced-scene.usda' while being closed in UsdContext (this may indicate it is still resident in memory).

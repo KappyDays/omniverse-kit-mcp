@@ -1,0 +1,249 @@
+F                                                                        [100%]
+================================== FAILURES ===================================
+______________________ test_camera_service_with_real_usd ______________________
+
+tmp_path = WindowsPath('<user>/Desktop/Codex-Temp/2026-11-07/focus-lens-c83a52/reproduction/test_camera_service_with_real_0')
+
+    def test_camera_service_with_real_usd(tmp_path):
+        root = Path(__file__).resolve().parents[2]
+        case_file = tmp_path / "test_camera_cases.py"
+        shutil.copyfile(root / "tests/fixtures/viewport_camera_cases.py", case_file)
+        env = dict(os.environ)
+        env["CAMERA_SERVICE_SOURCE"] = str(
+            root / "kkr-extensions/omni.mycompany.validation_api/omni/mycompany/validation_api"
+            / "services/viewport_render_service.py"
+        )
+        # This child must not import tests/conftest.py's fake pxr modules.
+        env.pop("PYTEST_ADDOPTS", None)
+        result = subprocess.run(
+            [sys.executable, "-m", "pytest", str(case_file), "-q", "-p", "no:cacheprovider",
+             "--confcutdir", str(tmp_path), "-o", "asyncio_mode=auto"],
+            cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60,
+        )
+>       assert result.returncode == 0, result.stdout + result.stderr
+E       AssertionError: ........FFFFFFF............................                              [100%]
+E         ================================== FAILURES ===================================
+E         _ test_focus_fallback_fits_authored_lens_without_changing_it[120-resolution0-offset0] _
+E         
+E         focus_env = (<module 'camera_service_under_test' from '<user>//workspace//omniverse-kit-mcp//kkr-extensions//omni.mycompa..., selection=['/Parent'], selection_writes=[], framed=[], selection_frames=[], sdk_result=True, selection_result=False))
+E         focal = 120, resolution = (2400, 1000), offset = (0, 0)
+E         
+E             @pytest.mark.parametrize("focal,resolution,offset", [
+E                 (120, (2400, 1000), (0, 0)),
+E                 (200, (800, 1600), (0, 0)),
+E                 (100, (1600, 900), (3, 2)),
+E             ])
+E             async def test_focus_fallback_fits_authored_lens_without_changing_it(focus_env, focal, resolution, offset):
+E                 _, service, stage, viewport, _, state = focus_env
+E                 viewport.resolution = resolution
+E                 camera = UsdGeom.Camera(stage.GetPrimAtPath("/Parent/Camera"))
+E                 camera.CreateFocalLengthAttr(focal)
+E                 camera.CreateHorizontalApertureAttr(36)
+E                 camera.CreateVerticalApertureAttr(24)
+E                 camera.CreateHorizontalApertureOffsetAttr(offset[0])
+E                 camera.CreateVerticalApertureOffsetAttr(offset[1])
+E                 lens_names = ("focalLength", "horizontalAperture", "verticalAperture",
+E                               "horizontalApertureOffset", "verticalApertureOffset", "clippingRange")
+E                 before_lens = {n: camera.GetPrim().GetAttribute(n).Get() for n in lens_names}
+E                 active = UsdGeom.Xformable(stage.GetPrimAtPath(viewport.camera_path)).ComputeLocalToWorldTransform(Usd.TimeCode.Default())
+E                 result = await service.focus_prim({"prim_path": "/Cube", "camera_path": "/Parent/Camera", "select": False})
+E                 assert result["method"] == "camera_lookat"
+E                 assert {n: camera.GetPrim().GetAttribute(n).Get() for n in lens_names} == before_lens
+E                 assert state.selection == ["/Parent"] and not state.selection_writes
+E                 assert UsdGeom.Xformable(stage.GetPrimAtPath(viewport.camera_path)).ComputeLocalToWorldTransform(Usd.TimeCode.Default()) == active
+E                 # Independent USD projection, both authored filmback and viewport conformances.
+E                 for conform in ("none", "horizontal", "vertical"):
+E                     gf_camera = camera.GetCamera(Usd.TimeCode.Default())
+E                     if conform == "horizontal":
+E                         gf_camera.verticalAperture = gf_camera.horizontalAperture * resolution[1] / resolution[0]
+E                     elif conform == "vertical":
+E                         gf_camera.horizontalAperture = gf_camera.verticalAperture * resolution[0] / resolution[1]
+E                     frustum = gf_camera.frustum
+E                     projection = frustum.ComputeViewMatrix() * frustum.ComputeProjectionMatrix()
+E                     for corner in itertools.product((-1, 1), repeat=3):
+E                         point = projection.Transform(Gf.Vec3d(*corner))
+E         >               assert all(abs(point[i]) < 1 for i in range(3)), (conform, corner, list(point))
+E         E               AssertionError: ('none', (-1, -1, -1), [-0.9738513877684959, -1.460777081652749, 0.7078462915157427])
+E         E               assert False
+E         E                +  where False = all(<generator object test_focus_fallback_fits_authored_lens_without_changing_it.<locals>.<genexpr> at 0x000001F4CA80AEA0>)
+E         
+E         test_camera_cases.py:206: AssertionError
+E         _ test_focus_fallback_fits_authored_lens_without_changing_it[200-resolution1-offset1] _
+E         
+E         focus_env = (<module 'camera_service_under_test' from '<user>//workspace//omniverse-kit-mcp//kkr-extensions//omni.mycompa..., selection=['/Parent'], selection_writes=[], framed=[], selection_frames=[], sdk_result=True, selection_result=False))
+E         focal = 200, resolution = (800, 1600), offset = (0, 0)
+E         
+E             @pytest.mark.parametrize("focal,resolution,offset", [
+E                 (120, (2400, 1000), (0, 0)),
+E                 (200, (800, 1600), (0, 0)),
+E                 (100, (1600, 900), (3, 2)),
+E             ])
+E             async def test_focus_fallback_fits_authored_lens_without_changing_it(focus_env, focal, resolution, offset):
+E                 _, service, stage, viewport, _, state = focus_env
+E                 viewport.resolution = resolution
+E                 camera = UsdGeom.Camera(stage.GetPrimAtPath("/Parent/Camera"))
+E                 camera.CreateFocalLengthAttr(focal)
+E                 camera.CreateHorizontalApertureAttr(36)
+E                 camera.CreateVerticalApertureAttr(24)
+E                 camera.CreateHorizontalApertureOffsetAttr(offset[0])
+E                 camera.CreateVerticalApertureOffsetAttr(offset[1])
+E                 lens_names = ("focalLength", "horizontalAperture", "verticalAperture",
+E                               "horizontalApertureOffset", "verticalApertureOffset", "clippingRange")
+E                 before_lens = {n: camera.GetPrim().GetAttribute(n).Get() for n in lens_names}
+E                 active = UsdGeom.Xformable(stage.GetPrimAtPath(viewport.camera_path)).ComputeLocalToWorldTransform(Usd.TimeCode.Default())
+E                 result = await service.focus_prim({"prim_path": "/Cube", "camera_path": "/Parent/Camera", "select": False})
+E                 assert result["method"] == "camera_lookat"
+E                 assert {n: camera.GetPrim().GetAttribute(n).Get() for n in lens_names} == before_lens
+E                 assert state.selection == ["/Parent"] and not state.selection_writes
+E                 assert UsdGeom.Xformable(stage.GetPrimAtPath(viewport.camera_path)).ComputeLocalToWorldTransform(Usd.TimeCode.Default()) == active
+E                 # Independent USD projection, both authored filmback and viewport conformances.
+E                 for conform in ("none", "horizontal", "vertical"):
+E                     gf_camera = camera.GetCamera(Usd.TimeCode.Default())
+E                     if conform == "horizontal":
+E                         gf_camera.verticalAperture = gf_camera.horizontalAperture * resolution[1] / resolution[0]
+E                     elif conform == "vertical":
+E                         gf_camera.horizontalAperture = gf_camera.verticalAperture * resolution[0] / resolution[1]
+E                     frustum = gf_camera.frustum
+E                     projection = frustum.ComputeViewMatrix() * frustum.ComputeProjectionMatrix()
+E                     for corner in itertools.product((-1, 1), repeat=3):
+E                         point = projection.Transform(Gf.Vec3d(*corner))
+E         >               assert all(abs(point[i]) < 1 for i in range(3)), (conform, corner, list(point))
+E         E               AssertionError: ('none', (-1, -1, -1), [-1.623085646280826, -2.434628469421248, 0.7078462915157427])
+E         E               assert False
+E         E                +  where False = all(<generator object test_focus_fallback_fits_authored_lens_without_changing_it.<locals>.<genexpr> at 0x000001F4CA80BA00>)
+E         
+E         test_camera_cases.py:206: AssertionError
+E         _ test_focus_fallback_fits_authored_lens_without_changing_it[100-resolution2-offset2] _
+E         
+E         focus_env = (<module 'camera_service_under_test' from '<user>//workspace//omniverse-kit-mcp//kkr-extensions//omni.mycompa..., selection=['/Parent'], selection_writes=[], framed=[], selection_frames=[], sdk_result=True, selection_result=False))
+E         focal = 100, resolution = (1600, 900), offset = (3, 2)
+E         
+E             @pytest.mark.parametrize("focal,resolution,offset", [
+E                 (120, (2400, 1000), (0, 0)),
+E                 (200, (800, 1600), (0, 0)),
+E                 (100, (1600, 900), (3, 2)),
+E             ])
+E             async def test_focus_fallback_fits_authored_lens_without_changing_it(focus_env, focal, resolution, offset):
+E                 _, service, stage, viewport, _, state = focus_env
+E                 viewport.resolution = resolution
+E                 camera = UsdGeom.Camera(stage.GetPrimAtPath("/Parent/Camera"))
+E                 camera.CreateFocalLengthAttr(focal)
+E                 camera.CreateHorizontalApertureAttr(36)
+E                 camera.CreateVerticalApertureAttr(24)
+E                 camera.CreateHorizontalApertureOffsetAttr(offset[0])
+E                 camera.CreateVerticalApertureOffsetAttr(offset[1])
+E                 lens_names = ("focalLength", "horizontalAperture", "verticalAperture",
+E                               "horizontalApertureOffset", "verticalApertureOffset", "clippingRange")
+E                 before_lens = {n: camera.GetPrim().GetAttribute(n).Get() for n in lens_names}
+E                 active = UsdGeom.Xformable(stage.GetPrimAtPath(viewport.camera_path)).ComputeLocalToWorldTransform(Usd.TimeCode.Default())
+E                 result = await service.focus_prim({"prim_path": "/Cube", "camera_path": "/Parent/Camera", "select": False})
+E                 assert result["method"] == "camera_lookat"
+E                 assert {n: camera.GetPrim().GetAttribute(n).Get() for n in lens_names} == before_lens
+E                 assert state.selection == ["/Parent"] and not state.selection_writes
+E                 assert UsdGeom.Xformable(stage.GetPrimAtPath(viewport.camera_path)).ComputeLocalToWorldTransform(Usd.TimeCode.Default()) == active
+E                 # Independent USD projection, both authored filmback and viewport conformances.
+E                 for conform in ("none", "horizontal", "vertical"):
+E                     gf_camera = camera.GetCamera(Usd.TimeCode.Default())
+E                     if conform == "horizontal":
+E                         gf_camera.verticalAperture = gf_camera.horizontalAperture * resolution[1] / resolution[0]
+E                     elif conform == "vertical":
+E                         gf_camera.horizontalAperture = gf_camera.verticalAperture * resolution[0] / resolution[1]
+E                     frustum = gf_camera.frustum
+E                     projection = frustum.ComputeViewMatrix() * frustum.ComputeProjectionMatrix()
+E                     for corner in itertools.product((-1, 1), repeat=3):
+E                         point = projection.Transform(Gf.Vec3d(*corner))
+E         >               assert all(abs(point[i]) < 1 for i in range(3)), (conform, corner, list(point))
+E         E               AssertionError: ('none', (-1, -1, -1), [-0.9782094898070798, -1.3839809013772906, 0.7078462915157427])
+E         E               assert False
+E         E                +  where False = all(<generator object test_focus_fallback_fits_authored_lens_without_changing_it.<locals>.<genexpr> at 0x000001F4FC220BA0>)
+E         
+E         test_camera_cases.py:206: AssertionError
+E         _ test_focus_fallback_invalid_or_unfittable_lens_preserves_camera[focalLength-0] _
+E         
+E         focus_env = (<module 'camera_service_under_test' from '<user>//workspace//omniverse-kit-mcp//kkr-extensions//omni.mycompa..., selection=['/Parent'], selection_writes=[], framed=[], selection_frames=[], sdk_result=True, selection_result=False))
+E         attribute = 'focalLength', value = 0
+E         
+E             @pytest.mark.parametrize("attribute,value", [
+E                 ("focalLength", 0), ("projection", "orthographic"),
+E                 ("horizontalApertureOffset", 100), ("clippingRange", Gf.Vec2f(1, 2)),
+E             ])
+E             async def test_focus_fallback_invalid_or_unfittable_lens_preserves_camera(focus_env, attribute, value):
+E                 _, service, stage, _, calls, state = focus_env
+E                 stage.GetPrimAtPath("/Parent/Camera").GetAttribute(attribute).Set(value)
+E                 before = [layer.ExportToString() for layer in stage.GetLayerStack()]
+E         >       with pytest.raises(ValueError):
+E                      ^^^^^^^^^^^^^^^^^^^^^^^^^
+E         E       Failed: DID NOT RAISE <class 'ValueError'>
+E         
+E         test_camera_cases.py:217: Failed
+E         _ test_focus_fallback_invalid_or_unfittable_lens_preserves_camera[projection-orthographic] _
+E         
+E         focus_env = (<module 'camera_service_under_test' from '<user>//workspace//omniverse-kit-mcp//kkr-extensions//omni.mycompa..., selection=['/Parent'], selection_writes=[], framed=[], selection_frames=[], sdk_result=True, selection_result=False))
+E         attribute = 'projection', value = 'orthographic'
+E         
+E             @pytest.mark.parametrize("attribute,value", [
+E                 ("focalLength", 0), ("projection", "orthographic"),
+E                 ("horizontalApertureOffset", 100), ("clippingRange", Gf.Vec2f(1, 2)),
+E             ])
+E             async def test_focus_fallback_invalid_or_unfittable_lens_preserves_camera(focus_env, attribute, value):
+E                 _, service, stage, _, calls, state = focus_env
+E                 stage.GetPrimAtPath("/Parent/Camera").GetAttribute(attribute).Set(value)
+E                 before = [layer.ExportToString() for layer in stage.GetLayerStack()]
+E         >       with pytest.raises(ValueError):
+E                      ^^^^^^^^^^^^^^^^^^^^^^^^^
+E         E       Failed: DID NOT RAISE <class 'ValueError'>
+E         
+E         test_camera_cases.py:217: Failed
+E         _ test_focus_fallback_invalid_or_unfittable_lens_preserves_camera[horizontalApertureOffset-100] _
+E         
+E         focus_env = (<module 'camera_service_under_test' from '<user>//workspace//omniverse-kit-mcp//kkr-extensions//omni.mycompa..., selection=['/Parent'], selection_writes=[], framed=[], selection_frames=[], sdk_result=True, selection_result=False))
+E         attribute = 'horizontalApertureOffset', value = 100
+E         
+E             @pytest.mark.parametrize("attribute,value", [
+E                 ("focalLength", 0), ("projection", "orthographic"),
+E                 ("horizontalApertureOffset", 100), ("clippingRange", Gf.Vec2f(1, 2)),
+E             ])
+E             async def test_focus_fallback_invalid_or_unfittable_lens_preserves_camera(focus_env, attribute, value):
+E                 _, service, stage, _, calls, state = focus_env
+E                 stage.GetPrimAtPath("/Parent/Camera").GetAttribute(attribute).Set(value)
+E                 before = [layer.ExportToString() for layer in stage.GetLayerStack()]
+E         >       with pytest.raises(ValueError):
+E                      ^^^^^^^^^^^^^^^^^^^^^^^^^
+E         E       Failed: DID NOT RAISE <class 'ValueError'>
+E         
+E         test_camera_cases.py:217: Failed
+E         _ test_focus_fallback_invalid_or_unfittable_lens_preserves_camera[clippingRange-value3] _
+E         
+E         focus_env = (<module 'camera_service_under_test' from '<user>//workspace//omniverse-kit-mcp//kkr-extensions//omni.mycompa..., selection=['/Parent'], selection_writes=[], framed=[], selection_frames=[], sdk_result=True, selection_result=False))
+E         attribute = 'clippingRange', value = Gf.Vec2f(1.0, 2.0)
+E         
+E             @pytest.mark.parametrize("attribute,value", [
+E                 ("focalLength", 0), ("projection", "orthographic"),
+E                 ("horizontalApertureOffset", 100), ("clippingRange", Gf.Vec2f(1, 2)),
+E             ])
+E             async def test_focus_fallback_invalid_or_unfittable_lens_preserves_camera(focus_env, attribute, value):
+E                 _, service, stage, _, calls, state = focus_env
+E                 stage.GetPrimAtPath("/Parent/Camera").GetAttribute(attribute).Set(value)
+E                 before = [layer.ExportToString() for layer in stage.GetLayerStack()]
+E         >       with pytest.raises(ValueError):
+E                      ^^^^^^^^^^^^^^^^^^^^^^^^^
+E         E       Failed: DID NOT RAISE <class 'ValueError'>
+E         
+E         test_camera_cases.py:217: Failed
+E         =========================== short test summary info ===========================
+E         FAILED test_camera_cases.py::test_focus_fallback_fits_authored_lens_without_changing_it[120-resolution0-offset0]
+E         FAILED test_camera_cases.py::test_focus_fallback_fits_authored_lens_without_changing_it[200-resolution1-offset1]
+E         FAILED test_camera_cases.py::test_focus_fallback_fits_authored_lens_without_changing_it[100-resolution2-offset2]
+E         FAILED test_camera_cases.py::test_focus_fallback_invalid_or_unfittable_lens_preserves_camera[focalLength-0]
+E         FAILED test_camera_cases.py::test_focus_fallback_invalid_or_unfittable_lens_preserves_camera[projection-orthographic]
+E         FAILED test_camera_cases.py::test_focus_fallback_invalid_or_unfittable_lens_preserves_camera[horizontalApertureOffset-100]
+E         FAILED test_camera_cases.py::test_focus_fallback_invalid_or_unfittable_lens_preserves_camera[clippingRange-value3]
+E         7 failed, 36 passed in 0.39s
+E         
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['<user>//workspace//omniverse-kit-mcp//.venv//Scripts//python.exe', '-m', 'pytest', 'C...fallback_invalid_or_unfittable_lens_preserves_camera[clippingRange-value3]/n7 failed, 36 passed in 0.39s/n', stderr='').returncode
+
+tests/unit/test_viewport_camera_service.py:26: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/unit/test_viewport_camera_service.py::test_camera_service_with_real_usd
+1 failed in 0.94s

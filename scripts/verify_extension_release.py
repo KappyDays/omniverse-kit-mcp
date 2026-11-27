@@ -30,25 +30,40 @@ def _relative_name(name: str) -> str:
     return path.as_posix()
 
 
+def regular_directory(path: Path) -> Path:
+    """Validate before resolving: release paths must not follow links/junctions."""
+    path = path.absolute()
+    for candidate in (path, *path.parents):
+        if candidate.is_symlink() or candidate.is_junction():
+            raise ValueError("release directory must not traverse symlinks or junctions")
+    if not path.is_dir():
+        raise ValueError("release directory must already exist")
+    return path.resolve(strict=True)
+
+
 def _source_files(root: Path) -> dict[str, bytes]:
-    if not root.is_dir():
-        raise ValueError("extension source must be a directory")
+    root = regular_directory(root)
     files = {}
     folded = set()
-    for path in sorted(root.rglob("*")):
+    pending = list(root.iterdir())
+    while pending:
+        path = pending.pop()
         relative = path.relative_to(root)
         if "__pycache__" in relative.parts or path.suffix in {".pyc", ".pyo"}:
             continue
-        if path.is_symlink():
-            raise ValueError(f"release source must not contain symlinks: {relative.as_posix()}")
-        if not path.is_file():
+        if path.is_symlink() or path.is_junction():
+            raise ValueError(f"release source must not contain symlinks or junctions: {relative.as_posix()}")
+        if path.is_dir():
+            pending.extend(path.iterdir())
             continue
+        if not path.is_file():
+            raise ValueError(f"release source contains a non-regular member: {relative.as_posix()}")
         name = _relative_name(relative.as_posix())
         if name.casefold() in folded:
             raise ValueError(f"case-colliding source member: {name}")
         folded.add(name.casefold())
         files[name] = path.read_bytes()
-    return files
+    return dict(sorted(files.items()))
 
 
 def _package(files: dict[str, bytes]) -> tuple[str, list[str]]:
@@ -77,6 +92,13 @@ def _package(files: dict[str, bytes]) -> tuple[str, list[str]]:
         if name.endswith(".py"):
             compile(source, name, "exec", dont_inherit=True)
     return version, names
+
+
+def read_source_payload(source_dir: Path) -> tuple[dict[str, bytes], str, list[str]]:
+    """Read and statically validate the exact distributable Python extension."""
+    files = _source_files(source_dir)
+    version, modules = _package(files)
+    return files, version, modules
 
 
 def _archive_mismatches(
@@ -141,8 +163,7 @@ def verify(
         "errors": [], "exports": [],
     }
     try:
-        files = _source_files(source_dir.resolve())
-        version, modules = _package(files)
+        files, version, modules = read_source_payload(source_dir)
         report.update(version=version, modules=modules, files={
             name: {"bytes": len(data), "sha256": _digest(data)} for name, data in files.items()
         })

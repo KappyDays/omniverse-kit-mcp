@@ -30,6 +30,8 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 PUBLIC_WHEEL_GUIDES = {
+    "omniverse_kit_mcp/data/workflow/kkr-extensions/omni.mycompany.workcell_tasks/DISTRIBUTION.md":
+        "kkr-extensions/omni.mycompany.workcell_tasks/DISTRIBUTION.md",
     "omniverse_kit_mcp/data/mcp-usage-guide.md": "docs/mcp-usage-guide.md",
     "omniverse_kit_mcp/data/robot-controller-workflows.md": "docs/references/robot-controller-workflows.md",
 }

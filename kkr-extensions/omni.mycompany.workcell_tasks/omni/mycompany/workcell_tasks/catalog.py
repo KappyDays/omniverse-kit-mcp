@@ -120,10 +120,84 @@ TASKS = {
 
 
 @dataclass(slots=True, frozen=True)
+class PlacementCheck:
+    """Explicit static USD bounds requirements for an existing-asset task."""
+
+    subject_prim_paths: tuple[str, ...]
+    check: str = "clearance"
+    obstacle_prim_paths: tuple[str, ...] = ()
+    container_prim_path: str = ""
+    support_prim_path: str = ""
+    include_purposes: tuple[str, ...] = ("default", "render")
+    reference_include_purposes: tuple[str, ...] = ("default", "render")
+    containment_axes: tuple[str, ...] = ("x", "y")
+    floor_axis: str = "z"
+    margin_m: float = 0.0
+    min_clearance_m: float = 0.0
+    floor_tolerance_m: float = 0.01
+
+    @classmethod
+    def from_dict(cls, values):
+        if not isinstance(values, dict):
+            raise ValueError("Each placement check must be an object")
+        unknown = set(values) - {field.name for field in fields(cls)}
+        if unknown:
+            raise ValueError(f"Unknown placement fields: {sorted(unknown)}")
+        data = dict(values)
+        for name in ("subject_prim_paths", "obstacle_prim_paths", "include_purposes",
+                     "reference_include_purposes", "containment_axes"):
+            if name in data:
+                if not isinstance(data[name], (tuple, list)):
+                    raise ValueError(f"Placement {name} must be an array")
+                data[name] = tuple(data[name])
+        data.setdefault("reference_include_purposes", data.get("include_purposes", ("default", "render")))
+        if not data.get("subject_prim_paths"):
+            raise ValueError("Placement subject_prim_paths must not be empty")
+        result = cls(**data)
+        result.validate()
+        return result
+
+    def validate(self):
+        if self.check not in ("clearance", "containment", "on_floor"):
+            raise ValueError("Placement check must be clearance, containment or on_floor")
+        for name in ("subject_prim_paths", "obstacle_prim_paths"):
+            paths = getattr(self, name)
+            if not isinstance(paths, tuple) or len(paths) > 64:
+                raise ValueError(f"Placement {name} must contain at most 64 paths")
+            if not all(isinstance(path, str) and path for path in paths) or len(set(paths)) != len(paths):
+                raise ValueError(f"Placement {name} must contain distinct string paths")
+        if not self.subject_prim_paths:
+            raise ValueError("Placement subject_prim_paths must not be empty")
+        if self.check == "clearance" and not self.obstacle_prim_paths:
+            raise ValueError("Placement clearance requires obstacle_prim_paths")
+        if self.check == "containment" and not self.container_prim_path:
+            raise ValueError("Placement containment requires container_prim_path")
+        if self.check == "on_floor" and not self.support_prim_path:
+            raise ValueError("Placement on_floor requires support_prim_path")
+        for path in (*self.subject_prim_paths, *self.obstacle_prim_paths,
+                     self.container_prim_path, self.support_prim_path):
+            if not isinstance(path, str) or (path and (not path.startswith("/") or path == "/"
+                    or any(char in path for char in ("..", "//", "\\", " ", "\n", "\r", "\t", ".")))):
+                raise ValueError("Placement paths must be absolute USD prim paths")
+        for name in ("include_purposes", "reference_include_purposes", "containment_axes"):
+            values = getattr(self, name)
+            allowed = ("x", "y", "z") if name == "containment_axes" else ("default", "render", "proxy", "guide")
+            if not values or any(value not in allowed for value in values):
+                raise ValueError(f"Invalid placement {name}")
+        if self.floor_axis not in ("x", "y", "z"):
+            raise ValueError("Placement floor_axis must be x, y or z")
+        for name in ("margin_m", "min_clearance_m", "floor_tolerance_m"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, (float, int)) or not math.isfinite(value) or value < 0:
+                raise ValueError(f"Placement {name} must be finite and nonnegative")
+
+
+@dataclass(slots=True, frozen=True)
 class TaskConfig:
     origin: Vec3 = (0.0, 0.0, 0.0)
     robot_path: str = ""
     fixture_paths: tuple[str, ...] = ()
+    placement_checks: tuple[PlacementCheck, ...] = ()
     contact_point: Vec3 = (0.48, 0.0, 0.25)
     pivot: Vec3 = (0.40, 0.0, 0.25)
     mechanism_axis: Vec3 = (0.0, 0.0, -1.0)
@@ -206,6 +280,11 @@ class TaskConfig:
             },
         }.get(task_id, {})
         data = {**defaults, **values}
+        if "placement_checks" in data:
+            checks = data["placement_checks"]
+            if not isinstance(checks, (tuple, list)) or len(checks) > 16:
+                raise ValueError("placement_checks must be an array of at most 16 checks")
+            data["placement_checks"] = tuple(PlacementCheck.from_dict(check) for check in checks)
         for name in (
             "origin",
             "contact_point",
@@ -231,6 +310,10 @@ class TaskConfig:
         return result
 
     def validate(self) -> None:
+        if self.placement_checks and not self.robot_path:
+            raise ValueError("placement_checks requires binding to an existing robot_path")
+        for check in self.placement_checks:
+            check.validate()
         for field in fields(self):
             value = getattr(self, field.name)
             if isinstance(field.default, float):

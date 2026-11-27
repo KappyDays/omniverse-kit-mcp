@@ -3,12 +3,18 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import logging
+import math
 import time
 from dataclasses import asdict, dataclass, is_dataclass
+from difflib import get_close_matches
 from enum import Enum
 from typing import Any, cast
 
+import jsonschema
+
+from omniverse_kit_mcp.exceptions import ScenarioCompileError
 from omniverse_kit_mcp.modules.asset_module import AssetModule
 from omniverse_kit_mcp.modules.base import error_result, fail_result, make_meta
 from omniverse_kit_mcp.modules.character_module import CharacterModule
@@ -30,6 +36,8 @@ from omniverse_kit_mcp.modules.viewport_module import ViewportModule
 from omniverse_kit_mcp.modules.window_module import WindowModule
 from omniverse_kit_mcp.scenario.action_registry import CONTEXT_AWARE_ACTIONS, build_request
 from omniverse_kit_mcp.scenario.context import ScenarioContext
+from omniverse_kit_mcp.scenario.schema import SCENARIO_SCHEMA
+from omniverse_kit_mcp.scenario.workflow_steps import execute_workflow_step, result_fields_match, source_job_id
 from omniverse_kit_mcp.types.common import (
     ExecutionStatus,
     JsonPrimitive,
@@ -38,6 +46,7 @@ from omniverse_kit_mcp.types.common import (
     ModuleResult,
 )
 from omniverse_kit_mcp.types.extension import ExtensionResetRequest
+from omniverse_kit_mcp.types.stage import StagePlacementValidationReport
 from omniverse_kit_mcp.types.scenario import (
     CompiledScenario,
     CompiledStep,
@@ -46,6 +55,69 @@ from omniverse_kit_mcp.types.scenario import (
 )
 
 logger = logging.getLogger(__name__)
+
+_MODULE_TYPES: dict[ModuleName, Any] = {
+    ModuleName.STAGE: StageModule, ModuleName.VIEWPORT: ViewportModule,
+    ModuleName.LAKEHOUSE: LakehouseModule, ModuleName.EXTENSION: ExtensionModule,
+    ModuleName.SIMULATION: SimulationModule, ModuleName.ROBOT: RobotModule,
+    ModuleName.JOB: JobModule, ModuleName.ASSET: AssetModule,
+    ModuleName.CHARACTER: CharacterModule, ModuleName.WINDOW: WindowModule,
+    ModuleName.NAVIGATION: NavigationModule, ModuleName.SENSOR: SensorModule,
+    ModuleName.PHYSICS: PhysicsModule, ModuleName.LIGHTING: LightingModule,
+    ModuleName.MATERIAL: MaterialModule, ModuleName.REPLICATOR: ReplicatorModule,
+    ModuleName.OMNIGRAPH: OmnigraphModule, ModuleName.CONTENT: ContentModule,
+}
+
+
+def validate_scenario_actions(
+    scenario: CompiledScenario, modules: dict[ModuleName, Any] | None = None,
+) -> None:
+    """Check all routes without clients, module calls or runtime mutations."""
+    available = _MODULE_TYPES if modules is None else modules
+    for step in (*scenario.arrange_steps, *scenario.act_steps,
+                 *scenario.assert_steps, *scenario.cleanup_steps):
+        if (step.module, step.action) in CONTEXT_AWARE_ACTIONS:
+            if step.module == ModuleName.ROBOT and step.action == "drive_physics":
+                # Validate known input before any live step; only the referenced
+                # path itself must wait for its query result.
+                args = dict(step.args)
+                try:
+                    jsonschema.validate(args, SCENARIO_SCHEMA["$defs"]["robotDrivePhysicsArgs"])
+                    if "path_step_id" in args:
+                        args.pop("path_step_id")
+                        args["waypoints"] = [[0, 0, 0], [1, 0, 0]]
+                    build_request(step.module, step.action, args)
+                except (ValueError, TypeError, KeyError, jsonschema.ValidationError) as exc:
+                    raise ScenarioCompileError(f"Step '{step.id}': {exc}. No steps were executed.") from exc
+            continue
+        module = available.get(step.module)
+        method = getattr(module, step.action, None)
+        if not step.action.startswith("_") and callable(method):
+            # A callable name alone does not prove the scenario can invoke it:
+            # typed methods also require a registered request builder.
+            try:
+                request = build_request(step.module, step.action, step.args)
+                prefix = (None, None) if inspect.isclass(module) else (None,)
+                if request is None:
+                    inspect.signature(method).bind(*prefix, **step.args)
+                else:
+                    inspect.signature(method).bind(*prefix, request)
+            except Exception as exc:  # noqa: BLE001 — refuse before any runtime call
+                raise ScenarioCompileError(
+                    f"Step '{step.id}' ({step.phase}): invalid arguments or request binding for "
+                    f"'{step.module.value}.{step.action}': {str(exc)[:512]}. No steps were executed."
+                ) from exc
+            continue
+        candidates = [
+            name for name in dir(module)
+            if not name.startswith("_") and callable(getattr(module, name, None))
+        ]
+        matches = get_close_matches(step.action, candidates, n=1)
+        hint = f" Did you mean '{step.module.value}.{matches[0]}'?" if matches else ""
+        raise ScenarioCompileError(
+            f"Step '{step.id}' ({step.phase}): unknown action "
+            f"'{step.module.value}.{step.action}'.{hint} No steps were executed."
+        )
 
 _NO_FALLBACK_CLEANUP_ACTIONS = frozenset(
     {
@@ -121,6 +193,9 @@ class ScenarioRunner:
         fail_fast_override: bool | None = None,
         variable_overrides: dict[str, Any] | None = None,
     ) -> ScenarioRunSummary:
+        # Reject bad routes in any phase before Arrange or cleanup can mutate a
+        # user's stage. Planning and dry-run use the identical check.
+        validate_scenario_actions(scenario, self._modules)
         started = int(time.time() * 1000)
         ctx = ScenarioContext()
         step_results: list[StepResult] = []
@@ -192,11 +267,13 @@ class ScenarioRunner:
         results: list[StepResult] = []
         for step in steps:
             step_started = int(time.time() * 1000)
+            ctx.mark_step(step, False)
             try:
                 timeout = step.timeout_s or 60.0
                 execution = await self._execute_step_with_retries(step, ctx, scenario_id, timeout)
                 module_result = execution.module_result
                 status = module_result.status if module_result else ExecutionStatus.ERROR
+                ctx.mark_step(step, bool(module_result and module_result.ok and status == ExecutionStatus.PASSED))
                 if module_result and module_result.artifacts:
                     for k, v in module_result.artifacts.items():
                         ctx.store_artifact(step.id, k, v)
@@ -402,6 +479,13 @@ class ScenarioRunner:
         """Dispatch for actions that need prior ctx step data (e.g. diff_snapshots)."""
         started = meta.started_at_epoch_ms or int(time.time() * 1000)
 
+        if (step.module, step.action) in {
+            (ModuleName.ROBOT, "drive_physics"),
+            (ModuleName.SIMULATION, "stage_place_on_support"),
+            (ModuleName.PHYSICS, "overlap_report"), (ModuleName.JOB, "cancel"),
+        }:
+            return await execute_workflow_step(step, ctx, module, meta)
+
         if step.module == ModuleName.STAGE and step.action == "diff_snapshots":
             args = cast(
                 dict[str, Any],
@@ -477,6 +561,12 @@ class ScenarioRunner:
         job_id = args.get("job_id")
         navigate_step_id = args.get("navigate_step_id")
 
+        if args.get("source_step_id") is not None:
+            try:
+                job_id = source_job_id(ctx, args["source_step_id"])
+            except ValueError as exc:
+                return error_result(str(exc), started_ms=started, error_code="JOB_MISSING_SOURCE_STEP")
+
         if job_id is None and navigate_step_id is not None:
             prior = ctx.get_step_data(navigate_step_id)
             if prior is None:
@@ -503,12 +593,16 @@ class ScenarioRunner:
         poll_interval = float(args.get("poll_interval_s", 0.5))
         max_polls = int(args.get("max_polls", 60))
         expected = args.get("expected_status")
+        min_progress = args.get("min_progress")
         result: ModuleResult[Any] | None = None
         for _ in range(max_polls):
             result = await module.status(meta, job_id)
             if not result.ok:
                 return result
             js = result.data
+            if (js is not None and expected in ("pending", "running") and js.status == expected
+                    and math.isfinite(js.progress) and (min_progress is None or js.progress >= min_progress)):
+                break
             if js is not None and js.status in ("done", "error", "canceled"):
                 break
             await asyncio.sleep(poll_interval)
@@ -541,6 +635,12 @@ class ScenarioRunner:
                 data=js,
                 error_code="JOB_ERROR_STATUS",
             )
+        if min_progress is not None and (not math.isfinite(js.progress) or js.progress < min_progress):
+            return fail_result("Job progress is below the required readiness threshold", started_ms=started,
+                               data=js, error_code="JOB_PROGRESS_NOT_READY")
+        if args.get("expected_result") is not None and not result_fields_match(js.result, args["expected_result"]):
+            return fail_result("Job result does not match required physical verdict fields", started_ms=started,
+                               data=js, error_code="JOB_RESULT_MISMATCH")
         return result
 
     async def _run_cleanup(
@@ -822,6 +922,13 @@ def _summarize_step_data(data: Any) -> dict[str, JsonValue]:
     summary: dict[str, JsonValue] = {}
     for key, value in raw.items():
         summary[str(key)] = _summarize_json_value(value)
+    if isinstance(data, StagePlacementValidationReport):
+        # Preserve failed subjects even when they occur beyond the generic sample.
+        failed = [entry for entry in data.entries if not entry.passed]
+        summary["failed_count"] = len(failed)
+        codes: list[JsonValue] = list(sorted({code for entry in failed for code in entry.failure_codes}))
+        summary["failure_codes"] = codes
+        summary["failed_entries"] = _summarize_sequence([asdict(entry) for entry in failed])
     return summary
 
 

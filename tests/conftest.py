@@ -141,6 +141,9 @@ class MockIsaacRestClient:
         if sequence:
             return sequence.pop(0)
         return self.responses.get("stage_compute_world_bbox", {
+            "meters_per_unit": 1.0,
+            "meters_per_unit_authored": True,
+            "up_axis": "Z",
             "ok": True,
             "prim_path": request.get("prim_path", ""),
             "min": [0.0, 0.0, 0.0],
@@ -163,12 +166,12 @@ class MockIsaacRestClient:
             "container_bbox": None,
             "support_bbox": None,
             "obstacle_bboxes": [],
-            "settings": {},
+            "settings": {"measurements_unit": "meters", "meters_per_unit": 1.0},
         })
 
     async def viewport_capture(self, request: dict) -> dict:
         self.calls.append(("viewport_capture", request))
-        return self.responses.get("viewport_capture", {"artifact_id": "test_img", "path": "/tmp/test.png", "width": 1280, "height": 720, "sha256": "abc", "created_at_epoch_ms": 0})
+        return self.responses.get("viewport_capture", {"artifact_id": "test_img", "path": request.get("output_path") or "/tmp/test.png", "width": 1280, "height": 720, "sha256": "abc", "created_at_epoch_ms": 0})
 
     async def viewport_compare_ssim(self, request: dict) -> dict:
         self.calls.append(("viewport_compare_ssim", request))
@@ -208,6 +211,12 @@ class MockIsaacRestClient:
             "stage_set_semantic_label",
             {"ok": True, "prim_path": request.get("prim_path", ""), "label_type": request.get("label_type", "class"), "label_class": request.get("label_class", ""), "applied_schemas": ["SemanticsLabelsAPI:class"]},
         )
+
+    async def stage_place_on_support(self, request: dict) -> dict:
+        self.calls.append(("stage_place_on_support", request))
+        return self.responses.get("stage_place_on_support", {
+            "ok": True, "applied": not request.get("dry_run", True), "fingerprint": "mock-preview",
+        })
 
     async def stage_create_prim(self, request: dict) -> dict:
         self.calls.append(("stage_create_prim", request))
@@ -963,6 +972,12 @@ class MockIsaacRestClient:
 
     # Phase D — Extension UI automation + carb log capture
 
+    async def extension_path_update(self, extension_path: str, remove: bool = False, dry_run: bool = True) -> dict:
+        self.calls.append(("extension_path_update", {"extension_path": extension_path, "remove": remove, "dry_run": dry_run}))
+        if "extension_path_update" in self.responses:
+            return self.responses["extension_path_update"]
+        raise RuntimeError("Path registration requires an explicit mock response or a live Kit manager")
+
     async def extension_activate(self, ext_id: str, reload: bool = False) -> dict:
         self.calls.append(("extension_activate", {"ext_id": ext_id, "reload": reload}))
         return self.responses.get(
@@ -1275,6 +1290,15 @@ class MockIsaacRestClient:
             "backend": "isaacsim.sensors.experimental.physics.IMU.create",
         })
 
+    async def sensor_release_annotators(self, request: dict) -> dict:
+        self.calls.append(("sensor_release_annotators", request))
+        return self.responses.get("sensor_release_annotators", {
+            "ok": True, "sensor_prim": request["sensor_prim"],
+            "released_annotators": ["rgb"], "released_render_product": "/Render/Managed",
+            "remaining_render_product": None,
+            "diagnostics": {"reason": "released", "scope": f"service_{request.get('resource_kind', 'camera_annotators')}"},
+        })
+
     async def sensor_set_annotator(self, request: dict) -> dict:
         self.calls.append(("sensor_set_annotator", request))
         annotators = request.get("annotators") or []
@@ -1322,6 +1346,18 @@ class MockIsaacRestClient:
             "applied_apis": ["PhysicsRigidBodyAPI", "PhysicsMassAPI"],
         })
 
+    async def physics_overlap_report(self, request: dict) -> dict:
+        self.calls.append(("physics_overlap_report", request))
+        return self.responses.get("physics_overlap_report", {
+            "ok": False, "complete": False, "overlap_detected": None,
+            "source": "physx_scene_query", "errors": ["Mock has no initialized native collision scene"],
+            "failure_codes": ["OVERLAP_INSPECTION_INCOMPLETE"],
+        })
+
+    async def physics_observe_interaction(self, request: dict) -> dict:
+        self.calls.append(("physics_observe_interaction", request))
+        return self.responses.get("physics_observe_interaction", {"job_id": "observation-1", "status": "pending"})
+
     async def physics_get_rigid_body_state(self, prim_path: str) -> dict:
         self.calls.append(("physics_get_rigid_body_state", {"prim_path": prim_path}))
         return self.responses.get("physics_get_rigid_body_state", {
@@ -1343,6 +1379,11 @@ class MockIsaacRestClient:
             "prim_path": request.get("prim_path", ""),
             "approximation": request.get("approximation", "convexHull"),
             "applied_apis": ["PhysicsCollisionAPI", "PhysicsMeshCollisionAPI"],
+            "effective_approximation": {"triangleMesh": "none", "box": "boundingCube", "sphere": "boundingSphere"}.get(request.get("approximation"), request.get("approximation", "convexHull")),
+            "collision_enabled": True,
+            "collider_type": "Mesh",
+            "rigid_body_prim_path": None,
+            "verification": "usd_schema_only",
         })
 
     async def physics_apply_material(self, request: dict) -> dict:

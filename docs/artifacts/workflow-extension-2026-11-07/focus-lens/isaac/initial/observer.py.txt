@@ -1,0 +1,156 @@
+import sys, types, hashlib, json, itertools, math, asyncio, inspect
+from pathlib import Path
+import omni.usd, omni.kit.app, omni.timeline, carb.settings
+from pxr import Usd, UsdGeom, UsdLux, Gf, Sdf, CameraUtil
+from omni.kit.viewport.utility import get_active_viewport
+ROOT=Path('<repo>')
+OUT=Path('.')
+TARGET='/World/FocusTarget'
+EXPLICIT='/World/ExplicitCamera'
+probe=types.ModuleType('focus_checkpoint_helper')
+exec(compile((ROOT/'scripts/asset_layout_probe.py').read_text(encoding='utf-8'),str(ROOT/'scripts/asset_layout_probe.py'),'exec'),probe.__dict__)
+display_paths=['/persistent/app/viewport/displayOptions','/persistent/app/viewport/grid/enabled','/persistent/app/viewport/outline/enabled']
+search_paths=['/app/exts/folders','/app/exts/devFolders','/app/exts/paths']
+lens_names=['projection','focalLength','horizontalAperture','verticalAperture','horizontalApertureOffset','verticalApertureOffset','clippingRange','clippingPlanes','fStop','focusDistance']
+stage=omni.usd.get_context().get_stage()
+def normalized(value):
+    if value is None or isinstance(value,(bool,int,float,str)): return value
+    if isinstance(value,dict): return {str(k):normalized(v) for k,v in value.items()}
+    try: return [normalized(x) for x in value]
+    except TypeError: return str(value)
+def save(name,value):
+    (OUT/(name+'.json')).write_text(json.dumps(normalized(value),indent=2),encoding='utf-8')
+    return value
+def digest(value): return hashlib.sha256(json.dumps(normalized(value),sort_keys=True).encode()).hexdigest()
+def frozen():
+    freeze=json.loads((OUT.parent/'source-freeze.json').read_text())
+    rows={p:{'expected':h,'actual':hashlib.sha256((ROOT/p).read_bytes()).hexdigest()} for p,h in freeze.items()}
+    assert all(r['expected']==r['actual'] for r in rows.values()),rows
+    return rows
+def freshness():
+    import omni.mycompany.validation_api.services.viewport_render_service as mod
+    method=mod.ViewportRenderService.focus_prim
+    path=Path(mod.__file__); index={}
+    probe.compiled_index(compile(path.read_text(encoding='utf-8'),str(path),'exec'),index)
+    matched=probe.code_signature(method.__code__)==probe.code_signature(index[method.__qualname__])
+    assert matched
+    return {'module_path':str(path),'sha256':hashlib.sha256(path.read_bytes()).hexdigest(),'compiled_method_matches':matched,'method':method.__qualname__,'kit':omni.kit.app.get_app().get_build_version(),'package':carb.settings.get_settings().get('/app/version'),'internal_version':Path('<user>/workspace/branch/isaac-sim-standalone-6.2.0-windows-x86_64/VERSION').read_text().strip(),'frozen':frozen()}
+def matrix(path): return normalized(UsdGeom.Xformable(stage.GetPrimAtPath(path)).ComputeLocalToWorldTransform(Usd.TimeCode.Default()))
+def camera_state(path):
+    p=stage.GetPrimAtPath(path)
+    return {'matrix':matrix(path),'attributes':{a.GetName():{'value':normalized(a.Get()),'authored':a.HasAuthoredValueOpinion(),'time_samples':{str(t):normalized(a.Get(t)) for t in a.GetTimeSamples()}} for a in p.GetAttributes()}}
+def state():
+    vp=get_active_viewport()
+    cams={str(p.GetPath()):camera_state(str(p.GetPath())) for p in stage.Traverse() if p.IsA(UsdGeom.Camera)}
+    return {'root':stage.GetRootLayer().identifier,'layers':[l.identifier for l in stage.GetLayerStack()],'selection':omni.usd.get_context().get_selection().get_selected_prim_paths(),'active_camera':str(vp.camera_path),'cameras':cams,'display':{p:carb.settings.get_settings().get(p) for p in display_paths},'resolution':list(vp.resolution),'full_resolution':list(vp.full_resolution),'resolution_scale':vp.resolution_scale,'metres':UsdGeom.GetStageMetersPerUnit(stage),'up_axis':str(UsdGeom.GetStageUpAxis(stage))}
+async def settle_initialize():
+    global baseline,checkpoints,layers,extensions,searchpaths,initialized
+    initialized=False
+    try:
+        probe.require_empty_stage(stage)
+        assert stage.GetRootLayer().anonymous and omni.timeline.get_timeline_interface().is_stopped()
+        save('pre-settle',{'state':state(),'layer_text':{l.identifier:l.ExportToString() for l in stage.GetLayerStack()}})
+        UsdGeom.SetStageMetersPerUnit(stage,1); UsdGeom.SetStageUpAxis(stage,'Z')
+        for _ in range(20): await omni.kit.app.get_app().next_update_async()
+        first=state()
+        for _ in range(10): await omni.kit.app.get_app().next_update_async()
+        baseline=state(); assert first==baseline,'Stage/camera not settled'
+        checkpoints=[probe.CameraPoseCheckpoint(stage,p) for p in baseline['cameras']]
+        layers={l.identifier:l.ExportToString() for l in stage.GetLayerStack()}
+        em=omni.kit.app.get_app().get_extension_manager(); extensions=normalized(em.get_extensions())
+        searchpaths={p:carb.settings.get_settings().get(p) for p in search_paths}
+        save('baseline',{'state':baseline,'layer_text':layers,'extensions':extensions,'extensions_hash':digest(extensions),'searchpaths':searchpaths,'freshness':freshness(),'settled_updates':30})
+        initialized=True
+    except Exception as e:
+        save('initialization-error',{'error':repr(e)}); raise
+def bounds():
+    p=stage.GetPrimAtPath(TARGET)
+    b=UsdGeom.BBoxCache(Usd.TimeCode.Default(),[UsdGeom.Tokens.default_,UsdGeom.Tokens.render,UsdGeom.Tokens.proxy],useExtentsHint=False).ComputeWorldBound(p).ComputeAlignedRange()
+    lo,hi=list(b.GetMin()),list(b.GetMax())
+    assert not b.IsEmpty() and all(math.isfinite(v) for v in lo+hi) and all(hi[i]>lo[i] for i in range(3))
+    meshes=[str(q.GetPath()) for q in Usd.PrimRange(p,Usd.TraverseInstanceProxies()) if q.IsA(UsdGeom.Mesh)]
+    assert meshes
+    return {'min':lo,'max':hi,'center':[(lo[i]+hi[i])/2 for i in range(3)],'corners':[list(v) for v in itertools.product(*zip(lo,hi))],'meshes':meshes}
+def fixtures():
+    global original_bounds
+    assert initialized
+    original_bounds=bounds()
+    for p in ['/World/Other','/World/FocusPreviewLight',EXPLICIT]: assert not stage.GetPrimAtPath(p)
+    c=UsdGeom.Cube.Define(stage,'/World/Other'); c.CreateSizeAttr(2); c.AddTranslateOp().Set(Gf.Vec3d(1000,1000,1000))
+    l=UsdLux.DomeLight.Define(stage,'/World/FocusPreviewLight'); l.CreateIntensityAttr(1000)
+    c=UsdGeom.Camera.Define(stage,EXPLICIT)
+    c.CreateProjectionAttr('perspective');c.CreateFocalLengthAttr(120);c.CreateHorizontalApertureAttr(36);c.CreateVerticalApertureAttr(24)
+    c.CreateHorizontalApertureOffsetAttr(0);c.CreateVerticalApertureOffsetAttr(0);c.CreateClippingRangeAttr(Gf.Vec2f(.1,100000))
+    center=Gf.Vec3d(*original_bounds['center'])
+    c.AddTransformOp().Set(Gf.Matrix4d().SetLookAt(center+Gf.Vec3d(350,-350,250),center,Gf.Vec3d(0,0,1)).GetInverse())
+    omni.usd.get_context().get_selection().set_selected_prim_paths(['/World/Other'],True)
+    save('geometry',original_bounds)
+    return dict(original_bounds)
+def configure(name,focal,offsets,resolution,far=100000):
+    global case_name,case_before,case_layers
+    vp=get_active_viewport(); assert str(vp.camera_path)==baseline['active_camera']
+    c=UsdGeom.Camera(stage.GetPrimAtPath(EXPLICIT))
+    c.GetFocalLengthAttr().Set(focal);c.GetHorizontalApertureOffsetAttr().Set(offsets[0]);c.GetVerticalApertureOffsetAttr().Set(offsets[1]);c.GetClippingRangeAttr().Set(Gf.Vec2f(.1,far))
+    vp.resolution_scale=1.0;vp.resolution=tuple(resolution)
+    case_name=name
+    return {'case':name,'requested_resolution':resolution,'actual_resolution':list(vp.resolution)}
+def before_case(name):
+    global case_before,case_layers
+    assert name==case_name
+    case_before=state();case_layers={l.identifier:l.ExportToString() for l in stage.GetLayerStack()}
+    return save(name+'-before',{'state':case_before,'layers':case_layers,'bounds':bounds()})['state']
+def projected(camera,conform=False):
+    c=UsdGeom.Camera(stage.GetPrimAtPath(camera)).GetCamera(Usd.TimeCode.Default())
+    if conform:
+        w,h=get_active_viewport().resolution
+        CameraUtil.ConformWindow(c,CameraUtil.MatchHorizontally,float(w)/h)
+    fr=c.frustum;m=fr.ComputeViewMatrix()*fr.ComputeProjectionMatrix()
+    pts=[list(m.Transform(Gf.Vec3d(*p))) for p in bounds()['corners']]
+    finite=all(math.isfinite(v) for p in pts for v in p)
+    inside=finite and all(all(-1<=v<=1 for v in p) for p in pts)
+    return {'ndc':pts,'all_finite':finite,'all_inside':inside,'aperture':[c.horizontalAperture,c.verticalAperture],'offsets':[c.horizontalApertureOffset,c.verticalApertureOffset],'policy':'MatchHorizontally' if conform else 'authored filmback'}
+def after_case(name,rejection=False,sdk=False):
+    now=state(); active=baseline['active_camera']; camera=active if sdk else EXPLICIT
+    checks={'selection_unchanged':now['selection']==case_before['selection']==['/World/Other'],'active_path_unchanged':now['active_camera']==case_before['active_camera'],'resolution_unchanged':now['resolution']==case_before['resolution'],'geometry_unchanged':bounds()==original_bounds}
+    if not sdk:
+        checks['builtin_cameras_unchanged']=all(now['cameras'][p]==case_before['cameras'][p] for p in baseline['cameras'])
+        checks['lens_preserved']=all(now['cameras'][EXPLICIT]['attributes'][p]==case_before['cameras'][EXPLICIT]['attributes'][p] for p in lens_names)
+    result={'state':now,'checks':checks}
+    if rejection:
+        checks['complete_camera_unchanged']=now['cameras']==case_before['cameras']
+        checks['layer_text_unchanged']={l.identifier:l.ExportToString() for l in stage.GetLayerStack()}==case_layers
+    else:
+        result['authored_projection']=projected(camera)
+        result['capture_projection']=projected(camera,True)
+        checks['all_corners_inside_authored']=result['authored_projection']['all_inside']
+        checks['all_corners_inside_capture']=result['capture_projection']['all_inside']
+    save(name+'-after',result)
+    assert all(checks.values()),checks
+    return {'case':name,'checks':checks,'actual_resolution':now['resolution']}
+def capture_camera(activate):
+    vp=get_active_viewport();before=str(vp.camera_path)
+    vp.camera_path=EXPLICIT if activate else baseline['active_camera']
+    return save(case_name+('-capture-activate' if activate else '-capture-restore'),{'observer_action':'capture only; no reframing','before':before,'after':str(vp.camera_path),'resolution':list(vp.resolution)})
+def restore_cameras(): return [c.restore(stage) for c in checkpoints]
+def cleanup():
+    vp=get_active_viewport();vp.camera_path=baseline['active_camera']
+    restored=restore_cameras()
+    omni.usd.get_context().get_selection().set_selected_prim_paths(baseline['selection'],True)
+    vp.resolution_scale=baseline['resolution_scale'];vp.resolution=tuple(baseline['full_resolution'])
+    for p in [EXPLICIT,'/World/Other','/World/FocusPreviewLight',TARGET]:
+        if stage.GetPrimAtPath(p): stage.RemovePrim(p)
+    removed=[]
+    for layer in stage.GetLayerStack():
+        old=Sdf.Layer.CreateAnonymous();old.ImportFromString(layers[layer.identifier])
+        spec=layer.GetPrimAtPath('/World')
+        if not old.GetPrimAtPath('/World') and spec and not spec.properties and not spec.nameChildren and spec.specifier==Sdf.SpecifierOver and set(spec.ListInfoKeys())=={'specifier'}:
+            save('cleanup-empty-world-before',{'layer':layer.identifier,'text':layer.ExportToString(),'baseline_text':layers[layer.identifier]})
+            edits=Sdf.BatchNamespaceEdit();edits.Add('/World',Sdf.Path.emptyPath);assert layer.Apply(edits);removed.append(layer.identifier)
+    return save('cleanup-restoration',{'restored':restored,'new_empty_world_overs_removed':removed})
+def cleanup_check(label):
+    now=state();em=omni.kit.app.get_app().get_extension_manager()
+    current_ext=normalized(em.get_extensions());current_search={p:carb.settings.get_settings().get(p) for p in search_paths}
+    checks={'state_equal':now==baseline,'layer_text_equal':all(layers.get(l.identifier)==l.ExportToString() for l in stage.GetLayerStack()),'searchpaths_equal':current_search==searchpaths,'extensions_equal':current_ext==extensions}
+    result={'checks':checks,'state':now,'extensions_hash':digest(current_ext),'searchpaths_hash':digest(current_search),'freshness':freshness(),'layer_diffs':{l.identifier:l.ExportToString() for l in stage.GetLayerStack() if layers.get(l.identifier)!=l.ExportToString()}}
+    save(label,result);assert all(checks.values()),checks
+    return checks

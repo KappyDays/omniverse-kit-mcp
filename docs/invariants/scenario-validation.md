@@ -1,4 +1,4 @@
-<!-- Parent: ../../CLAUDE.md -->
+<!-- Parent: ../../AGENTS.md -->
 <!-- Scope: scenario YAML required knowledge before starting authoring/verification work -->
 # Scenario Validation — Invariants
 
@@ -102,7 +102,7 @@ step result instead of blocking `scenario_validate` report generation.
 
 ## Related Boundaries
 
-- [Scenario YAML authoring](../../scenarios/CLAUDE.md)
-- [Scenario engine](../../src/omniverse_kit_mcp/scenario/CLAUDE.md)
+- [Scenario YAML authoring](../../scenarios/AGENTS.md)
+- [Scenario engine](../../src/omniverse_kit_mcp/scenario/AGENTS.md)
 - [Asset discovery](asset-discovery.md) and [USD load](usd-load.md)
 - [Live worker coordination](live-worker-coordination.md)

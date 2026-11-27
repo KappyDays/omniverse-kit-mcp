@@ -32,5 +32,5 @@ Before opening a PR:
 
 ## Project Rules
 
-The canonical project memory is the `CLAUDE.md` hierarchy. `AGENTS.md` is a
+The canonical project memory is the `AGENTS.md` hierarchy. `AGENTS.md` is a
 Codex adapter that points back to those rules.

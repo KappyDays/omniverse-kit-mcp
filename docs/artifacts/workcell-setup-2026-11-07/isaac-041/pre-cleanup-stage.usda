@@ -1,0 +1,239 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    endTimeCode = 1000000
+    metersPerUnit = 1
+    startTimeCode = 0
+    timeCodesPerSecond = 60
+    upAxis = "Z"
+)
+
+def "Render" (
+    hide_in_stage_window = true
+    no_delete = true
+)
+{
+    def "OmniverseKit"
+    {
+        def "HydraTextures" (
+            hide_in_stage_window = true
+            no_delete = true
+        )
+        {
+            def RenderProduct "omni_kit_widget_viewport_ViewportTexture_0" (
+                prepend apiSchemas = ["OmniRtxSettingsCommonAdvancedAPI_1", "OmniRtxSettingsRtAdvancedAPI_1", "OmniRtxSettingsPtAdvancedAPI_1", "OmniRtxSettingsParticleFieldAPI_1", "OmniRtxPostColorGradingAPI_1", "OmniRtxPostChromaticAberrationAPI_1", "OmniRtxPostBloomPhysicalAPI_1", "OmniRtxPostMatteObjectAPI_1", "OmniRtxPostCompositingAPI_1", "OmniRtxPostDofAPI_1", "OmniRtxPostMotionBlurAPI_1", "OmniRtxPostTvNoiseAPI_1", "OmniRtxPostTonemapIrayReinhardAPI_1", "OmniRtxPostDebugSettingsAPI_1", "OmniRtxDebugSettingsAPI_1"]
+                hide_in_stage_window = true
+                no_delete = true
+            )
+            {
+                rel camera = </OmniverseKit_Persp>
+                token omni:rtx:ambientOcclusion:denoiserMode = "none"
+                token omni:rtx:background:source:texture:textureMode = "repeatMirrored"
+                token omni:rtx:background:source:type = "domeLight"
+                bool omni:rtx:debug:view:pixelDebug:enableFixedTextPos = 1
+                token omni:rtx:directLighting:sampledLighting:denoisingTechnique = "None"
+                bool omni:rtx:dlss:frameGeneration = 0
+                bool omni:rtx:indirectDiffuse:denoiser:enabled = 0
+                bool omni:rtx:material:db:syncLoads = 1
+                token omni:rtx:post:dlss:execMode = "performance"
+                bool omni:rtx:post:registeredCompositing:invertColorCorrection = 1
+                bool omni:rtx:post:registeredCompositing:invertToneMap = 1
+                bool omni:rtx:pt:adaptiveSampling:filterError = 0
+                uint omni:rtx:pt:adaptiveSampling:fixedSppIterations = 2
+                uint omni:rtx:pt:maxSamplesPerLaunch = 2073600
+                uint omni:rtx:pt:mgpu:maxPixelsPerRegionExponent = 12
+                bool omni:rtx:reflections:denoiser:enabled = 0
+                token omni:rtx:rendermode = "RealTimePathTracing"
+                color3f omni:rtx:rt:ambientLight:color = (0.1, 0.1, 0.1)
+                bool omni:rtx:rt:demoire = 0
+                bool omni:rtx:rt:ecoMode:enabled
+                bool omni:rtx:rt:lightcache:spatialCache:dontResolveConflicts = 1
+                int omni:rtx:rt:sss:samples = 1
+                uint omni:rtx:rtpt:maxVolumeBounces = 15
+                float omni:rtx:rtpt:modulatingRoughnessThreshold = 0.08
+                bool omni:rtx:scene:hydra:materialSyncLoads = 1
+                bool omni:rtx:scene:hydra:mdlMaterialWarmup = 1
+                rel orderedVars = </Render/Vars/LdrColor>
+                custom bool overrideClipRange = 0
+                uniform int2 resolution = (1280, 720)
+            }
+        }
+    }
+
+    def RenderSettings "OmniverseGlobalRenderSettings" (
+        prepend apiSchemas = ["OmniRtxSettingsGlobalRtAdvancedAPI_1", "OmniRtxSettingsGlobalPtAdvancedAPI_1"]
+        no_delete = true
+    )
+    {
+        rel products = </Render/OmniverseKit/HydraTextures/omni_kit_widget_viewport_ViewportTexture_0>
+    }
+
+    def "Vars" (
+        hide_in_stage_window = true
+        no_delete = true
+    )
+    {
+        def RenderVar "LdrColor" (
+            hide_in_stage_window = true
+            no_delete = true
+        )
+        {
+            uniform string sourceName = "LdrColor"
+            uniform token sourceType = "raw"
+        }
+    }
+}
+
+over "OmniverseKit_Persp"
+{
+    float exposure:fStop = 5
+    float exposure:responsivity = 1.1026709
+    float exposure:time = 0.02
+}
+
+def Xform "World"
+{
+    def Xform "UnrelatedSentinel"
+    {
+        custom string validation:token = "wc041-preserve"
+    }
+
+    def Xform "WorkcellTaskSupport" (
+        customData = {
+            double workcellGroundZ = 0
+            bool workcellShared = 1
+        }
+    )
+    {
+        def "Grid" (
+            customData = {
+                string workcellAsset = "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Grid/default_environment.usd"
+            }
+            prepend payload = @https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Grid/default_environment.usd@
+        )
+        {
+            double3 xformOp:translate = (0, 0, 0)
+        }
+
+        def PhysicsScene "Physics" (
+            prepend apiSchemas = ["NewtonSceneAPI", "PhysxSceneAPI"]
+        )
+        {
+            vector3f physics:gravityDirection = (0, 0, -1)
+            float physics:gravityMagnitude = 9.81
+            uniform uint physxScene:minPositionIterationCount = 1
+            uniform uint physxScene:minVelocityIterationCount = 0
+            uniform token physxScene:solverType = "TGS"
+        }
+    }
+
+    def Xform "Workcell_obstacle_brake_1230b735" (
+        customData = {
+            bool workcellDemo = 1
+            double workcellFootprintRadius = 2.3
+            double3 workcellOrigin = (3, 0, 0)
+            string workcellOwner = "1230b73564cb473196b2db10812a1ff3"
+            string workcellTask = "obstacle_brake"
+        }
+    )
+    {
+        custom string workcell:result = '{"extension": "omni.mycompany.workcell_tasks", "version": "0.2.0", "runtime_source_sha256": "bd4a1dcfd76d94ff641dedd13de0b4c1a8f94ad2062eb3daeb28781716eb536a", "task": "obstacle_brake", "state": "succeeded", "error": "", "root": "/World/Workcell_obstacle_brake_1230b735", "robot_path": "/World/Workcell_obstacle_brake_1230b735/Robot", "fixture_paths": ["/World/Workcell_obstacle_brake_1230b735/Fixtures/Barrier0"], "mode": "instrumented_demo_fixture", "configuration": {"origin": [3.0, 0.0, 0.0], "robot_path": "", "fixture_paths": [], "contact_point": [0.48, 0.0, 0.25], "pivot": [0.4, 0.0, 0.25], "mechanism_axis": [0.0, 0.0, -1.0], "socket": [0.48, 0.16, 0.19], "goal": [1.2, 0.0, 0.0], "orientation": [0.0, 1.0, 0.0, 0.0], "tool_frame_offset": [0.0, 0.0, 0.0], "wheel_names": ["left_wheel_joint", "right_wheel_joint"], "wheel_radius": 0.03, "wheel_base": 0.1125, "speed": 0.16, "angular_speed": 0.65, "tool_speed": 0.06, "contact_speed": 0.012, "approach_height": 0.1, "travel": 0.025, "angle": 0.7, "angle_tolerance": 0.08, "position_tolerance": 0.006, "settle_speed": 0.018, "hold_seconds": 0.5, "timeout_seconds": 150.0, "phase_timeout_seconds": 35.0, "open_width": 0.08, "grasp_width": 0.034, "grip_extra_closure": 0.0, "contact_threshold": 0.025, "force_limit": 40.0, "spring_stiffness": 80.0, "stiffness_relative_tolerance": 0.55, "insertion_depth": 0.04, "peg_length": 0.08, "raster_spacing": 0.025, "wipe_force_target": 5.0, "wipe_force_band": 2.0, "wipe_normal_limit": 0.006, "wipe_admittance": 0.0004, "wall_clearance": 0.35, "wall_tolerance": 0.08, "minimum_coverage": 0.8, "brake_range": 0.42, "minimum_range": 0.12, "maximum_brake_distance": 0.13, "minimum_approach": 0.15, "robot_width": 0.14, "clearance_margin": 0.05, "scan_angle": 0.25, "hitch_tolerance": 0.06}, "result": {"task_id": "obstacle_brake", "status": "succeeded", "phase": "verify", "error": "", "elapsed_sim_seconds": 4.166666883975267, "phase_sim_seconds": 0.5666666962206364, "evidence": {"task_id": "obstacle_brake", "source": "physical_feedback_required", "live_visual_acceptance": "not_recorded", "phases": [{"phase": "drive", "at": 3.600000187754631}, {"phase": "verify", "at": 4.166666883975267}], "fixture_settling_metric": "resolved_fixture_motion_v1", "fixture_settling_limits": {"linear_m_s": 0.018, "angular_rad_s": 0.018}, "last_observation": {"base": [3.643678903579712, 0.002306977054104209, 0.03349785506725311], "yaw": 0.0060213680308921005, "base_speed": 0.013242026790976524, "yaw_speed": 0.00446328753605485, "tool": [0.0, 0.0, 0.0], "tool_orientation": [1.0, 0.0, 0.0, 0.0], "gripper_width": 0.0, "contact_force": 0.0, "fixture_positions": [[4.099999904632568, 0.0, 0.18000000715255737]], "fixture_orientations": [[1.0, 0.0, 0.0, 0.0]], "fixture_speeds": [0.0], "fixture_motion": {"metric": "resolved_fixture_motion_v1", "step": 284, "time_s": 4.733333333333333, "dt_s": 0.01666666753590107, "valid": true, "reason": "consecutive paired post-step poses", "linear_m_s": [0.0], "angular_rad_s": [0.0], "tensor_linear_m_s": [0.0], "tensor_angular_rad_s": [0.0], "native_linear_m_s": [0.0], "native_angular_rad_s": [0.0], "position_disagreement_m": [0.0], "angle_disagreement_rad": [0.0]}, "front_range": 0.4163285493850708, "left_range": null, "right_range": null, "measures": {"contact_valid": true, "collision_force": 0.0, "fixture_raw_linear_m_s": [[0.0, 0.0, 0.0]], "fixture_raw_angular_rad_s": [[0.0, 0.0, 0.0]], "fixture_motion": {"metric": "resolved_fixture_motion_v1", "step": 284, "time_s": 4.733333333333333, "dt_s": 0.01666666753590107, "valid": true, "reason": "consecutive paired post-step poses", "linear_m_s": [0.0], "angular_rad_s": [0.0], "tensor_linear_m_s": [0.0], "tensor_angular_rad_s": [0.0], "native_linear_m_s": [0.0], "native_angular_rad_s": [0.0], "position_disagreement_m": [0.0], "angle_disagreement_rad": [0.0]}, "gap_hits": 0}}, "maximum_contact_force": 0.0, "maximum_obstacle_contact_force": 0.0, "trigger_range": 0.4178227484226227, "approach_distance": 0.6420200533941773, "braking_distance": 0.0014987159583650972, "stopped_range": 0.4163285493850708, "acceptance_sim_seconds": 4.166666883975267}}, "live_visual_acceptance": "not_recorded"}'
+        custom string workcell:state = "succeeded"
+        custom string workcell:task = "obstacle_brake"
+
+        def DomeLight "Light"
+        {
+            float inputs:intensity = 500
+        }
+
+        def "Robot" (
+            customData = {
+                string workcellAsset = "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Robots/NVIDIA/Jetbot/jetbot.usd"
+            }
+            prepend payload = @https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Robots/NVIDIA/Jetbot/jetbot.usd@
+        )
+        {
+            double3 xformOp:translate = (3, 0, 0.03562196608732715)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+
+            over "chassis" (
+                prepend apiSchemas = ["PhysxContactReportAPI"]
+            )
+            {
+                vector3f physics:angularVelocity = (0, 0, 0)
+                vector3f physics:velocity = (0, 0, 0)
+                float physxContactReport:threshold = 0
+                quatf xformOp:orient = (0.99998856, 0.000012221689, -0.0027560182, 0.0039054248)
+                double3 xformOp:translate = (0.6439306735992432, 0.002308697672560811, -0.002124260031685976)
+            }
+
+            over "left_wheel" (
+                prepend apiSchemas = ["PhysxContactReportAPI"]
+            )
+            {
+                vector3f physics:angularVelocity = (0, 0, 0)
+                vector3f physics:velocity = (0, 0, 0)
+                float physxContactReport:threshold = 0
+                quatd xformOp:orient = (0.9859024508112427, -0.0006518866965458857, 0.16727553557596508, 0.0038506786277256403)
+                double3 xformOp:translate = (0.6435658931732178, 0.04900723323225975, -0.0021237384910441914)
+            }
+
+            over "right_wheel" (
+                prepend apiSchemas = ["PhysxContactReportAPI"]
+            )
+            {
+                vector3f physics:angularVelocity = (0, 0, 0)
+                vector3f physics:velocity = (0, 0, 0)
+                float physxContactReport:threshold = 0
+                quatd xformOp:orient = (-0.003842722981939985, 0.17899940695791586, 0.0006976301581408943, 0.9838414298559303)
+                double3 xformOp:translate = (0.6442954540252686, -0.044389914721250534, -0.0021240141625262776)
+            }
+        }
+
+        def Xform "Fixtures"
+        {
+            def Xform "Barrier0" (
+                prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI", "PhysxContactReportAPI", "PhysxRigidBodyAPI"]
+                customData = {
+                    bool workcellFixture = 1
+                }
+            )
+            {
+                vector3f physics:angularVelocity = (0, 0, 0)
+                bool physics:kinematicEnabled = 0
+                float physics:mass = 10
+                bool physics:rigidBodyEnabled = 1
+                vector3f physics:velocity = (0, 0, 0)
+                float physxContactReport:threshold = 0
+                float physxRigidBody:sleepThreshold = 0
+                quatf xformOp:orient = (1, 0, 0, 0)
+                float3 xformOp:scale = (1, 1, 1)
+                double3 xformOp:translate = (4.099999904632568, 0, 0.18000000715255737)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                def Cube "Wall" (
+                    prepend apiSchemas = ["PhysicsCollisionAPI"]
+                )
+                {
+                    bool physics:collisionEnabled = 1
+                    color3f[] primvars:displayColor = [(0.12, 0.45, 0.75)]
+                    double size = 1
+                    float3 xformOp:scale = (0.08, 1, 0.36)
+                    double3 xformOp:translate = (0, 0, 0)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+                }
+            }
+        }
+
+        def Xform "Joints"
+        {
+            def PhysicsFixedJoint "BarrierMount0"
+            {
+                rel physics:body1 = </World/Workcell_obstacle_brake_1230b735/Fixtures/Barrier0>
+                point3f physics:localPos0 = (4.1, 0, 0.18)
+                point3f physics:localPos1 = (0, 0, 0)
+            }
+        }
+    }
+}
+

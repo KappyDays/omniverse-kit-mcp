@@ -25,6 +25,7 @@ from .services.commands_service import get_commands_service
 from .models.asset import ExternalAssetConvertRequestModel
 from .models.extension import (
     ExtensionActivateRequestModel,
+    ExtensionPathUpdateRequestModel,
     ExtensionReloadCleanRequestModel,
     ExtensionResetRequestModel,
     ExtensionTriggerRequestModel,
@@ -54,6 +55,7 @@ from .models.stage import (
     StageCreatePrimRequestModel,
     StageLoadUsdRequestModel,
     StagePlacementValidationRequestModel,
+    StagePlaceOnSupportRequestModel,
     StageSetPropertyRequestModel,
     StageSetSemanticLabelRequestModel,
 )
@@ -68,6 +70,7 @@ from .models.sensor import (
     SensorAttachRtxDepthCameraRequestModel,
     SensorAttachRtxLidarRequestModel,
     SensorLidarGetPointCloudRequestModel,
+    SensorReleaseAnnotatorsRequestModel,
     SensorSetAnnotatorRequestModel,
     SensorSetVisualizationRequestModel,
 )
@@ -78,6 +81,8 @@ from .models.simulation import (
     SimulationWaitUntilRequestModel,
 )
 from .models.physics import (
+    PhysicsObserveInteractionRequestModel,
+    PhysicsOverlapReportRequestModel,
     PhysicsApplyColliderRequestModel,
     PhysicsApplyMaterialRequestModel,
     PhysicsApplyRigidBodyRequestModel,
@@ -149,8 +154,10 @@ from .services.robot_service import RobotService
 from .services.sensor_service import SensorService
 from .services.simulation_service import SimulationService
 from .services.stage_service import StageService
+from .services.placement_service import PlacementService
 from .services.navigation_service import NavigationService
 from .services.physics_service import PhysicsService
+from .services.interaction_observation import start_observation
 from .services.lighting_service import LightingService
 from .services.material_service import MaterialService
 from .services.ui_service import UiService
@@ -178,13 +185,14 @@ _simulation = SimulationService()
 _viewport = ViewportService()
 _extension = ExtensionService()
 _job = JobService()
+_placement = PlacementService(_job)
 _robot = RobotService(_job)
 _asset = AssetService()
 _character = CharacterService(_job, _stage)
 _window = WindowService()  # touch v2 to force fswatcher reload after pyc clear
 _navigation = NavigationService()
 _sensor = SensorService()
-_physics = PhysicsService()
+_physics = PhysicsService(_job)
 _lighting = LightingService()
 _material = MaterialService()
 _viewport_render = ViewportRenderService()
@@ -447,6 +455,9 @@ async def simulation_set_time(body: SimulationSetTimeRequestModel) -> Any:
 async def viewport_capture(body: ViewportCaptureRequestModel) -> Any:
     try:
         return await _viewport.capture(body.model_dump())
+    except (ValueError, FileExistsError) as exc:
+        # Deterministic input/collision failures must not trigger client 5xx retries.
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         logger.error("viewport/capture failed: %s", exc, exc_info=True)
         raise HTTPException(status_code=500, detail=str(exc)) from exc
@@ -569,6 +580,18 @@ async def sensor_attach_imu(body: SensorAttachImuRequestModel) -> Any:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         logger.error("sensor/attach_imu failed: %s", exc, exc_info=True)
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@router.post("/sensor/release_annotators")
+async def sensor_release_annotators(body: SensorReleaseAnnotatorsRequestModel) -> Any:
+    # Cleanup must remain available if the runtime capability probe degrades.
+    try:
+        return await _sensor.release_annotators(body.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.error("sensor/release_annotators failed: %s", exc, exc_info=True)
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
@@ -1013,6 +1036,17 @@ async def extension_reset(body: ExtensionResetRequestModel) -> Any:
 # Extension — UI automation + log capture (Phase D)
 # ---------------------------------------------------------------------------
 
+@router.post("/extension/path_update")
+async def extension_path_update(body: ExtensionPathUpdateRequestModel) -> Any:
+    try:
+        return await _extension.path_update(body.extension_path, body.remove, body.dry_run)
+    except (ValueError, OSError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.error("extension/path_update failed: %s", exc, exc_info=True)
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
 @router.post("/extension/activate")
 async def extension_activate(body: ExtensionActivateRequestModel) -> Any:
     try:
@@ -1401,6 +1435,22 @@ async def navigation_sample_walkable(
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
+@router.post("/physics/observe_interaction")
+async def physics_observe_interaction(body: PhysicsObserveInteractionRequestModel) -> Any:
+    try:
+        return start_observation(body.model_dump(), _job)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/physics/overlap_report")
+async def physics_overlap_report(body: PhysicsOverlapReportRequestModel) -> Any:
+    try:
+        return await _physics.overlap_report(body.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @router.post("/robot/drive_physics")
 async def robot_drive_physics(body: DrivePhysicsRequestModel) -> Any:
     require_robot_stack()
@@ -1605,6 +1655,17 @@ async def stage_placement_validate(body: StagePlacementValidationRequestModel) -
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         logger.error("stage/placement/validate failed: %s", exc, exc_info=True)
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@router.post("/stage/placement/place_on_support")
+async def stage_place_on_support(body: StagePlaceOnSupportRequestModel) -> Any:
+    try:
+        return await _placement.place_on_support(body.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.error("stage/placement/place_on_support failed: %s", exc, exc_info=True)
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 

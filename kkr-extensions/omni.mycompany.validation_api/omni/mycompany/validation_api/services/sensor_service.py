@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import logging
 import math
+import uuid
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -36,6 +37,12 @@ class SensorService:
         # returns 0 points. Keeping it alive (session lifetime) lets
         # lidar_get_point_cloud reuse get_current_frame().
         self._lidar_instances: dict[str, Any] = {}
+        # Retain the actual SDK handles: get_annotator() creates a new object,
+        # and deleting a Camera prim does not detach its render graph.
+        self._annotator_resources: dict[str, dict[str, Any]] = {}
+        self._lidar_resources: dict[str, dict[str, Any]] = {}
+        self._lidar_readbacks: dict[str, dict[str, Any]] = {}
+        self._lidar_reads: set[str] = set()
 
     async def attach_rtx_camera(self, request: dict[str, Any]) -> dict[str, Any]:
         return await self._attach(request, sensor_type="rtx_camera")
@@ -171,11 +178,19 @@ class SensorService:
             # scan-buffer annotator for the get_current_frame readback path.
             try:
                 from isaacsim.sensors.experimental.rtx import LidarSensor  # type: ignore[import-not-found]
+
+                class OwnedLidarSensor(LidarSensor):
+                    # A service-owned runtime must not borrow/destroy an asset's
+                    # pre-authored product. This SDK hook selects a new product.
+                    def _find_asset_render_product(self):
+                        return None
+
                 lidar_source = lidar_authoring if lidar_authoring is not None else sensor_path
-                lidar_rtx = LidarSensor(
+                existing_products = _render_product_paths(stage)
+                lidar_rtx = OwnedLidarSensor(
                     lidar_source, annotators=["generic-model-output"],
                 )
-                self._lidar_instances[sensor_path] = lidar_rtx
+                self._track_lidar_runtime(stage, sensor_path, lidar_rtx, existing_products)
             except ImportError:
                 import logging as _lg
                 _lg.getLogger(__name__).warning(
@@ -205,20 +220,93 @@ class SensorService:
         return response
 
     def _discard_cached_lidar_instance(self, sensor_path: str) -> None:
-        cached = self._lidar_instances.pop(sensor_path, None)
-        if cached is None:
-            return
-        invalidate = getattr(cached, "_invalidate_sensor", None)
-        if callable(invalidate):
-            try:
-                invalidate()
-            except Exception:  # noqa: BLE001
-                import logging as _lg
-                _lg.getLogger(__name__).warning(
-                    "cached RTX lidar invalidation failed for %s",
-                    sensor_path,
-                    exc_info=True,
-                )
+        result = self._release_lidar_on_main(sensor_path)
+        if not result["ok"]:
+            raise RuntimeError(f"Previous LiDAR resources could not be released: {result['diagnostics']}")
+
+    def _track_lidar_runtime(self, stage: Any, sensor_path: str, runtime: Any, existing: set[str]) -> None:
+        # Retain uncertain/partially configured SDK objects instead of letting
+        # their destructor destroy a borrowed product during error handling.
+        self._lidar_instances[sensor_path] = runtime
+        product = getattr(runtime, "_hydra_texture", None)
+        path = getattr(product, "path", None)
+        token = uuid.uuid4().hex
+        resource = {"stage": stage, "path": path, "product": product, "token": token, "owned": False}
+        self._lidar_resources[sensor_path] = resource
+        if not isinstance(path, str) or not path.startswith("/") or path in existing:
+            raise RuntimeError("LiDAR runtime did not create a new owned RenderProduct")
+        prim = stage.GetPrimAtPath(path)
+        if not prim.IsValid() or not callable(getattr(runtime, "_invalidate_sensor", None)):
+            raise RuntimeError("LiDAR runtime has no releasable RenderProduct")
+        prim.SetCustomDataByKey("validation_api_annotator_owner", token)
+        resource["owned"] = True
+
+    def _release_cached_lidar_on_main(self, sensor_path: str) -> dict[str, Any]:
+        result = _release_result(sensor_path, "service_rtx_lidar")
+        runtime = self._lidar_instances.get(sensor_path)
+        resource = self._lidar_resources.get(sensor_path)
+        if runtime is None and resource is None:
+            return result
+        if runtime is None or resource is None or not resource["owned"]:
+            result.update(ok=False)
+            result["diagnostics"]["reason"] = "lidar_ownership_unverified"
+            return result
+        import omni.usd
+
+        stage = omni.usd.get_context().get_stage()
+        path = resource["path"]
+        result.update(ok=False, remaining_render_product=path)
+        if stage is None or stage != resource["stage"]:
+            result["diagnostics"]["reason"] = "stage_changed_release_before_save_or_close"
+            return result
+        prim = stage.GetPrimAtPath(path)
+        if prim.IsValid() and prim.GetCustomDataByKey("validation_api_annotator_owner") != resource["token"]:
+            result["diagnostics"]["reason"] = "render_product_ownership_changed"
+            return result
+        current_product = getattr(runtime, "_hydra_texture", None)
+        if current_product is not None and current_product is not resource["product"]:
+            result["diagnostics"]["reason"] = "lidar_runtime_product_changed"
+            return result
+        if getattr(runtime, "_writers", {}):
+            result["diagnostics"]["reason"] = "unmanaged_lidar_writers_present"
+            return result
+        names = list(getattr(runtime, "_annotators", {}))
+        try:
+            runtime._invalidate_sensor()
+            if (getattr(runtime, "_hydra_texture", None) is not None
+                    or getattr(runtime, "_annotators", {}) or stage.GetPrimAtPath(path).IsValid()):
+                raise RuntimeError("LiDAR runtime/product remains after SDK invalidation")
+            result["diagnostics"]["removed_product_targets"] = _remove_owned_product_targets(stage, path)
+        except Exception as exc:  # noqa: BLE001
+            result["diagnostics"].update(reason="release_incomplete", error=f"{type(exc).__name__}: {exc}")
+            return result
+        del self._lidar_instances[sensor_path]
+        del self._lidar_resources[sensor_path]
+        result.update(ok=True, released_annotators=names, released_render_product=path, remaining_render_product=None)
+        result["diagnostics"]["reason"] = "released"
+        return result
+
+    def _release_lidar_on_main(self, sensor_path: str) -> dict[str, Any]:
+        result = _release_result(sensor_path, "service_rtx_lidar")
+        if sensor_path in self._lidar_reads:
+            result["ok"] = False
+            result["diagnostics"]["reason"] = "lidar_readback_busy"
+            return result
+        children = [self._release_cached_lidar_on_main(sensor_path)]
+        children.append(self._release_annotators_on_main(
+            sensor_path, resources=self._lidar_readbacks, scope="service_lidar_readback",
+        ))
+        result["ok"] = all(child["ok"] for child in children)
+        released = [child["released_render_product"] for child in children if child["released_render_product"]]
+        remaining = [child["remaining_render_product"] for child in children if child["remaining_render_product"]]
+        result.update(released_render_product=next(iter(released), None),
+                      remaining_render_product=next(iter(remaining), None),
+                      released_annotators=[name for child in children for name in child["released_annotators"]])
+        result["diagnostics"].update(
+            reason=("released" if released else "not_managed") if result["ok"] else "release_incomplete",
+            released_render_products=released, remaining_render_products=remaining, resource_results=children,
+        )
+        return result
 
     async def attach_contact(
         self, request: dict[str, Any],
@@ -366,17 +454,27 @@ class SensorService:
     async def set_annotator(
         self, request: dict[str, Any],
     ) -> dict[str, Any]:
+        """Replace managed camera annotators on the Kit main loop."""
+        import asyncio
+        import omni.kit.async_engine
+
+        future = omni.kit.async_engine.run_coroutine(self._set_annotator_on_main(request))
+        return await asyncio.wrap_future(future)
+
+    async def _set_annotator_on_main(
+        self, request: dict[str, Any],
+    ) -> dict[str, Any]:
         """Attach replicator annotators to a sensor camera prim (Phase G).
 
         Creates a render product from the sensor prim and attaches each
         requested annotator via ``AnnotatorRegistry.get_annotator``.
-        Unknown annotator names raise HTTP 400; known annotators that
-        fail to attach (missing module) are collected into ``skipped``.
+        ``depth`` aliases radial ``distance_to_camera``. Unknown names raise
+        HTTP 400; attachment failures populate ``skipped`` and make ``ok`` false.
         """
         import omni.usd  # lazy
 
         sensor_prim_path = request["sensor_prim"]
-        annotators = list(request.get("annotators") or [])
+        annotators = list(dict.fromkeys(request.get("annotators") or []))
         resolution = request.get("resolution") or [1280, 720]
 
         if not annotators:
@@ -398,55 +496,174 @@ class SensorService:
         sensor_prim = stage.GetPrimAtPath(sensor_prim_path)
         if not sensor_prim.IsValid():
             raise ValueError(f"Sensor prim {sensor_prim_path!r} not found")
+        if len(resolution) != 2 or any(int(value) <= 0 for value in resolution):
+            raise ValueError("resolution must contain two positive integers")
+
+        previous = self._release_annotators_on_main(sensor_prim_path)
+        if not previous["ok"]:
+            return {
+                "ok": False, "sensor_prim": sensor_prim_path, "annotators": [],
+                "skipped": {name: "Previous resources could not be released" for name in annotators},
+                "resolution": list(resolution), "backend": "omni.replicator.core",
+                "render_product": None, "diagnostics": {"previous_release": previous},
+            }
 
         attached: list[str] = []
         skipped: dict[str, str] = {}
         backend = "omni.replicator.core"
         render_product_path: str | None = None
+        resolved: dict[str, str] = {}
 
         try:
             import omni.replicator.core as rep  # type: ignore[import-not-found]
 
-            render_product = rep.create.render_product(
-                sensor_prim_path, (int(resolution[0]), int(resolution[1])),
+            resource = _create_owned_annotator_resource(
+                stage, sensor_prim_path, resolution, self._annotator_resources,
             )
-            render_product_path = str(render_product)
+            render_product = resource["product"]
+            render_product_path = resource["path"]
+            outcomes: dict[str, str | None] = {}
             for name in annotators:
-                try:
-                    annot = rep.AnnotatorRegistry.get_annotator(name)
-                    annot.attach(render_product)
+                canonical = "distance_to_camera" if name == "depth" else name
+                if canonical not in outcomes:
+                    try:
+                        annot = rep.AnnotatorRegistry.get_annotator(canonical)
+                        # Keep even a partially attached object for explicit cleanup.
+                        resource["annotators"][canonical] = annot
+                        annot.attach(render_product)
+                        outcomes[canonical] = None
+                    except Exception as exc:  # noqa: BLE001
+                        outcomes[canonical] = f"{type(exc).__name__}: {exc}"
+                if outcomes[canonical] is None:
                     attached.append(name)
-                except Exception as exc:  # noqa: BLE001
-                    skipped[name] = f"{type(exc).__name__}: {exc}"
+                    resolved[name] = canonical
+                else:
+                    skipped[name] = str(outcomes[canonical])
         except Exception as exc:  # noqa: BLE001
-            backend = f"fallback_metadata:{type(exc).__name__}"
-            # Record requested annotators on sensor customData only
-            for name in annotators:
-                attached.append(name)
+            backend = f"unavailable:{type(exc).__name__}"
+            skipped = {name: f"{type(exc).__name__}: {exc}" for name in annotators}
 
-        # Stamp annotator names on sensor prim metadata (survives capture path)
+        # Record this operation's real attachments, not a complete inventory of
+        # all callers' annotators on a possibly shared render product.
         custom = sensor_prim.GetCustomData() or {}
         block = dict(custom.get("validation_api") or {})
-        block["annotators"] = attached
+        block["annotators"] = list(dict.fromkeys(resolved.values()))
         block["annotator_resolution"] = [int(resolution[0]), int(resolution[1])]
         if render_product_path:
             block["render_product"] = render_product_path
+        else:
+            block.pop("render_product", None)
         custom["validation_api"] = block
         sensor_prim.SetCustomData(custom)
 
         return {
-            "ok": True,
+            "ok": bool(attached) and not skipped,
             "sensor_prim": sensor_prim_path,
             "annotators": attached,
             "skipped": skipped,
             "resolution": [int(resolution[0]), int(resolution[1])],
             "backend": backend,
             "render_product": render_product_path,
+            "diagnostics": {
+                "reason": "annotators_attached" if not skipped else "annotator_setup_incomplete",
+                "requested_annotators": annotators,
+                "resolved_annotators": resolved,
+                "attachment_errors": skipped,
+            },
         }
+
+    async def release_annotators(self, request: dict[str, Any]) -> dict[str, Any]:
+        """Release the explicitly selected service-owned resources before Stage changes."""
+        import asyncio
+        import omni.kit.async_engine
+
+        async def _main() -> dict[str, Any]:
+            kind = request.get("resource_kind", "camera_annotators")
+            if kind == "rtx_lidar":
+                return self._release_lidar_on_main(request["sensor_prim"])
+            if kind != "camera_annotators":
+                raise ValueError("resource_kind must be camera_annotators or rtx_lidar")
+            return self._release_annotators_on_main(request["sensor_prim"])
+
+        return await asyncio.wrap_future(omni.kit.async_engine.run_coroutine(_main()))
+
+    def _release_annotators_on_main(
+        self, sensor_path: str, *, resources: dict[str, dict[str, Any]] | None = None,
+        scope: str = "service_camera_annotators",
+    ) -> dict[str, Any]:
+        resources = self._annotator_resources if resources is None else resources
+        resource = resources.get(sensor_path)
+        result = _release_result(sensor_path, scope)
+        if resource is None:
+            return result
+        import omni.usd
+        path = resource["path"]
+        result["remaining_render_product"] = path
+        result["ok"] = False
+        stage = omni.usd.get_context().get_stage()
+        # HydraTexture.destroy uses the CURRENT stage, even for a stale handle.
+        # Keep failed handles for diagnosis/retry; never destroy a replacement.
+        if stage is None or stage != resource["stage"]:
+            result["diagnostics"]["reason"] = "stage_changed_release_before_save_or_close"
+            return result
+        prim = stage.GetPrimAtPath(path)
+        if prim.IsValid() and prim.GetCustomDataByKey("validation_api_annotator_owner") != resource["token"]:
+            result["diagnostics"]["reason"] = "render_product_ownership_changed"
+            return result
+        errors: dict[str, str] = {}
+        for name, annotator in list(resource["annotators"].items()):
+            try:
+                annotator.detach([path])
+                del resource["annotators"][name]
+                result["released_annotators"].append(name)
+            except Exception as exc:  # noqa: BLE001
+                errors[name] = f"{type(exc).__name__}: {exc}"
+        if not errors:
+            try:
+                resource["product"].destroy()
+                if stage.GetPrimAtPath(path).IsValid():
+                    raise RuntimeError("Render-product prim remains after SDK destroy")
+                result["diagnostics"]["removed_product_targets"] = _remove_owned_product_targets(stage, path)
+            except Exception as exc:  # noqa: BLE001
+                errors["render_product"] = f"{type(exc).__name__}: {exc}"
+        if errors:
+            result["diagnostics"].update(reason="release_incomplete", errors=errors)
+            return result
+        del resources[sensor_path]
+        sensor = stage.GetPrimAtPath(sensor_path)
+        if sensor.IsValid():
+            custom = sensor.GetCustomData() or {}
+            block = dict(custom.get("validation_api") or {})
+            if block.get("render_product") == path:
+                for key in ("annotators", "annotator_resolution", "render_product"):
+                    block.pop(key, None)
+                custom["validation_api"] = block
+                sensor.SetCustomData(custom)
+        result.update(ok=True, released_render_product=path, remaining_render_product=None)
+        result["diagnostics"]["reason"] = "released"
+        return result
 
     async def lidar_get_point_cloud(
         self, request: dict[str, Any],
     ) -> dict[str, Any]:
+        """Serialize same-sensor reads and run SDK work on the Kit main loop."""
+        import asyncio
+        import omni.kit.async_engine
+
+        async def _main() -> dict[str, Any]:
+            path = request["sensor_prim"]
+            if path in self._lidar_reads:
+                return {"ok": False, "sensor_prim": path,
+                        "diagnostics": {"reason": "lidar_readback_busy"}}
+            self._lidar_reads.add(path)
+            try:
+                return await self._lidar_get_point_cloud_on_main(request)
+            finally:
+                self._lidar_reads.discard(path)
+
+        return await asyncio.wrap_future(omni.kit.async_engine.run_coroutine(_main()))
+
+    async def _lidar_get_point_cloud_on_main(self, request: dict[str, Any]) -> dict[str, Any]:
         """Read one frame of RTX Lidar point cloud data.
 
         Symmetric readback for ``attach_rtx_lidar``. Reuses the annotator
@@ -480,6 +697,13 @@ class SensorService:
         if not sensor_prim.IsValid():
             raise ValueError(f"Sensor prim {sensor_prim_path!r} not found")
 
+        prior_cleanup = self._release_annotators_on_main(
+            sensor_prim_path, resources=self._lidar_readbacks, scope="service_lidar_readback",
+        )
+        if not prior_cleanup["ok"]:
+            return {"ok": False, "sensor_prim": sensor_prim_path,
+                    "diagnostics": {"reason": "lidar_readback_cleanup_incomplete", "resource_cleanup": prior_cleanup}}
+
         custom = sensor_prim.GetCustomData() or {}
         block = dict(custom.get("validation_api") or {})
         sensor_type = block.get("sensor_type")
@@ -509,6 +733,10 @@ class SensorService:
         # returns empty because the lidar runtime isn't bound to it.
         cached = self._lidar_instances.get(sensor_prim_path)
         if cached is not None:
+            resource = self._lidar_resources.get(sensor_prim_path)
+            if resource is None or resource["stage"] != stage or not resource["owned"]:
+                return {"ok": False, "sensor_prim": sensor_prim_path,
+                        "diagnostics": {"reason": "lidar_runtime_ownership_or_stage_changed"}}
             readback_paths_attempted.append("cached_lidar_sensor")
             try:
                 import omni.kit.app
@@ -517,6 +745,8 @@ class SensorService:
                 app = omni.kit.app.get_app()
                 for _ in range(frames_to_wait):
                     await app.next_update_async()
+                    if omni.usd.get_context().get_stage() != stage:
+                        raise RuntimeError("Stage changed during LiDAR readback")
                     (
                         frame_points,
                         frame_intensities,
@@ -571,6 +801,9 @@ class SensorService:
             except Exception as exc:  # noqa: BLE001
                 warning = f"cached LidarSensor readback failed: {exc}"
 
+        if omni.usd.get_context().get_stage() != stage:
+            raise RuntimeError("Stage changed during LiDAR readback")
+        cleanup: dict[str, Any] = {}
         try:
             readback_paths_attempted.append("replicator_annotator")
 
@@ -590,10 +823,12 @@ class SensorService:
             # The annotator must also be attached via [render_product.path] —
             # a LIST containing the path string (matches isaacsim.sensors.experimental.rtx
             # source pattern); passing the object directly does not bind.
-            render_product = rep.create.render_product(
-                sensor_prim_path, (128, 128), force_new=True,
+            resource = _create_owned_annotator_resource(
+                stage, sensor_prim_path, (128, 128), self._lidar_readbacks,
             )
+            render_product = resource["product"]
             annotator = rep.AnnotatorRegistry.get_annotator(annotator_name)
+            resource["annotators"][annotator_name] = annotator
             try:
                 annotator.initialize()
             except Exception:  # noqa: BLE001
@@ -603,6 +838,8 @@ class SensorService:
             app = omni.kit.app.get_app()
             for _ in range(frames_to_wait):
                 await app.next_update_async()
+            if omni.usd.get_context().get_stage() != stage:
+                raise RuntimeError("Stage changed during LiDAR readback")
 
             raw = annotator.get_data()
 
@@ -642,6 +879,10 @@ class SensorService:
         except Exception as exc:  # noqa: BLE001
             backend = f"fallback_noop:{type(exc).__name__}"
             warning = f"replicator path failed: {exc}"
+        finally:
+            cleanup = self._release_annotators_on_main(
+                sensor_prim_path, resources=self._lidar_readbacks, scope="service_lidar_readback",
+            )
 
         empty_reason = _lidar_empty_reason(
             points=points,
@@ -649,8 +890,16 @@ class SensorService:
             raw_keys=raw_keys,
             backend=backend,
         )
+        diagnostics = _lidar_readback_diagnostics(
+            empty_reason=empty_reason, warning=warning, raw_keys=raw_keys,
+            frames_waited=frames_to_wait, cached_lidar_instance=cached is not None,
+            readback_paths_attempted=readback_paths_attempted,
+        )
+        diagnostics["resource_cleanup"] = cleanup
+        if not cleanup["ok"]:
+            diagnostics["reason"] = "lidar_readback_cleanup_incomplete"
         return {
-            "ok": True,
+            "ok": cleanup["ok"] and backend == "omni.replicator.core",
             "sensor_prim": sensor_prim_path,
             "annotator": annotator_name,
             "backend": backend,
@@ -662,14 +911,7 @@ class SensorService:
             "raw_keys": raw_keys,
             "warning": warning,
             "empty_reason": empty_reason,
-            "diagnostics": _lidar_readback_diagnostics(
-                empty_reason=empty_reason,
-                warning=warning,
-                raw_keys=raw_keys,
-                frames_waited=frames_to_wait,
-                cached_lidar_instance=cached is not None,
-                readback_paths_attempted=readback_paths_attempted,
-            ),
+            "diagnostics": diagnostics,
         }
 
     async def set_visualization(self, request: dict[str, Any]) -> dict[str, Any]:
@@ -716,6 +958,80 @@ class SensorService:
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+
+def _release_result(sensor_path: str, scope: str) -> dict[str, Any]:
+    return {
+        "ok": True, "sensor_prim": sensor_path, "released_annotators": [],
+        "released_render_product": None, "remaining_render_product": None,
+        "diagnostics": {"reason": "not_managed", "scope": scope},
+    }
+
+
+def _render_product_paths(stage: Any) -> set[str]:
+    return {str(prim.GetPath()) for prim in stage.Traverse() if prim.GetTypeName() == "RenderProduct"}
+
+
+def _create_owned_annotator_resource(
+    stage: Any, sensor_path: str, resolution: Any, resources: dict[str, dict[str, Any]],
+) -> dict[str, Any]:
+    import omni.replicator.core as rep
+
+    existing = _render_product_paths(stage)
+    token = uuid.uuid4().hex
+    product = rep.create.render_product(
+        sensor_path, (int(resolution[0]), int(resolution[1])), force_new=True, name=f"ValidationSensor_{token}",
+    )
+    path = getattr(product, "path", product)
+    if not isinstance(path, str) or not path.startswith("/"):
+        raise RuntimeError("Replicator returned no absolute render-product prim path")
+    if path in existing or not callable(getattr(product, "destroy", None)):
+        raise RuntimeError("Replicator did not return a new, releasable render product")
+    prim = stage.GetPrimAtPath(path)
+    if not prim.IsValid():
+        raise RuntimeError("Replicator render-product prim is missing")
+    resource: dict[str, Any] = {"stage": stage, "product": product, "path": path,
+                                "token": token, "annotators": {}}
+    resources[sensor_path] = resource
+    prim.SetCustomDataByKey("validation_api_annotator_owner", token)
+    return resource
+
+
+def _remove_owned_product_targets(stage: Any, product_path: str) -> list[str]:
+    """Remove only this owned product from RenderSettings.products opinions.
+
+    Replicator destroy removes the product prim but leaves global settings
+    targets behind. Edit their authored local specs so saving/reopening does
+    not resurrect dangling targets; never clear an entire shared relationship.
+    """
+    local_layers = stage.GetLayerStack()
+    relationships = []
+    edits = []
+    for prim in stage.TraverseAll():
+        if prim.GetTypeName() != "RenderSettings":
+            continue
+        rel = prim.GetRelationship("products")
+        if not rel:
+            continue
+        relationships.append(rel)
+        for spec in rel.GetPropertyStack():
+            for target in spec.targetPathList.GetAddedOrExplicitItems():
+                absolute = target.MakeAbsolutePath(spec.path.GetPrimPath())
+                if str(absolute) != product_path:
+                    continue
+                if spec.layer not in local_layers:
+                    raise RuntimeError("Owned product target is authored outside the local Stage layer stack")
+                edits.append((spec, target))
+    for spec, target in edits:
+        spec.RemoveTargetPath(target)
+    for rel in relationships:
+        if any(str(target) == product_path for target in rel.GetTargets()):
+            raise RuntimeError(f"Owned render-product target remains in {rel.GetPath()}")
+        for spec in rel.GetPropertyStack():
+            if any(str(target.MakeAbsolutePath(spec.path.GetPrimPath())) == product_path
+                   for target in spec.targetPathList.GetAddedOrExplicitItems()):
+                raise RuntimeError(f"Authored render-product target remains in {rel.GetPath()}")
+    return sorted({str(spec.path) for spec, _ in edits})
 
 
 def _default_name(sensor_type: str) -> str:

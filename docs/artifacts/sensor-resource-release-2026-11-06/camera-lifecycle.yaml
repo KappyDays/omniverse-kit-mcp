@@ -1,0 +1,36 @@
+apiVersion: isaacsim.validation/v1
+kind: Scenario
+metadata:
+  id: camera_release_regression
+  name: Prototype camera annotator replacement and release
+  tags: [test, sensor, lifecycle]
+spec:
+  arrange:
+    - id: configure
+      module: sensor
+      action: set_annotator
+      args:
+        sensor_prim: /World/SensorRelease/Camera
+        annotators: [rgb, depth]
+        resolution: [128, 96]
+  act:
+    - id: replace
+      module: sensor
+      action: set_annotator
+      args:
+        sensor_prim: /World/SensorRelease/Camera
+        annotators: [rgb, depth]
+        resolution: [128, 96]
+  assert:
+    - id: camera_preserved
+      module: stage
+      action: assert_prim_exists
+      args:
+        prim_path: /World/SensorRelease/Camera
+        should_exist: true
+  cleanup:
+    - id: release
+      module: sensor
+      action: release_annotators
+      args:
+        sensor_prim: /World/SensorRelease/Camera

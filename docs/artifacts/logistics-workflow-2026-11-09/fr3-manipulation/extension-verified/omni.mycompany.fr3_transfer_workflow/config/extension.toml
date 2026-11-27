@@ -1,0 +1,18 @@
+[package]
+version = "0.1.0"
+title = "FR3 Transfer Workflow"
+description = "Measured FR3 physical transfer in an existing environment."
+category = "Simulation"
+readme = "README.md"
+
+[dependencies]
+"omni.kit.uiapp" = {}
+"omni.usd" = {}
+"omni.physx" = {}
+"omni.physics.tensors" = {}
+"isaacsim.core.prims" = {}
+"isaacsim.robot.manipulators" = {}
+"isaacsim.robot_motion.motion_generation" = {}
+
+[[python.module]]
+name = "omni.mycompany.fr3_transfer_workflow"

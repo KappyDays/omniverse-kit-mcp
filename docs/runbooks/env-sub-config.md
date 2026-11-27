@@ -1,4 +1,4 @@
-<!-- Parent: ../../CLAUDE.md -->
+<!-- Parent: ../../AGENTS.md -->
 <!-- Scope: Diagnosis of silent failure where .env variable is ignored -->
 # env sub-config silent failure (L14)
 

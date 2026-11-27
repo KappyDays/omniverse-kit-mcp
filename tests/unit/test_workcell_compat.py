@@ -32,7 +32,8 @@ def host(monkeypatch, request):
         if digests is not None:
             monkeypatch.setattr(module, "METHOD_DIGESTS", dict(digests))
             monkeypatch.setattr(module, "SDK_CONTRACTS", {
-                supported: dict(digests) for supported in module.SDK_CONTRACTS
+                supported: {key: digests[key] for key in contract}
+                for supported, contract in module.SDK_CONTRACTS.items()
             })
         return module
 
@@ -57,18 +58,40 @@ def host(monkeypatch, request):
             self.visible = True
             self.refresh_count = 0
             self.refresh_error = None
+            self.on_refresh = None
+            self._refresh_ui_generation = 0
             windows.append(self)
 
         def _is_effectively_visible(self):
             return self.visible
 
         def _schedule_refresh_ui(self):
+            if version == "0.4.1":
+                self._refresh_ui_generation += 1
+                self._refresh_ui_pending = True
+                if self._refresh_ui_task is None:
+                    self._refresh_ui_task = asyncio.create_task(self._deferred_refresh_ui())
+                return
             if self._refresh_ui_pending:
                 return
             self._refresh_ui_pending = True
             self._refresh_ui_task = asyncio.create_task(self._deferred_refresh_ui())
 
         async def _deferred_refresh_ui(self):
+            if version == "0.4.1":
+                task = asyncio.current_task()
+                try:
+                    while self._refresh_ui_pending:
+                        await next_update()
+                        self._refresh_ui_pending = False
+                        await self._generate_hierarchy_async()
+                except asyncio.CancelledError:
+                    return
+                finally:
+                    if self._refresh_ui_task is task:
+                        self._refresh_ui_task = None
+                        self._refresh_ui_pending = False
+                return
             try:
                 await next_update()
             finally:
@@ -81,11 +104,26 @@ def host(monkeypatch, request):
                 )
             await asyncio.get_running_loop().run_in_executor(self._hierarchy_executor, background)
 
+        async def _generate_hierarchy_async(self):
+            if self._hierarchy_executor is None:
+                self._hierarchy_executor = ThreadPoolExecutor(
+                    max_workers=1, thread_name_prefix="robot_hierarchy")
+            await asyncio.get_running_loop().run_in_executor(self._hierarchy_executor, background)
+
+        def _apply_effective_visibility(self):
+            if not self.visible:
+                if self._refresh_ui_task is not None:
+                    self._refresh_ui_task.cancel()
+                    self._refresh_ui_task = None
+                self._refresh_ui_pending = False
+
         def refresh_ui(self):
             if self.refresh_error:
                 raise self.refresh_error
             refresh_threads.append(threading.get_ident())
             self.refresh_count += 1
+            if self.on_refresh:
+                self.on_refresh()
 
         def destroy(self):
             self._stage_widget = None
@@ -121,10 +159,11 @@ def host(monkeypatch, request):
     module("omni.kit.app", get_app=lambda: SimpleNamespace(
         get_extension_manager=lambda: manager, next_update_async=next_update))
     digests = {name: compat._method_digest(getattr(RobotInspectorWindow, name))
-               for name in compat.METHOD_DIGESTS}
+               for contract in compat.SDK_CONTRACTS.values() for name in contract}
     monkeypatch.setattr(compat, "METHOD_DIGESTS", dict(digests))
     monkeypatch.setattr(compat, "SDK_CONTRACTS", {
-        supported: dict(digests) for supported in compat.SDK_CONTRACTS
+        supported: {key: digests[key] for key in contract}
+        for supported, contract in compat.SDK_CONTRACTS.items()
     })
     env = SimpleNamespace(
         compat=compat, cls=RobotInspectorWindow, owner=owner, window=owner._window,
@@ -137,6 +176,54 @@ def host(monkeypatch, request):
     for window in windows:
         if window._hierarchy_executor:
             window._hierarchy_executor.shutdown(wait=True, cancel_futures=True)
+
+
+@pytest.mark.parametrize("host", ["0.4.1"], indirect=True)
+async def test_041_cancelled_reader_still_requires_executor_barrier(host):
+    await test_cancelled_caller_does_not_cancel_native_drain_or_claim_ready(host)
+    assert host.compat.status()["sdk_version"] == "0.4.1"
+    assert len(host.compat.status()["sdk_method_ast_sha256"]) == 7
+
+
+@pytest.mark.parametrize("host", ["0.4.1"], indirect=True)
+async def test_041_refresh_requests_during_refresh_are_retained(host):
+    await host.compat.ensure_safe_async()
+
+    def request_again():
+        host.window.on_refresh = None
+        host.window._schedule_refresh_ui()
+    host.window.on_refresh = request_again
+    for _ in range(5):
+        host.window._schedule_refresh_ui()
+    await host.window._refresh_ui_task
+    assert host.window.refresh_count == 2
+    assert host.refresh_threads == [threading.main_thread().ident] * 2
+    assert host.window._hierarchy_executor is None
+    assert host.window._refresh_ui_task is None and not host.window._refresh_ui_pending
+
+
+@pytest.mark.parametrize("host", ["0.4.1"], indirect=True)
+async def test_041_cancelled_old_owner_cannot_clear_reopened_refresh(host):
+    await host.compat.ensure_safe_async()
+    host.window._schedule_refresh_ui()
+    old = host.window._refresh_ui_task
+    await asyncio.sleep(0)
+    host.window.visible = False
+    host.window._apply_effective_visibility()
+    host.window.visible = True
+    host.window._schedule_refresh_ui()
+    replacement = host.window._refresh_ui_task
+    await asyncio.gather(old, return_exceptions=True)
+    assert replacement is not old
+    await replacement
+    assert host.window.refresh_count == 1
+    assert host.window._refresh_ui_task is None and not host.window._refresh_ui_pending
+
+
+@pytest.mark.parametrize("host", ["0.4.1"], indirect=True)
+@pytest.mark.parametrize("method", ["_generate_hierarchy_async", "_apply_effective_visibility"])
+async def test_041_added_contract_boundaries_reject_drift(host, method):
+    await test_each_selected_contract_fingerprint_refuses_before_patching(host, method)
 
 
 class MetadataItem:

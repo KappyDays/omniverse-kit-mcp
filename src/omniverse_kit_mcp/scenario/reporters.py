@@ -747,6 +747,12 @@ def _evidence_summary_payload(step: StepResult) -> dict[str, Any]:
                 )
                 if key in diagnostics
             }
+    elif evidence_kind == "stage_placement_validation":
+        _copy_if_present(
+            data_summary, row,
+            ("passed", "checked_count", "approximation", "settings",
+             "failed_count", "failure_codes", "failed_entries", "entries"),
+        )
     elif evidence_kind == "viewport_framing":
         _copy_if_present(
             data_summary,
@@ -797,6 +803,10 @@ def _evidence_summary_payload(step: StepResult) -> dict[str, Any]:
 
 
 def _evidence_kind(data_summary: dict[str, Any]) -> str | None:
+    if all(key in data_summary for key in (
+        "checked_count", "approximation", "entries", "container_bbox", "support_bbox",
+    )):
+        return "stage_placement_validation"
     if (
         "verification_status" in data_summary
         and (

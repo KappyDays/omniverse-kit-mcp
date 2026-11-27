@@ -12,7 +12,8 @@ import pytest
 from scripts import sync_official_asset_catalog as sync
 
 
-def test_allowlisted_env_loader_reads_only_path_keys(tmp_path: Path) -> None:
+def test_allowlisted_env_loader_reads_only_path_keys(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(sync, "PROJECT_ROOT", tmp_path)
     env_path = tmp_path / ".env"
     env_path.write_text(
         "\n".join(
@@ -46,6 +47,23 @@ def test_profile_root_uses_repo_env_kit_file(
     )
 
     assert sync.profile_root("usd-composer") == Path("C:/Apps/Composer/release")
+
+
+def test_config_discovery_uses_codex_toml_and_filters_non_path_keys(tmp_path, monkeypatch):
+    monkeypatch.setattr(sync, "PROJECT_ROOT", tmp_path)
+    instance = tmp_path / "workspaces" / "isaac" / "instance-1"
+    config_dir = instance / ".codex"
+    config_dir.mkdir(parents=True)
+    (config_dir / "config.toml").write_text(
+        '[mcp_servers.kit.env]\nISAAC_SIM_KIT_FILE="C:/Apps/Isaac/apps/full.kit"\n'
+        'SECRET_TOKEN="do-not-load"\n', encoding="utf-8",
+    )
+    (instance / ".mcp.json").write_text(json.dumps({
+        "mcpServers": {"legacy": {"env": {"USD_COMPOSER_KIT_EXE": "legacy.exe"}}},
+    }), encoding="utf-8")
+    assert sync.load_allowlisted_config_env_values() == {
+        "ISAAC_SIM_KIT_FILE": "C:/Apps/Isaac/apps/full.kit",
+    }
 
 
 def test_find_extension_dir_uses_profile_user_cache(

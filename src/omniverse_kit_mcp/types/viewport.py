@@ -21,6 +21,8 @@ class ViewportCaptureRequest:
     transparent_background: bool = False
     warmup_frames: int = 0
     return_stats: bool = False
+    output_path: str | None = None
+    overwrite: bool = False
 
 
 @dataclass(slots=True, frozen=True)
@@ -110,6 +112,8 @@ class ViewportCaptureAssertRequest:
     warmup_frames: int = 0
     min_mean: float = 8.0
     min_variance: float = 1.0
+    output_path: str | None = None
+    overwrite: bool = False
 
 
 @dataclass(slots=True, frozen=True)

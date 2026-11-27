@@ -1,4 +1,4 @@
-<!-- Parent: ../../CLAUDE.md -->
+<!-- Parent: ../../AGENTS.md -->
 <!-- Scope: parent/coordinator thread + live MCP worker thread coordination -->
 
 # Live Worker Coordination — Invariants
@@ -7,9 +7,9 @@ Parent/worker operation is a common rule for projects. Root repo thread is paren
 Coordinator, `workspaces/<app>/instance-N` thread is a live MCP worker
 Separate.
 
-⚠️ Verification warning: this parent/worker workflow is a common project rule,
-but live usage has only been verified with Codex threads so far. Non-Codex
-hosts must follow the same contract and report adapter gaps.
+This project uses Codex for parent/worker coordination. Earlier validation
+established the contract with Codex threads; those dated results do not verify
+the runtime state of a new session.
 
 This structure is not a pure token efficiency optimization. The purpose is to separate the live MCP environment,
 Separation of authority/modification responsibility, dirty diff stability, and final judgment separation. Token cost is
@@ -162,6 +162,11 @@ Milestones that the Parent can report to the user:
 - artifacts such as bbox / viewport capture
 - Blocker or parent modification required
 - final summary
+
+Continuing scene-only validations should reuse the healthy owned app under
+`process-lifecycle.md`. Cleanup releases task resources and restores Stage/settings;
+it need not stop Kit. Dispatches specify retained versus stopped final state and
+the reason for a fresh process. A worker completion is not a shutdown requirement.
 
 Parent can read and steer workers internally, but internal monitoring below
 You should not relay state to the user:

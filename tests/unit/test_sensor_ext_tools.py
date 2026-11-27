@@ -20,6 +20,7 @@ from omniverse_kit_mcp.types.sensor import (
     SensorAttachImuResult,
     SensorSetAnnotatorRequest,
     SensorSetAnnotatorResult,
+    SensorReleaseAnnotatorsRequest,
 )
 
 PROJECT = Path(__file__).resolve().parents[2]
@@ -39,6 +40,57 @@ def test_sensor_ext_tools_registered(mcp_server):
     assert "sensor_attach_contact" in names
     assert "sensor_attach_imu" in names
     assert "sensor_set_annotator" in names
+    assert "sensor_release_annotators" in names
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure", [None, "residual", "stale", "missing_contract", "wrong_scope"])
+@pytest.mark.parametrize("kind", ["camera_annotators", "rtx_lidar"])
+async def test_release_annotators_module_requires_verified_completion(failure, kind):
+    from tests.conftest import MockIsaacRestClient
+
+    client = MockIsaacRestClient()
+    if failure is not None:
+        raw = {"ok": True, "remaining_render_product": None,
+               "diagnostics": {"reason": "released", "scope": f"service_{kind}"}}
+        if failure == "residual":
+            raw["remaining_render_product"] = "/Render/StillPresent"
+        elif failure == "stale":
+            raw["diagnostics"]["reason"] = "stage_changed_release_before_save_or_close"
+        elif failure == "wrong_scope":
+            raw["diagnostics"]["scope"] = "external"
+        else:
+            raw = {"ok": True}
+        client.responses["sensor_release_annotators"] = raw
+    request = build_request(ModuleName.SENSOR, "release_annotators", {"sensor_prim": "/Camera", "resource_kind": kind})
+    assert isinstance(request, SensorReleaseAnnotatorsRequest)
+    result = await SensorModule(client).release_annotators(_meta(), request)
+    assert result.status is (ExecutionStatus.PASSED if failure is None else ExecutionStatus.FAILED)
+    assert result.data.ok is (failure is None)
+
+
+@pytest.mark.asyncio
+async def test_lidar_nonempty_data_with_failed_cleanup_is_not_passed():
+    from tests.conftest import MockIsaacRestClient
+    from omniverse_kit_mcp.types.sensor import SensorLidarGetPointCloudRequest
+
+    client = MockIsaacRestClient()
+    client.responses["sensor_lidar_get_point_cloud"] = {
+        "ok": False, "num_points": 1, "points": [[1, 2, 3]],
+        "diagnostics": {"reason": "lidar_readback_cleanup_incomplete"},
+    }
+    result = await SensorModule(client).lidar_get_point_cloud(
+        _meta(), SensorLidarGetPointCloudRequest(sensor_prim="/Lidar"),
+    )
+    assert result.status is ExecutionStatus.FAILED
+    assert result.error_code == "SENSOR_LIDAR_READBACK_INCOMPLETE"
+    assert result.data.num_points == 1
+
+
+@pytest.mark.parametrize("args", [{}, {"sensor_prim": "relative"}, {"sensor_prim": "/Camera", "all": True}])
+def test_release_annotators_rejects_ambiguous_scope(args):
+    with pytest.raises(ValueError):
+        build_request(ModuleName.SENSOR, "release_annotators", args)
 
 
 @pytest.mark.asyncio
@@ -103,6 +155,31 @@ async def test_set_annotator_attaches_multiple():
     assert isinstance(result.data, SensorSetAnnotatorResult)
     assert set(result.data.annotators) == {"rgb", "depth", "semantic_segmentation"}
     assert result.data.resolution == (640, 480)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("overrides", [
+    {"ok": False},
+    {"skipped": {"depth": "not registered"}, "annotators": ["rgb"]},
+    {"backend": "fallback_metadata:ImportError"},
+    {"render_product": "<HydraTexture object>"},
+    {"annotators": ["rgb"]},
+])
+async def test_set_annotator_incomplete_response_fails(overrides):
+    from tests.conftest import MockIsaacRestClient
+
+    client = MockIsaacRestClient()
+    raw = {"ok": True, "annotators": ["rgb", "depth"], "skipped": {},
+           "backend": "omni.replicator.core", "render_product": "/Render/Camera"}
+    raw.update(overrides)
+    client.responses["sensor_set_annotator"] = raw
+    result = await SensorModule(client).set_annotator(
+        _meta(), SensorSetAnnotatorRequest("/Camera", ("rgb", "depth")),
+    )
+    assert not result.ok and result.status is ExecutionStatus.FAILED
+    assert result.error_code == "SENSOR_ANNOTATOR_SETUP_INCOMPLETE"
+    assert result.data and not result.data.ok
+    assert result.data.diagnostics["reason"] == "annotator_setup_incomplete"
 
 
 def test_action_registry_phase_g_sensor_builders():
@@ -271,7 +348,7 @@ def test_lidar_request_model_rejects_excessive_wait():
         )
 
 
-def test_lidar_cache_discard_invalidates_existing_runtime():
+def test_lidar_cache_discard_preserves_unverified_runtime():
     service_module = _load_validation_sensor_service()
     service = service_module.SensorService()
 
@@ -284,10 +361,11 @@ def test_lidar_cache_discard_invalidates_existing_runtime():
     cached = CachedLidar()
     service._lidar_instances["/World/Robot/TopLidar"] = cached
 
-    service._discard_cached_lidar_instance("/World/Robot/TopLidar")
+    with pytest.raises(RuntimeError, match="ownership_unverified"):
+        service._discard_cached_lidar_instance("/World/Robot/TopLidar")
 
-    assert cached.invalidated is True
-    assert "/World/Robot/TopLidar" not in service._lidar_instances
+    assert cached.invalidated is False
+    assert service._lidar_instances["/World/Robot/TopLidar"] is cached
 
 
 def test_lidar_gmo_num_elements_from_keys_uses_largest_value():

@@ -1,0 +1,35 @@
+#usda 1.0
+(
+    customLayerData = {
+        string asset_layout = '{"root": "/AssetLayout_e62b7b08754e", "config": {"asset_url": "https://omniverse-content-staging.s3.us-west-2.amazonaws.com/Assets/simready_content/common_assets/props/appleseed_coffeetable/appleseed_coffeetable.usd", "rows": 1, "columns": 1, "gap_x_m": 0.4000000059604645, "gap_y_m": 0.5, "yaw_deg": 0.0, "origin_x_m": 5.0, "origin_y_m": 0.0, "ground_z_m": 0.0, "preview_light": false}, "status": "ready", "report": {"count": 1, "asset_url": "https://omniverse-content-staging.s3.us-west-2.amazonaws.com/Assets/simready_content/common_assets/props/appleseed_coffeetable/appleseed_coffeetable.usd", "root": "/AssetLayout_e62b7b08754e", "source_metrics": {"meters_per_unit": 1.0, "up_axis": "Z", "units_authored": true, "up_axis_authored": true}, "stage_meters_per_unit": 1.0, "pitch_m": [1.1493000090122223, 1.818560004234314], "bounds_m": [{"min": [4.625349998474121, -0.659280002117157, 0.0], "max": [5.374650001525879, 0.659280002117157, 0.4500083920741105]}]}}'
+        string kind = "omni.mycompany.assembly_editor_proof.v1.assembly.v1.1a021ded17a14bb8a644f0580b80579b.tables"
+    }
+    defaultPrim = "AssetLayout_e62b7b08754e"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+def Xform "AssetLayout_e62b7b08754e"
+{
+    def Xform "Item_000"
+    {
+        float xformOp:rotateX = 0
+        float xformOp:rotateZ = 0
+        float3 xformOp:scale = (1, 1, 1)
+        double3 xformOp:translate = (5, 0, -8.966684106326284e-8)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ", "xformOp:rotateX", "xformOp:scale"]
+
+        def "Source" (
+            prepend inherits = </AssetLayout_e62b7b08754e/LayoutClass>
+            instanceable = true
+            prepend payload = @https://omniverse-content-staging.s3.us-west-2.amazonaws.com/Assets/simready_content/common_assets/props/appleseed_coffeetable/appleseed_coffeetable.usd@
+        )
+        {
+        }
+    }
+
+    class "LayoutClass"
+    {
+    }
+}
+

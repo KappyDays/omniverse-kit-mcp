@@ -37,6 +37,7 @@ from omniverse_kit_mcp.scenario.runner import (
     ScenarioRunner,
     _fallback_cleanup_timeout_s,
     _scenario_needs_fallback_cleanup,
+    validate_scenario_actions,
 )
 from omniverse_kit_mcp.types.scenario import (
     CompiledScenario,
@@ -56,6 +57,12 @@ _last_report_summaries: dict[str, ScenarioRunSummary] = {}
 _last_report_id: str | None = None
 
 _EVIDENCE_STEP_SPECS: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {
+    ("stage", "placement_validation_report"): (
+        "stage_placement_validation",
+        ("subject_prim_paths", "container_prim_path", "support_prim_path", "obstacle_prim_paths",
+         "checks", "include_purposes", "reference_include_purposes", "containment_axes",
+         "margin_m", "min_clearance_m", "floor_tolerance_m", "floor_axis"),
+    ),
     ("asset", "official_verify"): (
         "official_asset_verify",
         ("asset_id", "app_profile", "timeout_s"),
@@ -70,11 +77,11 @@ _EVIDENCE_STEP_SPECS: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {
     ),
     ("viewport", "capture"): (
         "visual_capture",
-        ("width", "height", "warmup_frames", "return_stats"),
+        ("width", "height", "warmup_frames", "return_stats", "output_path", "overwrite"),
     ),
     ("viewport", "capture_assert"): (
         "visual_capture",
-        ("width", "height", "warmup_frames", "min_mean", "min_variance"),
+        ("width", "height", "warmup_frames", "min_mean", "min_variance", "output_path", "overwrite"),
     ),
     ("window", "capture"): (
         "visual_capture",
@@ -82,6 +89,13 @@ _EVIDENCE_STEP_SPECS: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {
     ),
 }
 _DIAGNOSTIC_STEP_SPECS: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {
+    ("job", "status"): ("async_job_status", ("job_id", "source_step_id", "navigate_step_id", "expected_status", "min_progress", "expected_result")),
+    ("physics", "overlap_report"): (
+        "native_collider_overlap", ("prim_path", "against_prim_paths", "max_hits", "expected_overlap"),
+    ),
+    ("physics", "observe_interaction"): (
+        "physics_observation_job", ("body_prim_path", "actor_root_prim_path", "duration_s"),
+    ),
     ("asset", "official_sync_status"): (
         "official_asset_sync_status",
         ("app_profile",),
@@ -99,12 +113,21 @@ _DIAGNOSTIC_STEP_SPECS: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {
         ("asset_id", "app_profile"),
     ),
 }
+# extension.path_update changes process-local discovery, not USD or timeline.
+# It is neither a read-only diagnostic nor Stage evidence.
 _STAGE_MUTATION_STEP_SPECS: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {
+    ("viewport", "set_camera_lookat"): (
+        "camera_transform", ("eye", "target", "up", "viewport_name", "camera_path"),
+    ),
+    ("job", "cancel"): ("job_cancellation", ("job_id", "source_step_id", "allow_missing")),
     ("simulation", "stage_new"): ("stage_reset", ()),
     ("simulation", "stage_open"): ("stage_open", ("url",)),
     ("simulation", "stage_load_usd"): (
         "stage_load_usd",
         ("usd_url", "prim_path", "position", "rotation"),
+    ),
+    ("simulation", "stage_place_on_support"): (
+        "stage_place_on_support", ("prim_path", "support_prim_path", "obstacle_prim_paths", "obstacle_scope_prim_path", "obstacle_exclude_prim_paths", "max_obstacle_points", "dry_run", "preview_step_id"),
     ),
     ("simulation", "stage_create_prim"): (
         "stage_create_prim",
@@ -154,6 +177,10 @@ _STAGE_MUTATION_STEP_SPECS: dict[tuple[str, str], tuple[str, tuple[str, ...]]] =
     ("sensor", "set_annotator"): (
         "sensor_annotator_binding",
         ("sensor_prim", "annotators", "resolution"),
+    ),
+    ("sensor", "release_annotators"): (
+        "sensor_annotator_release",
+        ("sensor_prim", "resource_kind"),
     ),
     ("sensor", "set_visualization"): (
         "sensor_visualization_toggle",
@@ -237,6 +264,9 @@ _TIMELINE_CONTROL_STEP_SPECS: dict[tuple[str, str], tuple[str, tuple[str, ...]]]
     ("simulation", "wait_until"): ("wait_until", ("until_time", "timeout_s")),
 }
 _PLAY_REQUIRED_STEP_SPECS: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {
+    ("physics", "observe_interaction"): (
+        "physics_observation_job", ("body_prim_path", "actor_root_prim_path", "duration_s"),
+    ),
     ("robot", "set_joint_positions"): (
         "robot_articulation_write",
         ("prim_path", "positions"),
@@ -251,7 +281,7 @@ _PLAY_REQUIRED_STEP_SPECS: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = 
     ),
     ("robot", "drive_physics"): (
         "robot_physics_drive",
-        ("prim_path", "target_position", "duration_s"),
+        ("prim_path", "waypoints", "path_step_id", "timeout_s"),
     ),
     ("robot", "gripper_control"): (
         "robot_gripper_control",
@@ -373,6 +403,7 @@ def register_scenario_tools(
         human-readable report with data summary highlights. Set
         redact_local_paths=true before copying a live report into public
         artifacts. input_overrides substitutes scenario variables.
+        Unknown actions in any phase are rejected before execution, including cleanup.
         """
         global _last_report_id
         try:
@@ -391,6 +422,7 @@ def register_scenario_tools(
             default_fail_fast=config.scenario.default_fail_fast,
         )
 
+        validate_scenario_actions(scenario)
         if dry_run:
             plan = _scenario_plan_payload(scenario)
             return json.dumps(
@@ -425,7 +457,9 @@ def register_scenario_tools(
     ) -> str:
         """Compile scenario YAML and show execution plan without running it.
 
-        input_overrides substitutes scenario variables.
+        input_overrides substitutes scenario variables. UI actions report required
+        extensions and explicit recovery guidance; runtime state is not checked.
+        Unknown actions are rejected with the step and a suggested supported name.
         """
         safe_path = _resolve_safe_path(scenario_path, config.scenario.scenarios_dir)
         raw = load_scenario(safe_path)
@@ -437,6 +471,7 @@ def register_scenario_tools(
             default_fail_fast=config.scenario.default_fail_fast,
         )
 
+        validate_scenario_actions(scenario)
         plan = _scenario_plan_payload(scenario)
         return json.dumps(plan, indent=2, ensure_ascii=False)
 
@@ -535,17 +570,26 @@ def _scenario_plan_payload(scenario: CompiledScenario) -> dict[str, Any]:
     diagnostic_steps = _plan_diagnostic_steps(phases)
     evidence_steps = _plan_evidence_steps(phases)
     retry_steps = _plan_retry_steps(phases)
+    extension_dependencies = _plan_extension_dependencies(phases)
     simulation_state_steps = _plan_simulation_state_steps(phases)
     timeline_control_steps = _plan_timeline_control_steps(phases)
     simulation_state_summary = _plan_simulation_state_summary(
         simulation_state_steps,
         timeline_control_steps,
     )
+    stopped_steps = [
+        {"phase": phase, "id": step["id"], "module": step["module"], "action": step["action"]}
+        for phase, steps in phases.items() for step in steps
+        if (step["module"], step["action"]) == ("simulation", "stage_place_on_support")
+    ]
+    if stopped_steps:
+        simulation_state_summary.update(requires_stopped=True, requires_stopped_steps=stopped_steps)
     live_validation_checklist = _plan_live_validation_checklist(
         stage_mutation_summary=stage_mutation_summary,
         diagnostic_steps=diagnostic_steps,
         evidence_steps=evidence_steps,
         simulation_state_summary=simulation_state_summary,
+        extension_dependencies=extension_dependencies,
     )
     return {
         "scenario_id": scenario.scenario_id,
@@ -570,6 +614,7 @@ def _scenario_plan_payload(scenario: CompiledScenario) -> dict[str, Any]:
             simulation_state_summary=simulation_state_summary,
             live_validation_checklist=live_validation_checklist,
             retry_steps=retry_steps,
+            extension_dependencies=extension_dependencies,
         ),
         "simulation_state_summary": simulation_state_summary,
         "live_validation_checklist": live_validation_checklist,
@@ -672,6 +717,8 @@ def _plan_stage_mutation_steps(
     mutation_steps: list[dict[str, Any]] = []
     for phase, steps in phases.items():
         for step in steps:
+            if (step["module"], step["action"]) == ("simulation", "stage_place_on_support") and step.get("args", {}).get("dry_run", True) is True:
+                continue
             spec = _STAGE_MUTATION_STEP_SPECS.get((step["module"], step["action"]))
             if spec is None:
                 continue
@@ -792,6 +839,37 @@ def _plan_simulation_state_summary(
     }
 
 
+def _plan_extension_dependencies(
+    phases: dict[str, list[dict[str, Any]]],
+) -> list[dict[str, Any]]:
+    # These actions import ui_test in UiService, directly or via ui_run_and_wait.
+    # Declared activate steps are intentions, never evidence of runtime state.
+    required_by = [
+        {"phase": phase, "step_id": step["id"], "action": step["action"]}
+        for phase, steps in phases.items()
+        for step in steps
+        if step["module"] == "extension"
+        and step["action"] in {"get_ui_tree", "ui_invoke", "ui_run_and_wait"}
+    ]
+    if not required_by:
+        return []
+    return [{
+        "ext_id": "omni.kit.ui_test",
+        "runtime_state": "not_checked",
+        "gui_required": True,
+        "required_by": required_by,
+        "check": {"tool": "extension_get_info", "args": {"ext_id": "omni.kit.ui_test"}},
+        "pass_condition": "extension_get_info succeeds and reports enabled=true; GUI is available",
+        "if_disabled": {
+            "tool": "extension_activate", "args": {"ext_id": "omni.kit.ui_test"},
+            "condition": "installed but disabled; explicitly activate, then repeat the check",
+        },
+        "if_missing": "stop and report dependency unavailable; do not implicitly install or download",
+        "if_check_fails": "inspect the error before deciding installed/enabled state; do not execute UI steps",
+        "restore": "record initial state; restore only activation changes owned by this run using app UI or full-profile extension_deactivate",
+    }]
+
+
 def _plan_preflight_requirements(
     *,
     scenario_tags: tuple[str, ...],
@@ -799,6 +877,7 @@ def _plan_preflight_requirements(
     simulation_state_summary: dict[str, Any],
     live_validation_checklist: dict[str, Any],
     retry_steps: list[dict[str, Any]],
+    extension_dependencies: list[dict[str, Any]],
 ) -> dict[str, Any]:
     runtime_checks = [
         "tool_profile",
@@ -817,6 +896,15 @@ def _plan_preflight_requirements(
             ]
         )
     return {
+        "extensions": {
+            "required": bool(extension_dependencies),
+            "items": extension_dependencies,
+        },
+        **({"stopped_timeline": {
+            "required": True,
+            "check": "simulation_get_status.is_stopped=true before placement; assets and MCP jobs idle",
+            "runtime_state": "not_checked",
+        }} if simulation_state_summary.get("requires_stopped") else {}),
         "runtime_info": {
             "required": True,
             "checks": runtime_checks,
@@ -850,6 +938,7 @@ def _plan_live_validation_checklist(
     diagnostic_steps: list[dict[str, Any]],
     evidence_steps: list[dict[str, Any]],
     simulation_state_summary: dict[str, Any],
+    extension_dependencies: list[dict[str, Any]],
 ) -> dict[str, Any]:
     log_capture_recommended = bool(
         diagnostic_steps
@@ -886,6 +975,13 @@ def _plan_live_validation_checklist(
         tool="kit_app_start",
         purpose="attach_or_start_workspace_kit",
     )
+    for dependency in extension_dependencies:
+        append_step(
+            phase="preflight",
+            tool=dependency["check"]["tool"],
+            args=dependency["check"]["args"],
+            purpose="check_required_extension_before_ui_steps",
+        )
     append_step(
         phase="preflight",
         tool="simulation_get_status",

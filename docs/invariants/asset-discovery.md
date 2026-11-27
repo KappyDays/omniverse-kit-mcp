@@ -1,4 +1,4 @@
-<!-- Parent: ../../CLAUDE.md -->
+<!-- Parent: ../../AGENTS.md -->
 <!-- Scope: Build scene / select asset (add robot·character·environment·prop·simready) Required knowledge before starting work -->
 # Asset Discovery — Invariants
 
@@ -12,6 +12,11 @@ user-facing deliverables;
 This document follows Validation Rule **R1**: actual outputs use actual assets,
 while controlled prototype/test/demo fixtures may use primitives. Operationalize
 with **entry workflow**, not validation.
+
+Reusing a user's authored USD document is a separate source-selection path:
+record its origin and preserve its dependencies, then follow the authored-file
+boundary in [USD load](usd-load.md). This does not authorize replacing catalog
+assets with downloaded caches or presenting primitive fixtures as real assets.
 
 ## Discovery workflow (4 steps)
 
@@ -126,6 +131,6 @@ make it successful
 - Catalog SoT entry point + format convention: `docs/assets/isaac/asset_inventory.md` (+ `assets/*.md`)
 - Load safety conditions (deadlock prevention baseline): `docs/invariants/usd-load.md`
 - Visual verification (Read duty after capture, R3): `docs/invariants/visual-validation.md`
-- Character T-pose prevention / BehaviorAgent·IRA constraint: `src/omniverse_kit_mcp/modules/CLAUDE.md`
-- asset_search tool registration / caveat: `src/omniverse_kit_mcp/tools/CLAUDE.md` (Asset group)
-- URL 404 / inventory update skill: `.claude/skills/omniverse-asset-inventory-sync/SKILL.md`
+- Character T-pose prevention / BehaviorAgent·IRA constraint: `src/omniverse_kit_mcp/modules/AGENTS.md`
+- asset_search tool registration / caveat: `src/omniverse_kit_mcp/tools/AGENTS.md` (Asset group)
+- URL 404 / inventory update skill: `.agents/skills/omniverse-asset-inventory-sync/SKILL.md`

@@ -291,11 +291,162 @@ async def bound_session(kit, task="obstacle_brake"):
     return session
 
 
+def _guarded_config():
+    return {"robot_path": "/World/UserRobot", "fixture_paths": ["/World/UserFixture"],
+            "placement_checks": [{"subject_prim_paths": ["/World/UserRobot"],
+                                  "obstacle_prim_paths": ["/World/UserFixture"], "min_clearance_m": 0.25}]}
+
+
+def _placement_stub(kit, monkeypatch):
+    state = {"passed": True, "calls": 0}
+
+    def report(stage, checks):
+        assert stage is kit.stage and checks[0].min_clearance_m == 0.25
+        state["calls"] += 1
+        return {"required": True, "passed": state["passed"], "approximation": "usd_world_aabb",
+                "checks": [{"passed": state["passed"], "reason": "layout changed"}]}
+
+    monkeypatch.setattr(kit.scene, "placement_report", report, raising=False)
+    return state
+
+
+@pytest.mark.asyncio
+async def test_placement_setup_pass_is_not_authorization_for_changed_bind(kit, monkeypatch):
+    state = _placement_stub(kit, monkeypatch)
+    monkeypatch.setattr(kit.compat, "require_safe", lambda: None)
+    report = kit.runtime.preflight_setup("obstacle_brake", _guarded_config())
+    assert report["placement"]["phase"] == "setup" and report["placement"]["passed"]
+    assert not kit.stream.active and not kit.runtime._sessions
+    state["passed"] = False
+    session = kit.runtime.TaskSession("obstacle_brake")
+    with pytest.raises(RuntimeError, match="Placement blocked: layout changed"):
+        await session.spawn(_guarded_config())
+    assert state["calls"] == 2
+    assert session.snapshot()["placement_preflight"]["phase"] == "bind"
+    assert not session.snapshot()["placement_preflight"]["passed"]
+    assert not kit.stage.GetPrimAtPath(session.root) and not kit.stream.active
+
+
+@pytest.mark.asyncio
+async def test_placement_start_rechecks_changed_scene_and_preserves_ready_station(kit, monkeypatch):
+    state = _placement_stub(kit, monkeypatch)
+    session = kit.runtime.TaskSession("obstacle_brake")
+    await session.spawn(_guarded_config())
+    assert state["calls"] == 1
+    state["passed"] = False
+    kit.mode = "playing"
+    with pytest.raises(RuntimeError, match="Placement blocked: layout changed"):
+        await session.start()
+    assert session.state == "ready" and session.robot is None and kit.runtime._running is None
+    assert not kit.physics.active and not kit.contacts.active
+    assert session.snapshot()["placement_preflight"]["phase"] == "start"
+    state["passed"] = True
+    session.observe = lambda: kit.engine.Observation(front_range=1.0)
+    await session.start()
+    assert state["calls"] == 4  # Bind, refused Start, and two fresh Start checks.
+    assert session.state == "running"
+    assert session.snapshot()["placement_preflight"]["phase"] == "start_before_commands"
+    assert session.snapshot()["placement_preflight"]["requirements"][0]["min_clearance_m"] == 0.25
+    session.stop()
+
+
+@pytest.mark.asyncio
+async def test_placement_rechecks_after_async_preparation_before_motor_initialization(kit, monkeypatch):
+    state = _placement_stub(kit, monkeypatch)
+    session = kit.runtime.TaskSession("obstacle_brake")
+    await session.spawn(_guarded_config())
+
+    async def changed():
+        state["passed"] = False
+
+    kit.next_update = changed
+    kit.mode = "playing"
+    with pytest.raises(RuntimeError, match="Placement blocked: layout changed"):
+        await session.start()
+    assert state["calls"] == 3
+    assert session.robot is None and kit.runtime._running is None
+    assert not kit.contacts.active and not kit.physics.active
+    assert session.snapshot()["placement_preflight"]["phase"] == "start_before_commands"
+
+
 def test_snapshot_version_matches_packaged_release_manifest(kit):
     manifest = SOURCE.parents[2] / "config/extension.toml"
     with manifest.open("rb") as stream:
         release_version = tomllib.load(stream)["package"]["version"]
     assert kit.runtime.TaskSession("press_button").snapshot()["version"] == release_version
+
+
+@pytest.mark.parametrize("bind", [False, True])
+def test_setup_preflight_does_not_create_station_or_subscriptions(kit, monkeypatch, bind):
+    calls = []
+    monkeypatch.setattr(kit.compat, "require_safe", lambda: calls.append("guard"))
+    monkeypatch.setattr(kit.scene, "validate_demo_placement", lambda *args: calls.append("placement"), raising=False)
+    config = {"robot_path": "/World/UserRobot", "fixture_paths": ["/World/UserFixture"]} if bind else {}
+    before = dict(kit.stage.prims)
+    report = kit.runtime.preflight_setup("obstacle_brake", config)
+    assert report["status"] == "checks_passed" and report["first_blocker"] is None
+    assert report["mode"] == ("bind" if bind else "demo")
+    assert report["not_checked"] and report["configuration"]["speed"] == .16
+    assert calls == (["guard"] if bind else ["guard", "placement"])
+    assert len(kit.validations) == int(bind)
+    assert not kit.runtime._sessions and not kit.stream.active and not kit.physics.active
+    assert kit.stage.prims == before and kit.runtime._spawning is None and kit.runtime._running is None
+
+
+@pytest.mark.parametrize("problem", ["playing", "loading", "spawning", "running", "owned", "retained", "disposed", "invalid_config"])
+def test_setup_preflight_returns_first_blocker_without_claiming_state(kit, monkeypatch, problem):
+    monkeypatch.setattr(kit.compat, "require_safe", lambda: pytest.fail("must reject prerequisites first"))
+    config = {"robot_path": "/World/UserRobot", "fixture_paths": ["/World/UserFixture"]}
+    session = None
+    if problem == "playing":
+        kit.mode = "playing"
+    elif problem == "loading":
+        kit.assets_busy = True
+    elif problem == "spawning":
+        kit.runtime._spawning = object()
+    elif problem == "running":
+        kit.runtime._running = object()
+    elif problem == "invalid_config":
+        config["speed"] = 12
+    else:
+        existing = kit.runtime.TaskSession("obstacle_brake")
+        if problem == "owned":
+            existing.stage, existing.robot_path = kit.stage, "/World/UserRobot"
+        else:
+            session = existing
+            if problem == "retained":
+                session.state = "ready"
+            else:
+                session._disposed = True
+    before = set(kit.runtime._sessions), dict(kit.stage.prims), kit.runtime._spawning, kit.runtime._running
+    result = kit.runtime.preflight_setup("obstacle_brake", config, session=session)
+    assert result["status"] == "blocked" and result["first_blocker"]["check"] == "spawn_prerequisites"
+    assert result["first_blocker"]["message"] and not result["passed_checks"]
+    assert (set(kit.runtime._sessions), kit.stage.prims, kit.runtime._spawning, kit.runtime._running) == before
+    assert not kit.stream.active and not kit.validations
+
+
+@pytest.mark.parametrize("step", ["inspector_guard", "binding_structure"])
+def test_setup_preflight_keeps_validator_failure_and_does_not_prepare_sdk(kit, monkeypatch, step):
+    def fail(*args): raise RuntimeError("specific failure")
+    monkeypatch.setattr(kit.compat, "require_safe", fail if step == "inspector_guard" else lambda: None)
+    monkeypatch.setattr(kit.compat, "ensure_safe_async", lambda: pytest.fail("check must not install or prepare"))
+    monkeypatch.setattr(kit.scene, "validate_binding", fail)
+    result = kit.runtime.preflight_setup("obstacle_brake", {"robot_path":"/World/UserRobot", "fixture_paths":["/World/UserFixture"]})
+    assert result["first_blocker"] == {"check":step,"message":"specific failure"}
+    assert not kit.runtime._sessions and not kit.stream.active
+
+
+@pytest.mark.asyncio
+async def test_setup_check_is_never_a_cached_spawn_authorization(kit, monkeypatch):
+    monkeypatch.setattr(kit.compat, "require_safe", lambda: None)
+    config = {"robot_path":"/World/UserRobot", "fixture_paths":["/World/UserFixture"]}
+    assert kit.runtime.preflight_setup("obstacle_brake", config)["status"] == "checks_passed"
+    kit.mode = "playing"
+    session = kit.runtime.TaskSession("obstacle_brake")
+    with pytest.raises(RuntimeError, match="STOP"):
+        await session.spawn(config)
+    assert session.state == "empty" and session.stage is None and not kit.stream.active
 
 
 @pytest.mark.asyncio
@@ -826,6 +977,42 @@ async def test_cleanup_retires_sdk_views_before_usd_deletion(kit, monkeypatch):
     session.cleanup()
     assert kit.stage.GetPrimAtPath("/World/UserRobot")
     assert kit.stage.GetPrimAtPath("/World/UserFixture")
+
+
+@pytest.mark.parametrize("residue", [False, True])
+async def test_cleanup_renews_identity_only_for_preserved_residue(kit, monkeypatch, residue):
+    session = await bound_session(kit)
+    old_owner, old_root = session.owner, session.root
+    original = kit.scene.delete_owned
+
+    def delete(stage, root, owner):
+        original(stage, root, owner)
+        return residue
+
+    monkeypatch.setattr(kit.scene, "delete_owned", delete)
+    session.cleanup()
+    assert (session.owner != old_owner) is residue
+    assert (session.root != old_root) is residue
+    assert session.root == f"/World/Workcell_{session.task_id}_{session.owner[:8]}"
+    assert session.state == "empty" and session.stage is None
+    assert kit.deleted[-1][1:] == (old_root, old_owner)
+    # The same session can be used again without claiming a preserved old path.
+    await session.spawn({})
+    assert session.state == "ready"
+    assert kit.stage.GetPrimAtPath(session.root).GetCustomDataByKey("workcellOwner") == session.owner
+
+
+async def test_cleanup_failure_preserves_identity_for_retry(kit, monkeypatch):
+    session = await bound_session(kit)
+    original = session.owner, session.root, session.stage, session.state
+
+    def refuse(*_):
+        raise ValueError("foreign opinions")
+
+    monkeypatch.setattr(kit.scene, "delete_owned", refuse)
+    with pytest.raises(ValueError, match="foreign opinions"):
+        session.cleanup()
+    assert (session.owner, session.root, session.stage, session.state) == original
 
 
 @pytest.fixture

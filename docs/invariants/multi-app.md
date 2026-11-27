@@ -1,4 +1,4 @@
-<!-- Parent: ../../CLAUDE.md -->
+<!-- Parent: ../../AGENTS.md -->
 <!-- Scope: Immutable rules of multi-app / multi-instance architecture — Must read when adding a new profile -->
 # Multi-App × Multi-Instance — Invariants
 

@@ -1,0 +1,19 @@
+[package]
+version = "0.1.0"
+title = "Selected Layout Proof"
+description = "Configured independent static asset layout workflow."
+category = "Scene"
+readme = "README.md"
+
+[dependencies]
+"omni.kit.uiapp" = {}
+"omni.ui" = {}
+"omni.usd" = {}
+"omni.timeline" = {}
+"omni.kit.commands" = {}
+"omni.kit.async_engine" = {}
+"omni.kit.viewport.utility" = {}
+"omni.kit.menu.utils" = {}
+
+[[python.module]]
+name = "omni.mycompany.selected_layout_proof"

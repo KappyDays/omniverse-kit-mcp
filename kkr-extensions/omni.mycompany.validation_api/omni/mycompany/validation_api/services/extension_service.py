@@ -4,15 +4,28 @@ from __future__ import annotations
 
 from typing import Any
 
+from .extension_imports import ExtensionImports
+from .extension_paths import ExtensionPaths
+
 
 class ExtensionService:
     """Manages validation_api state and Kit extension lifecycle operations."""
 
     def __init__(self) -> None:
+        self._paths = ExtensionPaths()
         self._busy = False
         self._last_operation: str | None = None
         self._last_error: str | None = None
         self._state_version = 0
+
+    async def path_update(self, extension_path: str, remove: bool = False, dry_run: bool = True) -> dict[str, Any]:
+        import omni.ext
+        import omni.kit.app
+
+        app = omni.kit.app.get_app()
+        manager = app.get_extension_manager()
+        return await self._paths.update(manager, omni.ext.ExtensionPathType.DIRECT_PATH, extension_path,
+                                       remove=remove, dry_run=dry_run, tick=app.next_update_async)
 
     def get_state(self) -> dict[str, Any]:
         return {
@@ -114,7 +127,7 @@ class ExtensionService:
 
         if not ext_id:
             raise ValueError("ext_id is required")
-        if ext_id in self._SELF_RELOAD_BLOCKLIST:
+        if ext_id.split("-", 1)[0] in self._SELF_RELOAD_BLOCKLIST:
             raise ValueError(
                 f"extension '{ext_id}' serves this REST request and cannot self-reload; "
                 "use kit_app_restart"
@@ -125,14 +138,18 @@ class ExtensionService:
         except Exception as exc:  # noqa: BLE001
             raise RuntimeError(f"ExtensionManager unavailable: {exc}") from exc
 
+        imports = ExtensionImports(manager, ext_id)
         was_enabled = bool(manager.is_extension_enabled(ext_id))
+        imports.prepare_disable()
         if was_enabled:
-            manager.set_extension_enabled_immediate(ext_id, False)
+            if not manager.set_extension_enabled_immediate(ext_id, False):
+                raise ValueError(f"Extension '{ext_id}' failed to disable; no Python modules were purged")
+        imports.finish_disable()
 
         # Purge the ext module tree (ext_id == [[python.module]] name in this repo).
         purged = [
             key for key in list(sys.modules)
-            if key == ext_id or key.startswith(ext_id + ".")
+            if key == imports.name or key.startswith(imports.name + ".")
         ]
         for key in purged:
             del sys.modules[key]
@@ -143,6 +160,16 @@ class ExtensionService:
                 f"extension '{ext_id}' failed to re-enable after purge — "
                 "check --ext-folder and the extension.toml manifest"
             )
+        if not manager.is_extension_enabled(ext_id):
+            raise RuntimeError(f"Extension '{ext_id}' did not remain enabled after reload")
+        try:
+            imports.verify_loaded_paths()
+        except RuntimeError as exc:
+            try:
+                await self.deactivate(ext_id)
+            except Exception as cleanup_exc:  # noqa: BLE001
+                raise RuntimeError(f"{exc}; failed to disable the stale extension: {cleanup_exc}") from exc
+            raise RuntimeError(f"{exc}; the stale extension was disabled") from exc
 
         return {
             "ok": True,
@@ -164,7 +191,8 @@ class ExtensionService:
         ``was_enabled=False`` and the operation succeeds. Python module
         imports survive the deactivate (Kit does not forcibly unload) —
         callers that need a clean re-import should pair with
-        ``activate(ext_id, reload=True)``.
+        ``reload_clean(ext_id)``. Native importer paths are reconciled while
+        disabled so a later enable at a different directory can import correctly.
         """
         import omni.kit.app  # lazy
 
@@ -176,13 +204,16 @@ class ExtensionService:
         if not ext_id:
             raise ValueError("ext_id is required")
 
+        imports = ExtensionImports(manager, ext_id)
         was_enabled = bool(manager.is_extension_enabled(ext_id))
+        imports.prepare_disable()
         if was_enabled:
             if not manager.set_extension_enabled_immediate(ext_id, False):
                 raise ValueError(
                     f"extension '{ext_id}' failed to disable — "
                     "may be locked by dependent extensions"
                 )
+        imports.finish_disable()
         return {
             "ok": True,
             "ext_id": ext_id,

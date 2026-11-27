@@ -31,14 +31,18 @@ _DENOISER_OP_MAP = {"auto": 3, "DLSS": 4, "NRD": 5, "off": 0}
 # on every subsequent Kit startup (baked into user.config.json until
 # manually removed). We therefore target the per-viewport guide path
 # Kit actually uses to track axis-gizmo visibility.
-_OVERLAY_KEY_GRIDLINES = "/persistent/app/viewport/grid/enabled"
 _OVERLAY_KEY_STATS = "/rtx/stats/enable"
 
 
-def _axis_key_for_viewport(viewport_name: str) -> str:
-    """Axis gizmo visibility is stored per-viewport under ``guide/axis/visible``."""
-    safe = viewport_name or "Viewport"
-    return f"/persistent/app/viewport/{safe}/Viewport0/guide/axis/visible"
+def _guide_key_for_viewport(viewport_name: str, guide: str) -> str:
+    """Resolve the named viewport's actual guide setting, as Kit's Display menu does."""
+    from omni.kit.viewport.utility import get_viewport_from_window_name
+
+    viewport = get_viewport_from_window_name(viewport_name)
+    viewport_id = getattr(viewport, "id", None)
+    if not viewport_id:
+        raise ValueError(f"Viewport not found: {viewport_name}")
+    return f"/persistent/app/viewport/{viewport_id}/guide/{guide}/visible"
 
 
 class ViewportRenderService:
@@ -83,12 +87,24 @@ class ViewportRenderService:
         viewport_name = request.get("viewport_name", "Viewport")
         overlay = request["overlay"]
         visible = bool(request.get("visible", True))
+        visibility_scope = "viewport"
+        legacy_grid_enabled = False
         if overlay == "gridlines":
-            key = _OVERLAY_KEY_GRIDLINES
+            key = _guide_key_for_viewport(viewport_name, "grid")
+            from omni.kit.app import get_app
+
+            legacy_grid_enabled = get_app().get_extension_manager().is_extension_enabled(
+                "omni.kit.viewport.legacy_gizmos"
+            )
+            if legacy_grid_enabled:
+                # LegacyGridScene forwards its guide key to a global setting;
+                # Kit then broadcasts that setting to every viewport.
+                visibility_scope = "all_viewports"
         elif overlay == "stats":
             key = _OVERLAY_KEY_STATS
+            visibility_scope = "all_viewports"
         elif overlay == "axis":
-            key = _axis_key_for_viewport(viewport_name)
+            key = _guide_key_for_viewport(viewport_name, "axis")
         else:
             raise ValueError("overlay must be gridlines | axis | stats")
         carb.settings.get_settings().set(key, visible)
@@ -98,6 +114,10 @@ class ViewportRenderService:
             "overlay": overlay,
             "visible": visible,
             "setting_path": key,
+            "diagnostics": {
+                "visibility_scope": visibility_scope,
+                "legacy_grid_enabled": legacy_grid_enabled,
+            },
         }
 
     async def set_fov(self, request: dict[str, Any]) -> dict[str, Any]:
@@ -112,7 +132,7 @@ class ViewportRenderService:
 
         viewport_name = request.get("viewport_name", "Viewport")
         fov_deg = float(request["fov_deg"])
-        if fov_deg <= 0 or fov_deg >= 180:
+        if not math.isfinite(fov_deg) or fov_deg <= 0 or fov_deg >= 180:
             raise ValueError("fov_deg must be in (0, 180)")
 
         stage = omni.usd.get_context().get_stage()
@@ -139,9 +159,7 @@ class ViewportRenderService:
             float(horiz_aperture_attr.Get()) if horiz_aperture_attr.IsValid() else 20.955
         )
         focal_length = (horiz_aperture / 2.0) / math.tan(math.radians(fov_deg) / 2.0)
-        focal_attr = camera_prim.GetAttribute("focalLength")
-        if focal_attr.IsValid():
-            focal_attr.Set(focal_length)
+        _set_camera_focal_length(stage, camera_prim, focal_length)
         return {
             "ok": True,
             "viewport_name": viewport_name,
@@ -154,21 +172,22 @@ class ViewportRenderService:
     async def set_camera_lookat(self, request: dict[str, Any]) -> dict[str, Any]:
         """Author a camera's world transform from eye/target/up (deadlock-safe).
 
-        Runs on the REST handler path and writes only ``xformOp:transform`` —
-        same proven-safe class as ``set_fov``'s focalLength write. NOT the
-        ``kit_python_run`` main-thread path that deadlocked in the office session.
+        Uses Kit's transform command for session-owned camera ops, converts the
+        requested world pose into parent space, then verifies the composed pose.
         Default target is the viewport's active camera (Perspective included);
         pass ``camera_path`` to author a specific (e.g. authored) camera.
         """
         import omni.kit.app
+        import omni.kit.commands
         import omni.usd
-        from pxr import Gf, UsdGeom
+        from pxr import Gf, Usd, UsdGeom
 
         viewport_name = request.get("viewport_name", "Viewport")
         eye = [float(v) for v in request["eye"]]
         target = [float(v) for v in request["target"]]
         up = [float(v) for v in request.get("up", [0.0, 0.0, 1.0])]
         explicit = request.get("camera_path")
+        _validate_lookat_vectors(eye, target, up)
 
         stage = omni.usd.get_context().get_stage()
         if stage is None:
@@ -192,14 +211,30 @@ class ViewportRenderService:
         view = Gf.Matrix4d().SetLookAt(Gf.Vec3d(*eye), Gf.Vec3d(*target), Gf.Vec3d(*up))
         cam_to_world = view.GetInverse()
 
+        if not camera_prim.IsA(UsdGeom.Camera):
+            raise ValueError(f"Prim is not a Camera: {camera_path}")
         xform = UsdGeom.Xformable(camera_prim)
-        xform.ClearXformOpOrder()  # reset to a single transform op (op-order safe)
-        xform.AddTransformOp().Set(cam_to_world)
+        time_code = Usd.TimeCode.Default()
+        parent = (Gf.Matrix4d(1.0) if xform.GetResetXformStack()
+                  else xform.ComputeParentToWorldTransform(time_code))
+        if not math.isfinite(parent.GetDeterminant()) or abs(parent.GetDeterminant()) < 1e-12:
+            raise ValueError("Camera parent transform is singular")
+        local_transform = cam_to_world * parent.GetInverse()
+        # Same command used by ViewportCameraState. It preserves existing ops
+        # and targets their session layer when they are authored there.
+        command = omni.kit.commands.create(
+            "TransformPrimCommand", path=camera_path,
+            new_transform_matrix=local_transform, time_code=time_code,
+        )
+        command.do()
 
         # Let the viewport pick up the new transform for a subsequent capture.
         app = omni.kit.app.get_app()
         for _ in range(2):
             await app.next_update_async()
+        actual = xform.ComputeLocalToWorldTransform(time_code)
+        if not Gf.IsClose(actual, cam_to_world, 1e-4):
+            raise RuntimeError("Camera world pose did not match the request after authoring")
 
         return {
             "ok": True,
@@ -238,11 +273,15 @@ class ViewportRenderService:
             omni.usd.get_context().get_selection().set_selected_prim_paths([prim_path], True)
 
         app = omni.kit.app.get_app()
-        if viewport is not None:
+        if viewport is not None and (camera_path is None
+                or str(getattr(viewport, "camera_path", "")) == str(camera_path)):
             try:
                 from omni.kit.viewport.utility import frame_viewport_prims
 
-                frame_viewport_prims(viewport, prim_paths=[prim_path])
+                # Kit's explicit-target API uses ``prims``. A signature mismatch
+                # must not silently turn select=False into selection framing.
+                if not frame_viewport_prims(viewport, prims=[prim_path]):
+                    raise RuntimeError("Kit could not frame the requested prim")
                 for _ in range(2):
                     await app.next_update_async()
                 return _focus_response(
@@ -259,7 +298,11 @@ class ViewportRenderService:
             try:
                 from omni.kit.viewport.utility import frame_viewport_selection
 
-                frame_viewport_selection(viewport)
+                selection = omni.usd.get_context().get_selection()
+                if not select or selection.get_selected_prim_paths() != [prim_path]:
+                    raise RuntimeError("Selection framing does not target the requested prim")
+                if not frame_viewport_selection(viewport):
+                    raise RuntimeError("Kit could not frame the requested selection")
                 for _ in range(2):
                     await app.next_update_async()
                 return _focus_response(
@@ -283,8 +326,28 @@ class ViewportRenderService:
         if not camera_path:
             raise ValueError("No camera prim found for viewport focus fallback.")
 
+        camera_prim = stage.GetPrimAtPath(str(camera_path))
+        if not camera_prim or not camera_prim.IsA(UsdGeom.Camera):
+            raise ValueError(f"Prim is not a Camera: {camera_path}")
+        if not math.isfinite(padding) or padding < 1.0:
+            raise ValueError("Focus fallback padding must be finite and at least 1")
+        if not all(math.isfinite(v) for key in ("bbox_min", "bbox_max") for v in bounds[key]):
+            raise ValueError("Focus target must have finite world bounds")
+        aspect = None
+        if viewport is not None:
+            width, height = viewport.resolution
+            if width <= 0 or height <= 0:
+                raise ValueError("Viewport resolution must be positive")
+            aspect = float(width) / float(height)
+        # Keep the authored lens; fit its narrower filmback/viewport cone.
+        # A fixed multiple of radius clips telephoto and shifted cameras.
+        lens = _framing_lens(camera_prim, None, aspect)
+        radius = bounds["radius"]
+        distance = max(radius * padding / math.sin(lens["half_angle"]),
+                       radius * padding + lens["near"])
+        if distance + radius > lens["far"]:
+            raise ValueError("Focus target exceeds the camera's far clipping plane")
         forward = _camera_forward(stage, str(camera_path), Gf, Usd, UsdGeom)
-        distance = max(bounds["radius"] * padding * 2.5, 1.0)
         target_vec = Gf.Vec3d(*bounds["target"])
         eye_vec = target_vec - forward * distance
         up = _safe_up_for_forward(forward)
@@ -336,6 +399,8 @@ class ViewportRenderService:
 
     async def frame_prims(self, request: dict[str, Any]) -> dict[str, Any]:
         import omni.usd
+        from pxr import UsdGeom
+        from omni.kit.viewport.utility import get_viewport_from_window_name
 
         viewport_name = request.get("viewport_name", "Viewport")
         prim_paths = list(request.get("prim_paths", []))
@@ -345,16 +410,42 @@ class ViewportRenderService:
         margin = float(request.get("margin", 0.15))
         view_direction = [float(v) for v in request.get("view_direction", [1.0, -1.0, 0.65])]
         up = [float(v) for v in request.get("up", [0.0, 0.0, 1.0])]
+        if not math.isfinite(fov_deg) or not 0.0 < fov_deg < 180.0:
+            raise ValueError("fov_deg must be finite and in (0, 180)")
+        if not math.isfinite(margin) or margin < 0.0:
+            raise ValueError("margin must be finite and non-negative")
+        _validate_lookat_vectors(view_direction, [0.0, 0.0, 0.0], up)
 
         stage = omni.usd.get_context().get_stage()
         if stage is None:
             raise RuntimeError("No USD stage available")
+        camera_prim, camera_path = _select_camera_prim(
+            stage, viewport_name, request.get("camera_path")
+        )
+        if not camera_prim.IsA(UsdGeom.Camera):
+            raise ValueError(f"Prim is not a Camera: {camera_path}")
+        viewport = get_viewport_from_window_name(viewport_name)
+        if viewport is None:
+            raise ValueError(f"Viewport not found: {viewport_name}")
+        width, height = viewport.resolution
+        if width <= 0 or height <= 0:
+            raise ValueError("Viewport resolution must be positive")
+        lens = _framing_lens(camera_prim, fov_deg, float(width) / float(height))
 
         prim_bboxes = [
             _compute_world_bbox(stage, path, request.get("include_purposes"))
             for path in prim_paths
         ]
-        combined = _combine_bboxes(prim_bboxes)
+        # Sensor Camera/OmniLidar prims can be valid targets without geometric
+        # bounds. Fit the visible union, report these members, and retain the
+        # all-empty guard rather than requiring callers to remove sensor paths.
+        geometric_bboxes = [b for b in prim_bboxes if not b["is_empty"]]
+        if not geometric_bboxes:
+            raise ValueError("Framing targets have no non-empty world bounds")
+        if any(not all(math.isfinite(float(v)) for key in ("min", "max")
+                       for v in b[key]) for b in geometric_bboxes):
+            raise ValueError("Framing targets must have finite world bounds")
+        combined = _combine_bboxes(geometric_bboxes)
         target = combined["center"]
 
         direction_len = math.sqrt(sum(v * v for v in view_direction))
@@ -364,9 +455,13 @@ class ViewportRenderService:
 
         size = combined["size"]
         radius = max(math.sqrt(sum((float(v) / 2.0) ** 2 for v in size)), 0.01)
-        distance = radius * (1.0 + margin) / math.tan(math.radians(fov_deg) / 2.0)
+        # Fit a bounding sphere to the narrower filmback/viewport half-angle.
+        # tan() fits a flat cross-section and clips the front of a 3-D sphere.
+        distance = max(radius * (1.0 + margin) / math.sin(lens["half_angle"]),
+                       radius * (1.0 + margin) + lens["near"])
+        if distance + radius > lens["far"]:
+            raise ValueError("Framing targets exceed the camera's far clipping plane")
         eye = [float(target[i]) + direction[i] * distance for i in range(3)]
-        camera_path = request.get("camera_path")
 
         if request.get("set_camera", True):
             lookat = await self.set_camera_lookat({
@@ -377,8 +472,7 @@ class ViewportRenderService:
                 "camera_path": camera_path,
             })
             camera_path = lookat.get("camera_path", camera_path)
-        else:
-            _, camera_path = _select_camera_prim(stage, viewport_name, camera_path)
+            _set_camera_focal_length(stage, camera_prim, lens["focal_length"])
 
         return {
             "ok": True,
@@ -392,7 +486,76 @@ class ViewportRenderService:
             "distance": distance,
             "combined_bbox": combined,
             "prim_bboxes": prim_bboxes,
+            "diagnostics": {
+                "camera_applied": bool(request.get("set_camera", True)),
+                "camera_activated": False,
+                "fov_axis": "horizontal",
+                "viewport_aspect": float(width) / float(height),
+                "limiting_fov_deg": math.degrees(lens["half_angle"]) * 2.0,
+                "planned_focal_length": lens["focal_length"],
+                "fit_method": "bounding_sphere_with_filmback_and_viewport_limits",
+                "ignored_empty_bounds": [b["prim_path"] for b in prim_bboxes if b["is_empty"]],
+            },
         }
+
+
+def _validate_lookat_vectors(eye, target, up):
+    if any(len(v) != 3 or not all(math.isfinite(x) for x in v) for v in (eye, target, up)):
+        raise ValueError("eye, target and up must contain three finite numbers")
+    forward = [target[i] - eye[i] for i in range(3)]
+    forward_length = math.sqrt(sum(v * v for v in forward))
+    up_length = math.sqrt(sum(v * v for v in up))
+    cross = [forward[1] * up[2] - forward[2] * up[1],
+             forward[2] * up[0] - forward[0] * up[2],
+             forward[0] * up[1] - forward[1] * up[0]]
+    if (forward_length <= 1e-9 or up_length <= 1e-9
+            or math.sqrt(sum(v * v for v in cross)) <= forward_length * up_length * 1e-9):
+        raise ValueError("Look-at needs distinct eye/target and a non-parallel up vector")
+
+
+def _set_camera_focal_length(stage, camera_prim, focal_length):
+    import omni.usd
+    from pxr import Usd
+
+    if not math.isfinite(focal_length) or focal_length <= 0:
+        raise ValueError("Camera focal length must be finite and positive")
+    attr = camera_prim.GetAttribute("focalLength")
+    layer, spec = omni.usd.find_spec_on_session_or_its_sublayers(stage, attr.GetPath())
+    target = stage.GetEditTargetForLocalLayer(layer) if spec else stage.GetEditTarget()
+    with Usd.EditContext(stage, target):
+        if not attr.Set(focal_length):
+            raise RuntimeError("Camera focal length write failed")
+    if not math.isclose(float(attr.Get()), focal_length, rel_tol=1e-6):
+        raise RuntimeError("Composed camera focal length differs from the requested value")
+
+
+def _framing_lens(camera_prim, fov_deg, viewport_aspect):
+    if camera_prim.GetAttribute("projection").Get() != "perspective":
+        raise ValueError("Camera framing fallback requires a perspective camera")
+    horiz = float(camera_prim.GetAttribute("horizontalAperture").Get())
+    vert = float(camera_prim.GetAttribute("verticalAperture").Get())
+    x_offset = abs(float(camera_prim.GetAttribute("horizontalApertureOffset").Get()))
+    y_offset = abs(float(camera_prim.GetAttribute("verticalApertureOffset").Get()))
+    near, far = map(float, camera_prim.GetAttribute("clippingRange").Get())
+    if viewport_aspect is None:
+        viewport_aspect = horiz / vert if vert > 0 else 1.0
+    values = (horiz, vert, x_offset, y_offset, near, far, viewport_aspect)
+    if not all(math.isfinite(v) for v in values) or min(horiz, vert, viewport_aspect) <= 0:
+        raise ValueError("Camera aperture and viewport aspect must be finite and positive")
+    if near < 0 or far <= near:
+        raise ValueError("Camera clipping range is invalid")
+    focal = (float(camera_prim.GetAttribute("focalLength").Get()) if fov_deg is None
+             else horiz / (2.0 * math.tan(math.radians(fov_deg) / 2.0)))
+    if not math.isfinite(focal) or focal <= 0:
+        raise ValueError("Camera focal length must be finite and positive")
+    # Both USD filmback and viewport aspect must fit. This is conservative for
+    # either horizontal or vertical aperture conformance, including shifts.
+    half_width = min(horiz, vert * viewport_aspect) / 2.0 - x_offset
+    half_height = min(vert, horiz / viewport_aspect) / 2.0 - y_offset
+    if min(half_width, half_height) <= 0:
+        raise ValueError("Camera aperture offset leaves no centered framing cone")
+    return {"focal_length": focal, "half_angle": math.atan(min(half_width, half_height) / focal),
+            "near": near, "far": far}
 
 
 def _resolve_camera_path(viewport_name: str) -> str:

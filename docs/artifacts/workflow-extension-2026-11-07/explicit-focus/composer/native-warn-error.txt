@@ -1,0 +1,10 @@
+2026-11-07T14:11:52Z [4ms] [Warning] [omni.ext.plugin] [ext: docs] Extensions config 'extension.toml' doesn't exist '<repo>/kkr-extensions/docs' or '<repo>/kkr-extensions/docs/config'
+2026-11-07T14:11:57Z [4,921ms] [Warning] [omni.ext._impl._internal] There is already a module 'omni.timeline.live_session' in '<user>/workspace/branch/kit-app-template/_build/windows-x86_64/release/extscache/omni.timeline-1.1.0+f9bf0dda.wx64.r.cp312/omni/timeline/live_session.py'. Can't import another module with the same name in public space from '<user>/workspace/branch/kit-app-template/_build/windows-x86_64/release/extscache/omni.timeline.live_session-1.1.2+f9bf0dda'.
+2026-11-07T14:12:03Z [10,701ms] [Warning] [omni.mycompany.validation_api.extension] [validation_api] on_startup called
+2026-11-07T14:12:03Z [11,330ms] [Warning] [omni.mycompany.validation_api.extension] [validation_api] router imported — 129 routes
+2026-11-07T14:12:04Z [11,689ms] [Warning] [omni.mycompany.validation_api.extension] [validation_api] SUCCESS — routes registered at /validation/v1
+2026-11-07T14:12:39Z [47,177ms] [Warning] [omni.mycompany.validation_api.services.stage_service] Loaded prim at /World/OfficialAssetVerify/armchair has no children — asset may have failed to resolve: https://omniverse-content-staging.s3.us-west-2.amazonaws.com/Assets/simready_content/common_assets/props/armchair/armchair.usd
+2026-11-07T14:13:23Z [91,051ms] [Warning] [omni.mycompany.validation_api.services.log_capture_service] [log_capture] started (maxlen=10000)
+2026-11-07T14:13:42Z [110,544ms] [Warning] [omni.mycompany.validation_api.services.log_capture_service] [log_capture] started (maxlen=10000)
+2026-11-07T14:14:12Z [139,922ms] [Warning] [omni.mycompany.validation_api.services.log_capture_service] [log_capture] started (maxlen=10000)
+2026-11-07T14:14:30Z [158,232ms] [Warning] [omni.mycompany.validation_api.services.log_capture_service] [log_capture] started (maxlen=10000)

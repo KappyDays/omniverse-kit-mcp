@@ -1,0 +1,1 @@
+Gate B: KIT_PYTHON_EXEC_ERROR: xformOp:translate:mcpPlacement already exists in xformOpOrder; no fixture edit was made by the rejected AddTranslateOp. Corrected with unique mcpPlacementNative8e7e64.\nGate C: KIT_PYTHON_EXEC_ERROR: AttributeError: Timeline object has no attribute is_paused. Corrected read-only query to not is_playing and not is_stopped.\n

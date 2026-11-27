@@ -116,14 +116,21 @@ class SensorLidarGetPointCloudRequestModel(BaseModel):
     )
 
 
+class SensorReleaseAnnotatorsRequestModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    sensor_prim: str = Field(min_length=1, pattern=r"^/", description="Managed sensor prim path")
+    resource_kind: Literal["camera_annotators", "rtx_lidar"] = "camera_annotators"
+
+
 class SensorSetAnnotatorRequestModel(BaseModel):
     """Configure replicator annotators on a sensor camera prim (Phase G).
 
     Annotators ⊂ {rgb, depth, semantic_segmentation, instance_segmentation,
     normals, motion_vectors, distance_to_camera, distance_to_image_plane}.
     Uses ``omni.replicator.core.AnnotatorRegistry`` to attach to a render
-    product derived from the sensor prim. Missing annotator modules are
-    skipped with a log warning rather than a hard failure.
+    new owned render product. Partial attachment is an explicit failure;
+    release_annotators still releases the resources of that failed setup.
     """
 
     model_config = ConfigDict(extra="forbid")

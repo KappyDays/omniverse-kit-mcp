@@ -110,5 +110,5 @@ def get_profile(name: str) -> KitAppProfile:
 
 def list_profile_names() -> tuple[str, ...]:
     """Stable-ordered tuple of profile names — used by setup scripts to
-    enumerate .mcp.json entries."""
+    enumerate workspace .codex/config.toml entries."""
     return tuple(sorted(_PROFILES))

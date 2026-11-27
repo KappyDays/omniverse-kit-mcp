@@ -41,6 +41,340 @@ from omniverse_kit_mcp.types.scenario import ScenarioRunSummary, StepResult
 PROJECT = Path(__file__).resolve().parents[2]
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("variables", [False, True])
+async def test_camera_lookat_is_typed_and_declared_as_a_stage_mutation(variables):
+    from tests.conftest import MockIsaacRestClient, MockLakehouseClient
+    from omniverse_kit_mcp.scenario.loader import validate_schema
+    from omniverse_kit_mcp.types.viewport import ViewportSetCameraLookatRequest
+
+    args = {"eye": [3.8, -2, 1.8], "target": [2.4, 0, .35], "camera_path": "/Camera"}
+    raw = {"apiVersion": "isaacsim.validation/v1", "kind": "Scenario",
+           "metadata": {"id": "camera", "name": "Camera"}, "spec": {"assert": [],
+           "act": [{"id": "view", "module": "viewport", "action": "set_camera_lookat", "args": args}]}}
+    validate_schema(raw)
+    request = build_request(ModuleName.VIEWPORT, "set_camera_lookat", args)
+    assert isinstance(request, ViewportSetCameraLookatRequest)
+    assert request.up == (0, 0, 1)
+    if variables:
+        raw["spec"]["variables"] = {"eye": args["eye"], "target": args["target"]}
+        raw["spec"]["act"][0]["args"] = {
+            "eye": "${variables.eye}", "target": "${variables.target}", "camera_path": "/Camera",
+        }
+        validate_schema(raw)
+    scenario = compile_scenario(raw)
+    plan = _scenario_plan_payload(scenario)
+    assert plan["stage_mutation_summary"]["requires_scratch_stage"]
+    assert not plan["stage_mutation_summary"]["read_only"]
+    assert plan["stage_mutation_steps"][0]["mutation_kind"] == "camera_transform"
+    assert not plan["simulation_state_summary"]["requires_play"]
+    client = MockIsaacRestClient()
+    result = await _build_runner(client, MockLakehouseClient()).run(scenario)
+    assert result.status == ExecutionStatus.PASSED
+    assert client.calls[0] == ("viewport_set_camera_lookat", {
+        **args, "up": [0, 0, 1], "viewport_name": "Viewport",
+    })
+
+
+def test_logistics_place_and_push_plan_preserves_required_workflow_gates():
+    scenario = compile_scenario(load_scenario(PROJECT / "scenarios/smoke/logistics_place_and_push.yaml"))
+    plan = _scenario_plan_payload(scenario)
+    assert not plan["stage_mutation_summary"]["read_only"]
+    by_id = {s.id: s for s in (*scenario.arrange_steps, *scenario.act_steps, *scenario.assert_steps, *scenario.cleanup_steps)}
+    assert by_id["apply_bin"].args["preview_step_id"] == "preview_bin"
+    assert by_id["native_overlap_gate"].args["expected_overlap"] is False
+    assert by_id["observation_ready"].args["min_progress"] == 0.01
+    assert by_id["physical_push_passed"].args["expected_result"] == {"passed": True, "subscriptions_released": True, "cleanup_errors": []}
+    assert not any(s.continue_on_failure or s.retry_policy for s in by_id.values())
+
+
+@pytest.mark.asyncio
+async def test_overlap_report_routes_incomplete_native_evidence_without_stage_mutation():
+    from tests.conftest import MockIsaacRestClient, MockLakehouseClient
+    from omniverse_kit_mcp.scenario.loader import validate_schema
+    raw = {"apiVersion": "isaacsim.validation/v1", "kind": "Scenario",
+           "metadata": {"id": "overlap", "name": "Overlap"}, "spec": {"assert": [],
+           "act": [{"id": "inspect", "module": "physics", "action": "overlap_report",
+                    "args": {"prim_path": "/Subject", "against_prim_paths": ["/Target"]}}]}}
+    validate_schema(raw)
+    scenario = compile_scenario(raw)
+    plan = _scenario_plan_payload(scenario)
+    assert plan["stage_mutation_summary"]["read_only"]
+    assert not plan["simulation_state_summary"]["requires_play"]  # Initialized Pause is valid.
+    assert plan["diagnostic_steps"][0]["diagnostic_kind"] == "native_collider_overlap"
+    client = MockIsaacRestClient()
+    result = await _build_runner(client, MockLakehouseClient()).run(scenario)
+    assert result.status != ExecutionStatus.PASSED
+    assert client.calls[0] == ("physics_overlap_report", {"prim_path": "/Subject", "against_prim_paths": ("/Target",), "max_hits": 256})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("window", [
+    {"duration_s": 3},
+    {"duration_s": 60, "timeout_s": 120, "max_samples": 6000},
+    {"duration_s": 120, "timeout_s": 300, "max_samples": 12000},
+])
+async def test_interaction_observation_routes_job_but_does_not_claim_task_pass(window):
+    from tests.conftest import MockIsaacRestClient, MockLakehouseClient
+    from omniverse_kit_mcp.scenario.loader import validate_schema
+    raw = {"apiVersion": "isaacsim.validation/v1", "kind": "Scenario",
+        "metadata": {"id": "observe", "name": "Observe"}, "spec": {"assert": [],
+        "act": [{"id": "observe", "module": "physics", "action": "observe_interaction",
+        "args": {"body_prim_path": "/Target", "actor_root_prim_path": "/Robot", **window}}]}}
+    validate_schema(raw)
+    scenario = compile_scenario(raw)
+    plan = _scenario_plan_payload(scenario)
+    assert plan["stage_mutation_summary"]["read_only"]
+    assert plan["simulation_state_summary"]["requires_play"]
+    assert not plan["evidence_steps"]  # Starting a job is not physical success evidence.
+    assert plan["diagnostic_steps"][0]["diagnostic_kind"] == "physics_observation_job"
+    client = MockIsaacRestClient()
+    result = await _build_runner(client, MockLakehouseClient()).run(scenario)
+    assert result.status == ExecutionStatus.PASSED  # Dispatch only, not the background verdict.
+    assert client.calls[0][0] == "physics_observe_interaction"
+    assert all(client.calls[0][1][key] == value for key, value in window.items())
+
+
+@pytest.mark.parametrize("extra", [{"duration_s": 120.1}, {"timeout_s": 0},
+    {"timeout_s": 300.1}, {"max_samples": 12001},
+    {"max_samples": 1}, {"direction": [1, 2]}, {"unknown": 1}])
+def test_interaction_schema_refuses_invalid_window(extra):
+    from omniverse_kit_mcp.exceptions import ScenarioSchemaError
+    from omniverse_kit_mcp.scenario.loader import validate_schema
+    raw = {"apiVersion": "isaacsim.validation/v1", "kind": "Scenario",
+        "metadata": {"id": "observe", "name": "Observe"}, "spec": {"assert": [
+        {"id": "observe", "module": "physics", "action": "observe_interaction",
+         "args": {"body_prim_path": "/Target", "actor_root_prim_path": "/Robot", **extra}}]}}
+    with pytest.raises(ScenarioSchemaError):
+        validate_schema(raw)
+
+
+def _place_on_support_scenario(args):
+    return {"apiVersion": "isaacsim.validation/v1", "kind": "Scenario",
+            "metadata": {"id": "place_on_support", "name": "Place on support"},
+            "spec": {"arrange": [{"id": "place", "module": "simulation",
+                                  "action": "stage_place_on_support", "args": args}], "assert": []}}
+
+
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_automatic_obstacle_scope_schema_dispatch_and_plan(dry_run):
+    from omniverse_kit_mcp.scenario.loader import validate_schema
+    args = {"prim_path": "/Item", "support_prim_path": "/Floor", "horizontal_position_m": [1, 2],
+            "obstacle_scope_prim_path": "/World", "obstacle_exclude_prim_paths": ["/World/Decor"],
+            "dry_run": dry_run}
+    raw = _place_on_support_scenario(args)
+    validate_schema(raw)
+    request = build_request(ModuleName.SIMULATION, "stage_place_on_support", args)
+    assert request.obstacle_prim_paths == () and request.obstacle_scope_prim_path == "/World"
+    assert request.obstacle_exclude_prim_paths == ("/World/Decor",)
+    plan = _scenario_plan_payload(compile_scenario(raw))
+    assert plan["stage_mutation_summary"]["read_only"] is dry_run
+    assert plan["simulation_state_summary"]["requires_stopped"]
+    if not dry_run:
+        assert plan["stage_mutation_steps"][0]["key_args"]["obstacle_scope_prim_path"] == "/World"
+
+
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_place_on_support_action_alone_classifies_mutation_and_stopped_state(dry_run):
+    args = {"prim_path": "/Item", "support_prim_path": "/Floor", "obstacle_prim_paths": ["/Obstacle"],
+            "horizontal_position_m": [1, 2], "dry_run": dry_run, "expected_fingerprint": "preview"}
+    plan = _scenario_plan_payload(compile_scenario(_place_on_support_scenario(args)))
+    assert plan["stage_mutation_summary"]["read_only"] is dry_run
+    assert plan["preflight_requirements"]["scratch_stage"]["required"] is (not dry_run)
+    assert plan["preflight_requirements"]["stopped_timeline"]["required"]
+    assert plan["simulation_state_summary"]["requires_stopped"]
+    assert not plan["simulation_state_summary"]["requires_play"]
+    request = build_request(ModuleName.SIMULATION, "stage_place_on_support", args)
+    assert request.horizontal_position_m == (1, 2)
+    assert request.expected_fingerprint == "preview"
+
+
+@pytest.mark.asyncio
+async def test_place_on_support_scenario_dispatch_and_failure_cleanup():
+    from tests.conftest import MockIsaacRestClient, MockLakehouseClient
+
+    client = MockIsaacRestClient()
+    client.responses["stage_place_on_support"] = {
+        "ok": False, "applied": False, "error": "PLACEMENT_APPLY_FAILED", "rollback": {"restored": True}}
+    args = {"prim_path": "/Item", "support_prim_path": "/Floor", "obstacle_prim_paths": ["/Obstacle"],
+            "horizontal_position_m": [1, 2], "dry_run": False, "expected_fingerprint": "preview"}
+    scenario = _place_on_support_scenario(args)
+    scenario["spec"]["cleanup"] = [{"id": "stop", "module": "simulation", "action": "stop", "args": {}}]
+    result = await _build_runner(client, MockLakehouseClient()).run(compile_scenario(scenario))
+    assert result.status == ExecutionStatus.FAILED
+    assert [name for name, _ in client.calls].count("stage_place_on_support") == 1
+    assert "simulation_stop" in [name for name, _ in client.calls]
+
+
+@pytest.mark.parametrize("values", [{"obstacle_prim_paths": []}, {"horizontal_position_m": [1, 2, 3]},
+                                   {"grid_step_m": 0}, {"dry_run": "false"}, {"extra": True}])
+def test_place_on_support_schema_rejects_invalid_values(values):
+    from omniverse_kit_mcp.exceptions import ScenarioSchemaError
+    from omniverse_kit_mcp.scenario.loader import validate_schema
+
+    args = {"prim_path": "/Item", "support_prim_path": "/Floor", "obstacle_prim_paths": ["/Obstacle"],
+            "horizontal_position_m": [1, 2], **values}
+    with pytest.raises(ScenarioSchemaError):
+        validate_schema(_place_on_support_scenario(args))
+
+
+def _placement_scenario(args, *, with_actions=False):
+    spec = {
+        "arrange": [{"id": "placement", "module": "stage",
+                     "action": "placement_validation_report", "args": args}],
+        "assert": [],
+    }
+    if with_actions:
+        spec["act"] = [{"id": "start", "module": "simulation", "action": "play", "args": {}}]
+        spec["assert"] = [{"id": "observe", "module": "simulation", "action": "get_status", "args": {}}]
+        spec["cleanup"] = [{"id": "stop", "module": "simulation", "action": "stop", "args": {}}]
+    return {"apiVersion": "isaacsim.validation/v1", "kind": "Scenario",
+            "metadata": {"id": "placement_gate", "name": "Placement gate"}, "spec": spec}
+
+
+def test_placement_action_defaults_and_plan_are_read_only():
+    from omniverse_kit_mcp.types.stage import StagePlacementValidationRequest
+
+    args = {"subject_prim_paths": ["/World/Robot"], "container_prim_path": "/World/Room"}
+    request = build_request(ModuleName.STAGE, "placement_validation_report", args)
+    assert request == StagePlacementValidationRequest(
+        subject_prim_paths=("/World/Robot",), container_prim_path="/World/Room")
+    plan = _scenario_plan_payload(compile_scenario(_placement_scenario(args)))
+    assert plan["stage_mutation_summary"]["read_only"] is True
+    assert not plan["simulation_state_summary"]["requires_play"]
+    assert not plan["preflight_requirements"]["scratch_stage"]["required"]
+    assert plan["evidence_steps"][0]["evidence_kind"] == "stage_placement_validation"
+    assert plan["evidence_steps"][0]["key_args"] == args
+
+
+@pytest.mark.parametrize("bad_args", [
+    {}, {"subject_prim_paths": []}, {"subject_prim_paths": "/World/Robot"},
+    {"checks": ["floor_contact"]}, {"reference_include_purposes": []},
+    {"floor_tolerance_m": -1}, {"min_clearance_m": -1}, {"margin_m": -1},
+    {"containment_axes": ["w"]}, {"floor_axis": "w"}, {"extra": True},
+])
+def test_placement_action_schema_rejects_malformed_args(bad_args):
+    from omniverse_kit_mcp.exceptions import ScenarioSchemaError
+    from omniverse_kit_mcp.scenario.loader import validate_schema
+
+    args = {"subject_prim_paths": ["/World/Robot"], **bad_args} if bad_args else {}
+    with pytest.raises(ScenarioSchemaError):
+        validate_schema(_placement_scenario(args))
+
+
+def test_placement_action_schema_matches_json_and_substitutes_all_fields():
+    from dataclasses import asdict
+    from omniverse_kit_mcp.scenario.loader import validate_schema
+    from omniverse_kit_mcp.scenario.schema import SCENARIO_SCHEMA
+
+    assert SCENARIO_SCHEMA == json.loads((PROJECT / "scenarios/schema/scenario.schema.json").read_text())
+    values = {
+        "subject_prim_paths": ["/World/Robot"], "container_prim_path": "/World/Room",
+        "support_prim_path": "/World/Floor", "obstacle_prim_paths": ["/World/Bin"],
+        "checks": ["on_floor", "clearance"], "include_purposes": ["default", "render"],
+        "reference_include_purposes": ["default", "guide"], "containment_axes": ["x", "y"],
+        "margin_m": 0.1, "min_clearance_m": 0.2, "floor_tolerance_m": 0.02, "floor_axis": "y",
+    }
+    raw = _placement_scenario({key: "${variables." + key + "}" for key in values})
+    raw["spec"]["variables"] = values
+    validate_schema(raw)
+    step = compile_scenario(raw).arrange_steps[0]
+    actual = asdict(build_request(step.module, step.action, step.args))
+    assert actual == {key: tuple(value) if isinstance(value, list) else value for key, value in values.items()}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("passed", [True, False])
+async def test_placement_gate_preserves_evidence_and_controls_next_phase(passed):
+    from tests.conftest import MockIsaacRestClient, MockLakehouseClient
+
+    client = MockIsaacRestClient()
+    # The failed subject is beyond the runner's generic first-three sample.
+    entries = [{"subject_prim_path": f"/World/Item{i}", "passed": passed or i < 3,
+                "failure_codes": [] if passed or i < 3 else ["OBSTACLE_PRIM_MISSING"],
+                "bbox": None, "prim": {}, "checks": {}} for i in range(4)]
+    client.responses["stage_placement_validate"] = {
+        "passed": passed, "checked_count": 4, "approximation": "world_aabb",
+        "container_bbox": None, "support_bbox": None, "obstacle_bboxes": [],
+        "settings": {"checks": ["clearance"], "min_clearance_m": 0.25,
+                     "measurements_unit": "meters", "meters_per_unit": 1.0}, "entries": entries,
+    }
+    args = {"subject_prim_paths": [row["subject_prim_path"] for row in entries],
+            "obstacle_prim_paths": ["/World/Bin"], "checks": ["clearance"], "min_clearance_m": 0.25,
+            "reference_include_purposes": ["default", "render", "guide"]}
+    result = await _build_runner(client, MockLakehouseClient()).run(
+        compile_scenario(_placement_scenario(args, with_actions=True)))
+    report = json.loads(to_json(result))
+    assert result.status == (ExecutionStatus.PASSED if passed else ExecutionStatus.FAILED)
+    methods = [method for method, _ in client.calls]
+    assert ("simulation_play" in methods) == passed
+    assert "simulation_stop" in methods
+    sent = next(payload for method, payload in client.calls if method == "stage_placement_validate")
+    assert sent["reference_include_purposes"] == args["reference_include_purposes"]
+    evidence = report["evidence_summary"][0]
+    assert evidence["evidence_kind"] == "stage_placement_validation"
+    assert evidence["passed"] is passed
+    assert evidence["settings"]["min_clearance_m"] == 0.25
+    assert evidence["failed_count"] == (0 if passed else 1)
+    if not passed:
+        assert evidence["error_code"] == "STAGE_PLACEMENT_VALIDATION_FAILED"
+        assert evidence["failure_codes"] == ["OBSTACLE_PRIM_MISSING"]
+        assert evidence["failed_entries"]["sample"][0]["subject_prim_path"] == "/World/Item3"
+        assert "OBSTACLE_PRIM_MISSING" in to_markdown(result)
+
+
+@pytest.mark.asyncio
+async def test_placement_rejects_bad_substituted_threshold_before_rest():
+    from tests.conftest import MockIsaacRestClient, MockLakehouseClient
+    from omniverse_kit_mcp.scenario.loader import validate_schema
+
+    client = MockIsaacRestClient()
+    raw = _placement_scenario({"subject_prim_paths": ["/World/Robot"],
+                               "min_clearance_m": "${variables.threshold}"}, with_actions=True)
+    raw["spec"]["variables"] = {"threshold": -1}
+    validate_schema(raw)  # The placeholder is valid; its substituted value is not.
+    from omniverse_kit_mcp.exceptions import ScenarioCompileError
+    with pytest.raises(ScenarioCompileError, match="placement.*invalid arguments"):
+        await _build_runner(client, MockLakehouseClient()).run(compile_scenario(raw))
+    assert client.calls == []  # Invalid input does not justify Stop or fallback reset.
+
+
+def test_logistics_placement_example_compiles_with_read_only_evidence():
+    scenario = compile_scenario(load_scenario(PROJECT / "scenarios/smoke/logistics_placement_gate.yaml"))
+    plan = _scenario_plan_payload(scenario)
+    assert plan["stage_mutation_summary"]["read_only"] is True
+    assert len(plan["evidence_steps"]) == 2
+    for step in scenario.arrange_steps:
+        assert build_request(step.module, step.action, step.args) is not None
+
+
+@pytest.mark.asyncio
+async def test_extension_path_preview_routes_and_is_not_stage_mutation():
+    from tests.conftest import MockIsaacRestClient, MockLakehouseClient
+
+    client = MockIsaacRestClient()
+    client.responses["extension_path_update"] = {
+        "ok": True, "extension_path": "C:/extensions/omni.workflow.test",
+        "ext_id": "omni.workflow.test", "full_id": "omni.workflow.test-0.1.0",
+        "remove": False, "dry_run": True, "changed": False,
+        "registered": False, "owned": False, "enabled": False,
+    }
+    raw = {
+        "apiVersion": "isaacsim.validation/v1", "kind": "Scenario",
+        "metadata": {"id": "path_preview", "name": "Path preview"},
+        "spec": {"assert": [{"id": "preview", "module": "extension", "action": "path_update",
+                              "args": {"extension_path": "C:/extensions/omni.workflow.test"}}]},
+    }
+    compiled = compile_scenario(raw)
+    plan = _scenario_plan_payload(compiled)
+    assert not plan["stage_mutation_steps"]
+    assert not plan["diagnostic_steps"]
+    result = await _build_runner(client, MockLakehouseClient()).run(compiled)
+    assert result.status == ExecutionStatus.PASSED
+    assert ("extension_path_update", {"extension_path": "C:/extensions/omni.workflow.test",
+                                       "remove": False, "dry_run": True}) in client.calls
+
+
 def _build_runner(isaac_client, lakehouse_client):
     from omniverse_kit_mcp.modules.content_module import ContentModule
     from omniverse_kit_mcp.modules.lighting_module import LightingModule
@@ -1840,6 +2174,56 @@ async def test_simulation_create_prim_routes_through_runner():
 
 
 @pytest.mark.asyncio
+async def test_partial_camera_annotators_fail_scenario_and_still_cleanup():
+    from tests.conftest import MockIsaacRestClient, MockLakehouseClient
+
+    client = MockIsaacRestClient()
+    client.responses["sensor_set_annotator"] = {
+        "ok": True, "annotators": ["rgb"], "skipped": {"depth": "not registered"},
+        "backend": "omni.replicator.core", "render_product": "/Render/Camera",
+    }
+    runner = _build_runner(client, MockLakehouseClient())
+    scenario = compile_scenario({
+        "apiVersion": "isaacsim.validation/v1", "kind": "Scenario",
+        "metadata": {"id": "annotator_partial", "name": "Annotator failure propagation"},
+        "spec": {
+            "act": [{"id": "attach", "module": "sensor", "action": "set_annotator",
+                     "args": {"sensor_prim": "/Camera", "annotators": ["rgb", "depth"]}}],
+            "cleanup": [
+                {"id": "stop", "module": "simulation", "action": "stop", "args": {}},
+                {"id": "release", "module": "sensor", "action": "release_annotators",
+                 "args": {"sensor_prim": "/Camera"}},
+            ],
+        },
+    })
+    summary = await runner.run(scenario)
+    assert summary.status is ExecutionStatus.FAILED
+    failed = next(step for step in summary.step_results if step.step_id == "attach")
+    assert failed.error_code == "SENSOR_ANNOTATOR_SETUP_INCOMPLETE"
+    cleanup = next(step for step in summary.step_results if step.step_id == "stop")
+    assert cleanup.status is ExecutionStatus.PASSED
+    release = next(step for step in summary.step_results if step.step_id == "release")
+    assert release.status is ExecutionStatus.PASSED
+    assert ("sensor_release_annotators", {"sensor_prim": "/Camera", "resource_kind": "camera_annotators"}) in client.calls
+
+
+def test_camera_release_only_plan_requires_scratch_stage():
+    scenario = compile_scenario({
+        "apiVersion": "isaacsim.validation/v1", "kind": "Scenario",
+        "metadata": {"id": "camera_release", "name": "Managed camera cleanup"},
+        "spec": {"cleanup": [{"id": "release", "module": "sensor", "action": "release_annotators",
+                              "args": {"sensor_prim": "/Camera"}}]},
+    })
+    plan = _scenario_plan_payload(scenario)
+    assert plan["stage_mutation_summary"]["requires_scratch_stage"] is True
+    assert plan["stage_mutation_summary"]["read_only"] is False
+    assert plan["stage_mutation_steps"] == [{
+        "id": "release", "phase": "cleanup", "module": "sensor", "action": "release_annotators",
+        "mutation_kind": "sensor_annotator_release", "key_args": {"sensor_prim": "/Camera"},
+    }]
+
+
+@pytest.mark.asyncio
 async def test_diff_snapshots_resolves_prior_ctx_data():
     """F3 — runner must pull prior snapshot data from ScenarioContext."""
     from tests.conftest import MockIsaacRestClient, MockLakehouseClient
@@ -2142,29 +2526,41 @@ async def test_robot_rtx_sensor_golden_workflow_routes_through_runner():
     assert raw_capture["args"]["warmup_frames"] == 8
     assert raw_capture["args"]["min_mean"] == 8.0
     assert raw_capture["args"]["min_variance"] == 1.0
+    detail_frame = next(step for step in raw_assert_steps if step["id"] == "frame_robot_detail")
+    detail_capture = next(step for step in raw_assert_steps if step["id"] == "capture_robot_detail")
+    assert raw_assert_steps.index(raw_capture) < raw_assert_steps.index(detail_frame)
+    assert raw_assert_steps.index(detail_frame) < raw_assert_steps.index(detail_capture)
+    assert detail_frame["args"] == {
+        **raw_frame["args"], "prim_paths": raw_frame["args"]["prim_paths"][:3]
+    }
+    assert detail_capture["args"] == {
+        **raw_capture["args"], "output_path": "${variables.capture_detail_path}"
+    }
+    assert raw["spec"]["variables"]["capture_detail_path"] is None
     scenario = compile_scenario(raw)
     plan = _scenario_plan_payload(scenario)
-    assert plan["total_steps"] == 32
+    assert plan["total_steps"] == 36
     assert plan["phase_counts"] == {
         "arrange": 11,
         "act": 9,
-        "assert": 5,
-        "cleanup": 7,
+        "assert": 7,
+        "cleanup": 9,
     }
     assert plan["stage_mutation_summary"] == {
         "read_only": False,
         "requires_scratch_stage": True,
-        "mutation_count": 18,
+        "mutation_count": 20,
         "phase_counts": {
             "arrange": 9,
             "act": 4,
             "assert": 0,
-            "cleanup": 5,
+            "cleanup": 7,
         },
         "mutation_kinds": [
             "lighting_create_dome",
             "robot_load",
             "sensor_annotator_binding",
+            "sensor_annotator_release",
             "sensor_attach_rtx_camera",
             "sensor_attach_rtx_lidar",
             "sensor_visualization_toggle",
@@ -2177,7 +2573,12 @@ async def test_robot_rtx_sensor_golden_workflow_routes_through_runner():
     stage_mutation_steps = {
         step["id"]: step for step in plan["stage_mutation_steps"]
     }
-    assert len(stage_mutation_steps) == 18
+    assert len(stage_mutation_steps) == 20
+    assert stage_mutation_steps["release_lidar_resources"]["key_args"]["resource_kind"] == "rtx_lidar"
+    cleanup_ids = [step["id"] for step in plan["phases"]["cleanup"]]
+    assert cleanup_ids.index("final_sim_stop") < cleanup_ids.index("release_camera_resources")
+    assert cleanup_ids.index("release_camera_resources") < cleanup_ids.index("release_lidar_resources")
+    assert cleanup_ids.index("release_lidar_resources") < cleanup_ids.index("remove_robot")
     assert stage_mutation_steps["reset_stage"] == {
         "id": "reset_stage",
         "phase": "arrange",
@@ -2266,8 +2667,15 @@ async def test_robot_rtx_sensor_golden_workflow_routes_through_runner():
             "warmup_frames": 8,
             "min_mean": 8.0,
             "min_variance": 1.0,
+            "output_path": None,
         },
     }
+    assert evidence_steps["capture_robot_detail"] == {
+        **evidence_steps["capture_visible_result"], "id": "capture_robot_detail"
+    }
+    assert evidence_steps["frame_robot_detail"]["key_args"]["prim_paths"] == (
+        evidence_steps["frame_robot_and_sensors"]["key_args"]["prim_paths"][:3]
+    )
     assert plan["retry_steps"] == [
         {
             "id": "read_lidar_point_cloud",
@@ -2290,6 +2698,7 @@ async def test_robot_rtx_sensor_golden_workflow_routes_through_runner():
         }
     ]
     assert plan["preflight_requirements"] == {
+        "extensions": {"required": False, "items": []},
         "runtime_info": {
             "required": True,
             "checks": [
@@ -2823,8 +3232,8 @@ def test_scenario_plan_flags_missing_simulation_play_for_robot_steps():
                     "action": "drive_physics",
                     "args": {
                         "prim_path": "/World/Robot",
-                        "target_position": [1.0, 0.0, 0.0],
-                        "duration_s": 1.0,
+                        "waypoints": [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]],
+                        "timeout_s": 1.0,
                     },
                 },
             ],
@@ -2862,8 +3271,8 @@ def test_scenario_plan_flags_missing_simulation_play_for_robot_steps():
             "play_state_before_step": False,
             "key_args": {
                 "prim_path": "/World/Robot",
-                "target_position": [1.0, 0.0, 0.0],
-                "duration_s": 1.0,
+                "waypoints": [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]],
+                "timeout_s": 1.0,
             },
         }
     ]

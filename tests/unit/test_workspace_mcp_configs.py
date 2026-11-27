@@ -1,14 +1,7 @@
-"""Validates workspace .mcp.json files structure (post-OQ1, direct commit).
-
-워크스페이스 분할 spec § 6.1 검증 (OQ1 PASS 후):
-- 4 instance .mcp.json 존재 (committed, no template/setup-time generation)
-- 각 mcpServers entry 에 정확한 server name / env 매핑
-- args 의 `--directory` 가 `../../..` 상대경로 (CC working dir = instance 폴더 → repo root)
-- 환경 / 머신 고유 substring 미포함
-"""
+"""Validate the four canonical Codex workspace MCP entries and their isolation."""
 from __future__ import annotations
 
-import json
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -26,25 +19,30 @@ INSTANCES = [
 
 
 @pytest.mark.parametrize("folder,server_name,profile,instance_id", INSTANCES)
-def test_mcp_json_exists_and_structure(folder, server_name, profile, instance_id):
-    mcp_path = WORKSPACES / folder / ".mcp.json"
-    assert mcp_path.exists(), f".mcp.json missing at {mcp_path}"
+def test_codex_toml_exists_and_structure(folder, server_name, profile, instance_id):
+    mcp_path = WORKSPACES / folder / ".codex" / "config.toml"
+    assert mcp_path.exists(), f".codex/config.toml missing at {mcp_path}"
 
-    config = json.loads(mcp_path.read_text(encoding="utf-8"))
-    servers = config.get("mcpServers", {})
-    assert server_name in servers, f"{server_name} not in {mcp_path} mcpServers"
+    config = tomllib.loads(mcp_path.read_text(encoding="utf-8"))
+    servers = config.get("mcp_servers", {})
+    assert len(servers) == 1, f"{mcp_path} must contain one Kit entry"
+    assert server_name in servers, f"{server_name} not in {mcp_path} mcp_servers"
 
     entry = servers[server_name]
+    assert entry["command"] == "cmd"
+    assert entry["args"] == ["/c", "uv", "--directory", "../../..", "run", "--no-sync", "omniverse-kit-mcp"]
+    assert not (WORKSPACES / folder / ".mcp.json").exists()
+    assert "project_doc_fallback_filenames" not in config
     assert entry.get("env", {}).get("ISAAC_MCP_APP_PROFILE") == profile
     assert entry.get("env", {}).get("ISAAC_MCP_INSTANCE_ID") == instance_id
 
 
 @pytest.mark.parametrize("folder,server_name,_p,_i", INSTANCES)
-def test_mcp_json_uses_relative_repo_root(folder, server_name, _p, _i):
+def test_codex_toml_uses_relative_repo_root(folder, server_name, _p, _i):
     """args 의 `uv --directory` 가 `../../..` 상대경로 — instance 폴더 (3 레벨 깊이) 기준 repo root."""
-    mcp_path = WORKSPACES / folder / ".mcp.json"
-    config = json.loads(mcp_path.read_text(encoding="utf-8"))
-    args = config["mcpServers"][server_name]["args"]
+    mcp_path = WORKSPACES / folder / ".codex" / "config.toml"
+    config = tomllib.loads(mcp_path.read_text(encoding="utf-8"))
+    args = config["mcp_servers"][server_name]["args"]
     assert "--directory" in args, f"{mcp_path} args missing --directory"
     dir_value = args[args.index("--directory") + 1]
     assert dir_value == "../../..", (
@@ -53,9 +51,9 @@ def test_mcp_json_uses_relative_repo_root(folder, server_name, _p, _i):
 
 
 @pytest.mark.parametrize("folder,_a,_b,_c", INSTANCES)
-def test_mcp_json_no_environment_specific_substring(folder, _a, _b, _c):
-    """commit 된 .mcp.json 에 사용자 / 머신 고유 값이 박혀 있으면 fail."""
-    mcp_path = WORKSPACES / folder / ".mcp.json"
+def test_codex_toml_no_environment_specific_substring(folder, _a, _b, _c):
+    """commit 된 .codex/config.toml 에 사용자 / 머신 고유 값이 박혀 있으면 fail."""
+    mcp_path = WORKSPACES / folder / ".codex" / "config.toml"
     raw = mcp_path.read_text(encoding="utf-8")
     forbidden_substrings = [
         "C:/Users/", "C:\\Users\\", "/Users/", "/home/",
@@ -88,21 +86,22 @@ def test_workspaces_gitignore_blocks_required_patterns():
         assert pat in content, f".gitignore missing pattern '{pat}'"
 
 
-def test_workspaces_gitignore_does_not_block_committed_mcp_json():
-    """OQ1 PASS 이후 .mcp.json 은 commit 대상 — gitignore 패턴 잔존하면 fail."""
-    gitignore = WORKSPACES / ".gitignore"
-    content = gitignore.read_text(encoding="utf-8")
-    forbidden = ["instance-*/.mcp.json", "**/instance-*/.mcp.json"]
-    for pat in forbidden:
-        assert pat not in content, (
-            f".gitignore must not contain '{pat}' — .mcp.json is committed directly"
-        )
+def test_workspace_configs_are_not_ignored():
+    """Workspace-local Codex config is portable source, not generated state."""
+    import subprocess
+
+    paths = [f"workspaces/{folder}/.codex/config.toml" for folder, *_ in INSTANCES]
+    result = subprocess.run(
+        ["git", "check-ignore", "--no-index", *paths], cwd=REPO_ROOT,
+        capture_output=True, text=True, check=False,
+    )
+    assert result.returncode == 1, result.stdout + result.stderr
 
 
 def test_workspaces_directory_structure():
     """4 instance dir + 2 profile dir + scenarios / scratch 존재."""
     for profile in ["isaac", "usd-composer"]:
-        assert (WORKSPACES / profile / "CLAUDE.md").exists()
+        assert (WORKSPACES / profile / "AGENTS.md").exists()
         assert (WORKSPACES / profile / "README.md").exists()
         assert (WORKSPACES / profile / "scenarios").is_dir()
         assert (WORKSPACES / profile / "scratch").is_dir()

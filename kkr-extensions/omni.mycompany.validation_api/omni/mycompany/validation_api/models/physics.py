@@ -7,6 +7,30 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 
+class PhysicsOverlapReportRequestModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    prim_path: str = Field(min_length=1)
+    against_prim_paths: list[str] = Field(min_length=1, max_length=16)
+    max_hits: int = Field(default=256, ge=1, le=4096, strict=True)
+
+
+class PhysicsObserveInteractionRequestModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    body_prim_path: str = Field(min_length=1)
+    actor_root_prim_path: str = Field(min_length=1)
+    duration_s: float = Field(default=5.0, gt=0, le=120)
+    timeout_s: float = Field(default=30.0, gt=0, le=300)
+    direction: list[float] = Field(default=[1.0, 0.0, 0.0], min_length=3, max_length=3)
+    min_displacement_m: float = Field(default=0.0, ge=0)
+    max_lateral_drift_m: float | None = Field(default=None, ge=0)
+    min_contact_force_n: float = Field(default=0.01, ge=0)
+    max_contact_force_n: float | None = Field(default=None, ge=0)
+    max_final_speed_mps: float | None = Field(default=None, ge=0)
+    max_samples: int = Field(default=600, ge=2, le=12000, strict=True)
+
+
 class PhysicsApplyRigidBodyRequestModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -20,7 +44,8 @@ class PhysicsApplyColliderRequestModel(BaseModel):
 
     prim_path: str
     approximation: Literal[
-        "convexHull", "triangleMesh", "sdf", "box", "sphere", "none"
+        "convexHull", "triangleMesh", "sdf", "box", "sphere", "none",
+        "convexDecomposition", "meshSimplification", "boundingCube", "boundingSphere",
     ] = "convexHull"
 
 

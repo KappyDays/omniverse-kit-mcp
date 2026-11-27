@@ -1,4 +1,4 @@
-<!-- Parent: ../../CLAUDE.md -->
+<!-- Parent: ../../AGENTS.md -->
 <!-- Scope: Direct execution of external .bat in branch/ fails in 3 seconds / diagnosis / recovery of unresolved dependency solver -->
 # Kit dependency solver fail (`.bat` quits immediately in 3 seconds)
 
@@ -124,4 +124,4 @@ Even if modified, both sides are updated — this can be confirmed by comparing 
 - Multi-app invariant Main text: `docs/invariants/multi-app.md`
 - Accident record/replay evidence: `kkr-extensions/docs/lessons-learned.md`
 - Cold boot diagnosis (different signature): `docs/runbooks/cold-boot-timeout.md`
-- `.bat` quoting / process lifecycle: user `~/.claude/CLAUDE.md` "Shell" §
+- `.bat` quoting / process lifecycle: `setup/AGENTS.md` and `docs/invariants/process-lifecycle.md`

@@ -1,0 +1,10 @@
+2026-11-07T15:14:09Z [4ms] [Warning] [omni.ext.plugin] [ext: docs] Extensions config 'extension.toml' doesn't exist '<project>/kkr-extensions/docs' or '<project>/kkr-extensions/docs/config'
+2026-11-07T15:14:14Z [5,133ms] [Warning] [omni.ext._impl._internal] There is already a module 'omni.timeline.live_session' in '<user>/workspace/branch/kit-app-template/_build/windows-x86_64/release/extscache/omni.timeline-1.1.0+f9bf0dda.wx64.r.cp312/omni/timeline/live_session.py'. Can't import another module with the same name in public space from '<user>/workspace/branch/kit-app-template/_build/windows-x86_64/release/extscache/omni.timeline.live_session-1.1.2+f9bf0dda'.
+2026-11-07T15:14:21Z [11,549ms] [Warning] [omni.mycompany.validation_api.extension] [validation_api] on_startup called
+2026-11-07T15:14:21Z [12,163ms] [Warning] [omni.mycompany.validation_api.extension] [validation_api] router imported — 129 routes
+2026-11-07T15:14:22Z [12,527ms] [Warning] [omni.mycompany.validation_api.extension] [validation_api] SUCCESS — routes registered at /validation/v1
+2026-11-07T15:15:43Z [94,071ms] [Warning] [carb] Client rtx.postprocessing.plugin has acquired [carb::settings::ISettings v1.1] 100 times. Consider accessing this interface with carb::getCachedInterface() (Performance warning)
+2026-11-07T15:15:43Z [94,071ms] [Warning] [carb] Client rtx.postprocessing.plugin has acquired [carb::dictionary::IDictionary v1.2] 100 times. Consider accessing this interface with carb::getCachedInterface() (Performance warning)
+2026-11-07T15:15:43Z [94,310ms] [Warning] [omni.mycompany.validation_api.services.log_capture_service] [log_capture] started (maxlen=10000)
+2026-11-07T15:16:55Z [165,742ms] [Warning] [omni.mycompany.validation_api.services.log_capture_service] [log_capture] started (maxlen=10000)
+2026-11-07T15:17:16Z [186,724ms] [Warning] [omni.mycompany.validation_api.services.log_capture_service] [log_capture] started (maxlen=10000)

@@ -58,7 +58,7 @@ The same ``safe_emulate_mouse`` patch deliberately omits the
 ``windowing.set_cursor_position(...)`` call from the upstream
 ``emulate_mouse``. Without that omission the operator's physical mouse
 cursor jumps every time MCP automation clicks an Extension button,
-which makes it impractical to do other desktop work while Claude Code
+which makes it impractical to do other desktop work while Codex
 is driving a Kit app. The Kit input event (``buffer_mouse_event``) is
 sufficient to deliver the click to the targeted widget — the cursor
 move was only visual feedback.
@@ -137,7 +137,7 @@ def _install_ui_test_dimensions_patch() -> None:
         # NOTE: omni.kit.ui_test.input.emulate_mouse normally also calls
         # ``windowing.set_cursor_position(...)`` on every MOVE event so the
         # OS cursor visibly tracks the synthesised motion. We deliberately
-        # skip that here so Claude Code can drive Extension UI clicks via
+        # skip that here so Codex can drive Extension UI clicks via
         # MCP without yanking the user's actual mouse pointer away from
         # whatever they are doing on the rest of the desktop. The Kit
         # input event above (``buffer_mouse_event``) is what actually
@@ -279,6 +279,53 @@ def _describe_widget(widget: Any, path: str, window_title: str) -> dict[str, Any
     }
 
 
+def _numeric_input_path(element: Any, ui_test: Any) -> str:
+    """Reject detached or inactive fields before sending global keyboard events."""
+    path = element.realpath
+    if not path or "//" not in path or not element.window.visible:
+        raise ValueError("Numeric input requires a visible, attached field")
+    window, parts = path.split("//", 1)
+    segments = parts.split("/")
+    # The root Frame is the query traversal entry, not a findable child.
+    widget = element.window.frame
+    if segments[0] != "Frame" or not widget.visible or not widget.enabled:
+        raise ValueError("Numeric input root frame is hidden, disabled or unsupported")
+    prefix = window + "//Frame"
+    for part in segments[1:]:
+        prefix += "/" + part
+        resolved = ui_test.find(prefix)
+        widget = resolved.widget if resolved is not None else None
+        if widget is None or not widget.visible or not widget.enabled:
+            raise ValueError("Numeric input target or ancestor is hidden, disabled or detached")
+    if widget != element.widget:
+        raise ValueError("Numeric input target changed while resolving its path")
+    return path
+
+
+async def _type_widget_text(element: Any, text: str) -> None:
+    import omni.ui as ui
+    import omni.kit.ui_test as ui_test
+
+    # ui_test 1.5.3 clears FloatField models with "" then selects only part of
+    # the formatted number. Native Ctrl+A replaces the complete editing buffer
+    # without model setters and still delivers the normal Enter/end-edit path.
+    if type(element.widget) not in (ui.FloatField, ui.IntField):
+        await element.input(text, clear_before_input=True)
+        return
+    from carb.input import KeyboardInput, KEYBOARD_MODIFIER_FLAG_CONTROL
+
+    path = _numeric_input_path(element, ui_test)
+    await element.double_click()
+    if _numeric_input_path(element, ui_test) != path:
+        raise ValueError("Numeric input target moved before keyboard entry")
+    await ui_test.emulate_keyboard_press(KeyboardInput.A, KEYBOARD_MODIFIER_FLAG_CONTROL)
+    if text:
+        await ui_test.emulate_char_press(text)
+    else:
+        await ui_test.emulate_keyboard_press(KeyboardInput.BACKSPACE)
+    await ui_test.emulate_keyboard_press(KeyboardInput.ENTER)
+
+
 class UiService:
     """Widget introspection + invocation for live Kit app windows."""
 
@@ -347,7 +394,10 @@ class UiService:
             title = getattr(w, "title", "") or ""
             if not title:
                 continue
-            visible = bool(getattr(w, "visible", False))
+            # Kit 110 generic WindowHandle.visible returns None. Preserve the
+            # unknown state instead of claiming the underlying window is hidden.
+            visible = getattr(w, "visible", None)
+            visible = visible if isinstance(visible, bool) else None
             windows_meta.append({
                 "title": title,
                 "visible": visible,
@@ -363,9 +413,21 @@ class UiService:
         types_to_walk = tuple(widget_types) if widget_types else _WIDGET_TYPES
         for title in matched_titles:
             try:
-                widgets.extend(self._walk_widgets(title, types_to_walk))
+                found, errors = self._walk_widgets(title, types_to_walk)
+                widgets.extend(found)
+                walk_errors.extend(errors)
             except Exception as exc:  # noqa: BLE001
-                walk_errors.append({"window": title, "error": str(exc)})
+                missing_ui_test = isinstance(exc, ModuleNotFoundError) and (
+                    exc.name == "omni.kit.ui_test" or (exc.name or "").startswith("omni.kit.ui_test.")
+                )
+                walk_errors.append({
+                    "window": title, "error": str(exc),
+                    "error_code": "UI_TREE_DEPENDENCY_UNAVAILABLE" if missing_ui_test else "UI_TREE_WALK_ERROR",
+                    "suggested_next": (
+                        "Check extension_get_info for omni.kit.ui_test; enable it with extension_activate if available, then retry the tree."
+                        if missing_ui_test else "Inspect the window and captured logs before retrying the tree."
+                    ),
+                })
 
         # Deduplicate by path — different queries can return the same widget.
         seen_paths: set[str] = set()
@@ -378,8 +440,18 @@ class UiService:
             seen_paths.add(key)
             deduped.append(w)
 
+        error_code = None
+        message = None
+        if walk_errors:
+            error_code = walk_errors[0].get("error_code", "UI_TREE_WALK_ERROR")
+            message = "UI tree inspection is incomplete; inspect walk_errors and suggested_next."
+        elif window and not matched_titles:
+            error_code = "UI_TREE_WINDOW_NOT_FOUND"
+            message = "No matching window; inspect the returned windows or open the intended panel."
         return {
-            "ok": True,
+            "ok": error_code is None,
+            "error_code": error_code,
+            "message": message,
             "ext_id": ext_id,
             "window": window,
             "matched_windows": matched_titles,
@@ -391,17 +463,20 @@ class UiService:
 
     def _walk_widgets(
         self, window_title: str, widget_types: tuple[str, ...],
-    ) -> list[dict[str, Any]]:
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         """Iterate given widget types under a window via omni.kit.ui_test."""
         import omni.kit.ui_test as ui_test  # lazy
 
         out: list[dict[str, Any]] = []
+        errors: list[dict[str, Any]] = []
         for wt in widget_types:
             query = f"{window_title}//Frame/**/{wt}[*]"
             try:
                 refs = ui_test.find_all(query)
-            except Exception:  # noqa: BLE001
-                refs = None
+            except Exception as exc:  # noqa: BLE001
+                errors.append({"window": window_title, "query": query,
+                               "error": str(exc), "error_code": "UI_TREE_QUERY_ERROR"})
+                continue
             for ref in refs or []:
                 try:
                     path = getattr(ref, "path", "") or query
@@ -413,12 +488,13 @@ class UiService:
                         path = realpath
                     widget = getattr(ref, "widget", None)
                     if widget is None:
-                        continue
+                        raise RuntimeError("Widget reference is no longer available")
                     out.append(_describe_widget(widget, path, window_title))
                 except Exception as exc:  # noqa: BLE001
                     logger.debug("describe widget failed (%s): %s", wt, exc)
-                    continue
-        return out
+                    errors.append({"window": window_title, "query": query,
+                                   "error": str(exc), "error_code": "UI_TREE_WIDGET_ERROR"})
+        return out, errors
 
     async def ui_invoke(
         self,
@@ -460,7 +536,7 @@ class UiService:
         elif act == "type":
             if value is None:
                 raise ValueError("action='type' requires a string value")
-            await element.input(str(value), clear_before_input=True)
+            await _type_widget_text(element, str(value))
         elif act == "select":
             if value is None:
                 raise ValueError("action='select' requires an integer value (index)")

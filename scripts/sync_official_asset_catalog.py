@@ -164,7 +164,6 @@ def load_allowlisted_config_env_values() -> dict[str, str]:
     for profile_dir in ("isaac", "usd-composer"):
         for instance in ("instance-1", "instance-2"):
             instance_dir = workspace_root / profile_dir / instance
-            values.update(_read_mcp_json_env(instance_dir / ".mcp.json"))
             values.update(_read_codex_toml_env(instance_dir / ".codex" / "config.toml"))
     return values
 
@@ -175,20 +174,6 @@ def _filter_allowlisted_env(raw: dict[str, Any]) -> dict[str, str]:
         for key, value in raw.items()
         if key in ALLOWLISTED_PATH_ENV_KEYS and value is not None
     }
-
-
-def _read_mcp_json_env(path: Path) -> dict[str, str]:
-    if not path.is_file():
-        return {}
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except Exception:
-        return {}
-    values: dict[str, str] = {}
-    for server in (data.get("mcpServers") or {}).values():
-        if isinstance(server, dict):
-            values.update(_filter_allowlisted_env(server.get("env") or {}))
-    return values
 
 
 def _read_codex_toml_env(path: Path) -> dict[str, str]:

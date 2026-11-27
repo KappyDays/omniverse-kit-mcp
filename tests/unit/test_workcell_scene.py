@@ -82,6 +82,152 @@ def robot(stage, path="/World/Robot"):
     return root, chassis
 
 
+def _placement_cube(stage, path, position, size=0.2, purpose="default"):
+    cube = UsdGeom.Cube.Define(stage, path)
+    cube.CreateSizeAttr(size)
+    cube.AddTranslateOp().Set(Gf.Vec3d(*position))
+    cube.CreatePurposeAttr(purpose)
+    return cube
+
+
+def test_placement_bounds_recompute_without_authoring_and_keep_missing_obstacles(stage):
+    subject = _placement_cube(stage, "/World/Subject", (0, 0, 0.2))
+    _placement_cube(stage, "/World/Obstacle", (1, 0, 0.2))
+    check = catalog.PlacementCheck.from_dict({"subject_prim_paths": ["/World/Subject"],
+        "obstacle_prim_paths": ["/World/Obstacle"], "min_clearance_m": 0.5})
+    before = [layer.ExportToString() for layer in (stage.GetRootLayer(), stage.GetSessionLayer())]
+    report = scene.placement_report(stage, (check,))
+    assert report["passed"] and report["checks"][0]["min_distance_m"] == pytest.approx(0.8)
+    assert before == [layer.ExportToString() for layer in (stage.GetRootLayer(), stage.GetSessionLayer())]
+    subject.GetOrderedXformOps()[0].Set(Gf.Vec3d(0.7, 0, 0.2))
+    assert not scene.placement_report(stage, (check,))["passed"]
+    subject.GetOrderedXformOps()[0].Set(Gf.Vec3d(0, 0, 0.2))
+    for extra in ("/World/Missing", "/World/Empty"):
+        UsdGeom.Xform.Define(stage, "/World/Empty")
+        from dataclasses import replace
+        mixed = replace(check, obstacle_prim_paths=("/World/Obstacle", extra))
+        failed = scene.placement_report(stage, (mixed,))
+        assert not failed["passed"] and "min_distance_m" not in failed["checks"][0]
+
+
+def test_placement_support_purposes_do_not_expand_subject_bounds(stage):
+    _placement_cube(stage, "/World/Subject/Visual", (0, 0, 0.2))
+    _placement_cube(stage, "/World/Subject/Debug", (0, 0, 5), size=10, purpose="guide")
+    _placement_cube(stage, "/World/Floor", (0, 0, 0), purpose="guide")
+    check = catalog.PlacementCheck.from_dict({"subject_prim_paths": ["/World/Subject"],
+        "check": "on_floor", "support_prim_path": "/World/Floor"})
+    assert not scene.placement_report(stage, (check,))["passed"]
+    from dataclasses import replace
+    report = scene.placement_report(stage, (replace(check, reference_include_purposes=("guide",)),))
+    assert report["passed"]
+    row = report["checks"][0]
+    assert row["gap_m"] == pytest.approx(0, abs=1e-8)  # USD float extent rounding, not a gate tolerance.
+    assert row["subject_bbox_m"]["max"][2] == pytest.approx(0.3)
+    for height in (0.15, 0.25):
+        UsdGeom.Xformable(stage.GetPrimAtPath("/World/Subject/Visual")).GetOrderedXformOps()[0].Set(Gf.Vec3d(0, 0, height))
+        moved = scene.placement_report(stage, (replace(check, reference_include_purposes=("guide",)),))
+        assert not moved["passed"]  # Both penetration and floating exceed the original 0.01 m limit.
+
+
+def test_placement_containment_and_metres_follow_stage_units(stage):
+    UsdGeom.SetStageMetersPerUnit(stage, 0.01)
+    subject = _placement_cube(stage, "/World/Subject", (0, 0, 0), size=20)
+    _placement_cube(stage, "/World/Container", (0, 0, 0), size=200)
+    _placement_cube(stage, "/World/Obstacle", (100, 0, 0), size=20)
+    contain = catalog.PlacementCheck.from_dict({"subject_prim_paths": ["/World/Subject"],
+        "check": "containment", "container_prim_path": "/World/Container", "margin_m": 0.1})
+    clearance = catalog.PlacementCheck.from_dict({"subject_prim_paths": ["/World/Subject"],
+        "obstacle_prim_paths": ["/World/Obstacle"], "min_clearance_m": 0.75})
+    report = scene.placement_report(stage, (contain, clearance))
+    assert report["passed"] and report["checks"][1]["min_distance_m"] == pytest.approx(0.8)
+    subject.GetOrderedXformOps()[0].Set(Gf.Vec3d(100, 0, 0))
+    assert not scene.placement_report(stage, (contain,))["passed"]
+
+
+def test_binding_selection_edits_only_draft_and_preserves_explicit_fixture_order(stage):
+    robot(stage)
+    first = scene._body(stage, "/World/First", (1, 0, 0))
+    second = scene._body(stage, "/World/Second", (2, 0, 0))
+    original = {"origin": [8, 2, 0], "speed": .12}
+    before = [layer.ExportToString() for layer in (stage.GetRootLayer(), stage.GetSessionLayer())]
+    draft = scene.binding_draft(stage, "inspect_clearance", original, ["/World/Robot"], "robot")
+    assert original == {"origin": [8, 2, 0], "speed": .12}
+    assert draft == {**original, "robot_path": "/World/Robot"}
+    for prim in (second, first):
+        draft = scene.binding_draft(stage, "inspect_clearance", draft, [str(prim.GetPath())], "append_fixture")
+    assert draft["fixture_paths"] == ["/World/Second", "/World/First"]
+    removed = scene.binding_draft(None, "inspect_clearance", draft, [], "remove_fixture")
+    assert removed["fixture_paths"] == ["/World/Second"] and draft["fixture_paths"] == ["/World/Second", "/World/First"]
+    assert scene.binding_draft(None, "inspect_clearance", removed, [], "clear") == original
+    assert [layer.ExportToString() for layer in (stage.GetRootLayer(), stage.GetSessionLayer())] == before
+
+
+@pytest.mark.parametrize("fault", ["empty", "multi", "missing", "relative", "world", "inactive",
+                                  "mesh", "two_robots", "no_robot", "fixture_mesh", "duplicate",
+                                  "overlap", "full", "invalid_config", "no_fixture", "unknown_action"])
+def test_binding_selection_rejects_without_partial_draft_or_stage_change(stage, fault):
+    root, body = robot(stage)
+    fixture = scene._body(stage, "/World/Fixture", (1, 0, 0))
+    UsdGeom.Cube.Define(stage, "/World/Fixture/Mesh")
+    config = {"origin": [3, 0, 0], "robot_path": str(root.GetPath())}
+    selection = [str(fixture.GetPath())]
+    action = "append_fixture"
+    if fault == "empty":
+        selection = []
+    elif fault == "multi":
+        selection.append(str(body.GetPath()))
+    elif fault in {"missing", "relative", "world"}:
+        selection = [{"missing": "/World/Absent", "relative": "Fixture", "world": "/World"}[fault]]
+    elif fault == "inactive":
+        fixture.SetActive(False)
+    elif fault == "mesh":
+        action, selection = "robot", ["/World/Fixture/Mesh"]
+    elif fault == "two_robots":
+        robot(stage, "/World/Group/A")
+        robot(stage, "/World/Group/B")
+        action, selection = "robot", ["/World/Group"]
+    elif fault == "no_robot":
+        config.pop("robot_path")
+    elif fault == "fixture_mesh":
+        selection = ["/World/Fixture/Mesh"]
+    elif fault == "duplicate":
+        config["fixture_paths"] = ["/World/Fixture"]
+    elif fault == "overlap":
+        selection = [str(body.GetPath())]
+    elif fault == "full":
+        config["fixture_paths"] = ["/World/Other", "/World/Another"]
+    elif fault == "invalid_config":
+        config["speed"] = 12
+    elif fault == "no_fixture":
+        action = "remove_fixture"
+    elif fault == "unknown_action":
+        action = "guess"
+    import copy
+    prior = copy.deepcopy(config)
+    before = [layer.ExportToString() for layer in (stage.GetRootLayer(), stage.GetSessionLayer())]
+    with pytest.raises(ValueError):
+        scene.binding_draft(stage, "inspect_clearance", config, selection, action)
+    assert config == prior
+    assert [layer.ExportToString() for layer in (stage.GetRootLayer(), stage.GetSessionLayer())] == before
+
+
+def test_binding_selection_robot_replacement_keeps_fixtures_and_refuses_overlap(stage):
+    robot(stage)
+    robot(stage, "/World/NewRobot")
+    scene._body(stage, "/World/Fixture", (1, 0, 0))
+    config = {"robot_path": "/World/Robot", "fixture_paths": ["/World/Fixture"], "speed": .13}
+    draft = scene.binding_draft(stage, "obstacle_brake", config, ["/World/NewRobot"], "robot")
+    assert draft == {**config, "robot_path": "/World/NewRobot"}
+    with pytest.raises(ValueError, match="slots are filled"):
+        scene.binding_draft(stage, "obstacle_brake", draft, ["/World/Fixture"], "append_fixture")
+    # The chosen parent contains the robot and an existing fixture: no silent clearing.
+    robot(stage, "/World/Group/Robot")
+    scene._body(stage, "/World/Group/Fixture", (1, 0, 0))
+    config["fixture_paths"] = ["/World/Group/Fixture"]
+    with pytest.raises(ValueError, match="overlap"):
+        scene.binding_draft(stage, "obstacle_brake", config, ["/World/Group"], "robot")
+
+
 @pytest.mark.parametrize("task_id", catalog.TASKS)
 def test_each_task_authors_physical_fixtures_with_finite_geometry(stage, task_id):
     cfg = catalog.TaskConfig.from_dict(task_id, {"origin": [3.0, 2.0, 0.0]})
@@ -310,6 +456,43 @@ def test_stage_guard_does_not_repair_or_mutate_user_stage(stage):
     assert stage.GetRootLayer().ExportToString() == before
 
 
+@pytest.mark.parametrize("problem", [None, "overlap", "reach"])
+def test_shared_demo_preflight_never_authors_layers(stage, problem):
+    task = "press_button" if problem == "reach" else "obstacle_brake"
+    config = {"contact_point":[1.0,0,0]} if problem == "reach" else {}
+    if problem == "overlap":
+        other = UsdGeom.Xform.Define(stage, "/World/Existing").GetPrim()
+        other.SetCustomDataByKey("workcellDemo", True)
+        other.SetCustomDataByKey("workcellOrigin", Gf.Vec3d(0))
+        other.SetCustomDataByKey("workcellFootprintRadius", 2.0)
+    cfg = catalog.TaskConfig.from_dict(task, config)
+    layers = (stage.GetRootLayer(), stage.GetSessionLayer())
+    before = [layer.ExportToString() for layer in layers]
+    if problem:
+        with pytest.raises(ValueError, match="overlaps" if problem == "overlap" else "reach"):
+            scene.validate_demo_placement(stage, task, cfg)
+    else:
+        assert scene.validate_demo_placement(stage, task, cfg) > 0
+    assert [layer.ExportToString() for layer in layers] == before
+
+
+def test_binding_inspection_preserves_root_and_session_on_success_and_failure(stage):
+    robot(stage)
+    cfg = catalog.TaskConfig.from_dict("press_button", {})
+    paths = scene._mechanism(stage, "/World/Button", "press_button", cfg)
+    for valid in (True, False):
+        if not valid:
+            stage.GetPrimAtPath(paths[0]).RemoveAppliedSchema("PhysxContactReportAPI")
+        layers = (stage.GetRootLayer(), stage.GetSessionLayer())
+        before = [layer.ExportToString() for layer in layers]
+        if valid:
+            scene.validate_binding(stage, "/World/Robot", paths, "press_button", cfg)
+        else:
+            with pytest.raises(ValueError, match="threshold=0"):
+                scene.validate_binding(stage, "/World/Robot", paths, "press_button", cfg)
+        assert [layer.ExportToString() for layer in layers] == before
+
+
 @pytest.mark.asyncio
 async def test_new_shared_physics_uses_tgs_defaults_and_preserves_retained_scene(stage):
     grid = UsdGeom.Xform.Define(stage, "/World/ExistingGrid").GetPrim()
@@ -465,6 +648,96 @@ def test_cleanup_refuses_foreign_local_opinions_without_any_layer_edit(
     assert stage.GetPrimAtPath("/World/Station/Fixture")
     if foreign_kind == "child":
         assert stage.GetPrimAtPath("/World/Station/UserChild")
+
+
+def _camera_residue(stage):
+    root = stage.DefinePrim("/World/Station", "Xform")
+    root.SetCustomDataByKey("workcellOwner", "owner")
+    stage.DefinePrim("/World/Station/Fixture", "Cube")
+    camera = UsdGeom.Camera.Define(stage, "/World/Station/Robot/Camera").GetPrim()
+    session = stage.GetSessionLayer()
+    spec = Sdf.CreatePrimInLayer(session, camera.GetPath())
+    spec.SetInfo("kind", "component")
+    return camera, spec
+
+
+def test_cleanup_preserves_camera_session_residue_without_live_geometry(stage, monkeypatch):
+    monkeypatch.setattr(scene, "require_stopped", lambda: None)
+    monkeypatch.setattr(scene, "current_stage", lambda: stage)
+    camera, _ = _camera_residue(stage)
+    # More than one camera is allowed; their empty ancestors are retained too.
+    other = UsdGeom.Camera.Define(stage, "/World/Station/OtherCamera").GetPrim()
+    Sdf.CreatePrimInLayer(stage.GetSessionLayer(), other.GetPath()).SetInfo("kind", "component")
+    sentinel = stage.DefinePrim("/World/Outside", "Cube")
+    session = stage.GetSessionLayer()
+    before = session.ExportToString()
+    stage.SetEditTarget(session)
+
+    assert scene.delete_owned(stage, "/World/Station", "owner") is True
+
+    assert not stage.GetRootLayer().GetPrimAtPath("/World/Station")
+    assert stage.GetEditTarget().GetLayer() == session
+    assert session.ExportToString() == before
+    assert sentinel.IsDefined()
+    remaining = stage.GetPrimAtPath("/World/Station")
+    assert remaining and not remaining.IsDefined()
+    assert not stage.GetPrimAtPath("/World/Station/Fixture")
+    assert not camera.IsA(UsdGeom.Camera)
+    assert not any(str(p.GetPath()).startswith("/World/Station") for p in stage.Traverse())
+
+
+@pytest.mark.parametrize("fault", [
+    "visible_guide", "attribute", "relationship", "custom_data", "active", "type_name",
+    "def", "wrong_kind", "not_camera", "extra_child", "camera_child", "root_kind",
+    "payload", "variant", "non_session", "empty_only",
+])
+def test_cleanup_rejects_unrecognized_camera_residue_without_mutation(stage, monkeypatch, fault):
+    monkeypatch.setattr(scene, "require_stopped", lambda: None)
+    monkeypatch.setattr(scene, "current_stage", lambda: stage)
+    camera, spec = _camera_residue(stage)
+    session = stage.GetSessionLayer()
+    if fault == "visible_guide":
+        guide = Sdf.CreatePrimInLayer(session, spec.path.AppendChild("OmniverseKitViewportCameraMesh"))
+        guide.referenceList.prependedItems = [Sdf.Reference("camera.usda")]
+    elif fault == "attribute":
+        Sdf.AttributeSpec(spec, "visibility", Sdf.ValueTypeNames.Token).default = "invisible"
+    elif fault == "relationship":
+        Sdf.RelationshipSpec(spec, "userTarget", custom=True)
+    elif fault == "custom_data":
+        spec.customData = {"userNote": "keep"}
+    elif fault == "active":
+        spec.active = True
+    elif fault == "type_name":
+        spec.typeName = "Camera"
+    elif fault == "def":
+        spec.specifier = Sdf.SpecifierDef
+    elif fault == "wrong_kind":
+        spec.SetInfo("kind", "assembly")
+    elif fault == "not_camera":
+        camera.SetTypeName("Xform")
+    elif fault == "extra_child":
+        Sdf.CreatePrimInLayer(session, "/World/Station/UserChild")
+    elif fault == "camera_child":
+        Sdf.CreatePrimInLayer(session, spec.path.AppendChild("UserChild"))
+    elif fault == "root_kind":
+        session.GetPrimAtPath("/World/Station").SetInfo("kind", "component")
+    elif fault == "payload":
+        spec.payloadList.prependedItems = [Sdf.Payload("camera.usda")]
+    elif fault == "variant":
+        spec.variantSelections["userChoice"] = "keep"
+    elif fault == "non_session":
+        foreign = Sdf.Layer.CreateAnonymous("foreign.usda")
+        foreign.ImportFromString(session.ExportToString())
+        stage.GetRootLayer().subLayerPaths.append(foreign.identifier)
+        session.Clear()
+    elif fault == "empty_only":
+        spec.ClearInfo("kind")
+    layers = stage.GetLayerStack(includeSessionLayers=True)
+    before = [layer.ExportToString() for layer in layers]
+    with pytest.raises(ValueError, match="root opinions"):
+        scene.delete_owned(stage, "/World/Station", "owner")
+    assert [layer.ExportToString() for layer in layers] == before
+    assert stage.GetPrimAtPath("/World/Station/Fixture").IsDefined()
 
 
 @pytest.mark.parametrize("local_owner", [False, True])
@@ -969,7 +1242,9 @@ async def test_real_runtime_bind_branch_preserves_external_franka_inertia(stage,
     method = next(node for node in cls.body if isinstance(node, ast.AsyncFunctionDef) and node.name == "spawn")
     namespace = {"asyncio": asyncio, "scene": scene, "compat": scene.compat,
                  "TaskConfig": catalog.TaskConfig, "_sessions": (), "_running": None, "_spawning": None}
-    exec(compile(ast.Module(body=[method], type_ignores=[]), str(SOURCE / "runtime.py"), "exec"), namespace)
+    helpers = [node for node in tree.body if isinstance(node, ast.FunctionDef)
+               and node.name in {"_inside", "_spawn_inputs"}]
+    exec(compile(ast.Module(body=[*helpers, method], type_ignores=[]), str(SOURCE / "runtime.py"), "exec"), namespace)
     session = types.SimpleNamespace(_disposed=False, state="empty", root="/World/BindLease", owner="bind",
         task_id="press_button", _on_update=lambda event: None, _publish=lambda: None,
         _fail=lambda error: pytest.fail(str(error)))

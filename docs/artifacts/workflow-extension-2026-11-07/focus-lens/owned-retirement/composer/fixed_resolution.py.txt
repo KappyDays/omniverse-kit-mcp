@@ -1,0 +1,42 @@
+def sizing():
+    w=owned_window.viewport_widget; v=owned_window.viewport_api
+    return {'widget_fill_frame':w.fill_frame,'widget_expand_viewport':w.expand_viewport,'api_fill_frame':v.fill_frame,'widget_full_resolution':list(w.full_resolution),'api_full_resolution':list(v.full_resolution),'scaled_resolution':list(v.resolution),'resolution_scale':v.resolution_scale}
+def assert_sizing(label):
+    row=save(label+'-native-sizing',sizing())
+    assert not any(row[k] for k in ['widget_fill_frame','widget_expand_viewport','api_fill_frame']),row
+    assert row['widget_full_resolution']==row['api_full_resolution']==row['scaled_resolution']==desired_resolution,row
+    assert row['resolution_scale']==1.0,row
+    return row
+async def stable_sizing(label):
+    rows=[]
+    for i in range(30):
+        await omni.kit.app.get_app().next_update_async()
+        if i>=20: rows.append(sizing())
+    save(label+'-resolution-stability',rows)
+    for row in rows:
+        assert not any(row[k] for k in ['widget_fill_frame','widget_expand_viewport','api_fill_frame']),row
+        assert row['widget_full_resolution']==row['api_full_resolution']==row['scaled_resolution']==desired_resolution,row
+        assert row['resolution_scale']==1.0,row
+    return assert_sizing(label+'-settled')
+async def configure_fixed(name,focal,offsets,resolution,far=100000):
+    global case_name,desired_resolution,configure_status
+    configure_status={'done':False}
+    try:
+        vp=get_active_viewport(); assert current_viewport_name==OWNED
+        assert str(vp.camera_path)==baseline['active_camera']
+        check_main(name+'-before-configure')
+        save(name+'-pre-mutation-flags',sizing())
+        desired_resolution=list(resolution)
+        vp.fill_frame=False
+        owned_window.viewport_widget.expand_viewport=False
+        owned_window.viewport_widget.set_resolution(tuple(resolution))
+        vp.resolution_scale=1.0
+        c=UsdGeom.Camera(stage.GetPrimAtPath(EXPLICIT))
+        c.GetFocalLengthAttr().Set(focal)
+        c.GetHorizontalApertureOffsetAttr().Set(offsets[0]);c.GetVerticalApertureOffsetAttr().Set(offsets[1])
+        c.GetClippingRangeAttr().Set(Gf.Vec2f(.1,far))
+        case_name=name
+        stable=await stable_sizing(name)
+        configure_status=save(name+'-configure',{'done':True,'stable':stable,'main_unchanged':check_main(name+'-before-focus')})
+    except Exception as e:
+        configure_status=save(name+'-configure',{'done':True,'error':repr(e)});raise

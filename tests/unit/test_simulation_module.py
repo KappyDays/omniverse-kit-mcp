@@ -23,9 +23,108 @@ from omniverse_kit_mcp.types.stage import StageFileResult
 from tests.conftest import MockIsaacRestClient
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure", ["timeout", "server"])
+async def test_placement_http_failure_is_never_replayed(failure):
+    import httpx
+    from omniverse_kit_mcp.clients.isaac_rest_client import IsaacRestClient
+    from omniverse_kit_mcp.config import IsaacSimConfig
+    from omniverse_kit_mcp.exceptions import RemoteServiceError, RemoteTimeoutError
+
+    calls = []
+    def handler(request):
+        calls.append(request)
+        if failure == "timeout":
+            raise httpx.ReadTimeout("completion unknown", request=request)
+        return httpx.Response(500, json={"detail": "failure"})
+    client = IsaacRestClient(IsaacSimConfig(base_url="http://localhost:8114", max_retries=3))
+    await client._client.aclose()
+    client._client = httpx.AsyncClient(base_url="http://localhost:8114", transport=httpx.MockTransport(handler))
+    try:
+        with pytest.raises((RemoteServiceError, RemoteTimeoutError)):
+            await client.stage_place_on_support({"dry_run": False})
+        assert len(calls) == 1
+        assert calls[0].url.path == "/validation/v1/stage/placement/place_on_support"
+    finally:
+        await client.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("accepted,dry_run", [(True, True), (True, False), (False, False)])
+async def test_place_on_support_preserves_result_and_refusal(meta, accepted, dry_run):
+    from omniverse_kit_mcp.types.simulation import StagePlaceOnSupportRequest
+
+    client = MockIsaacRestClient()
+    report = {"ok": accepted, "applied": accepted and not dry_run, "fingerprint": "preview",
+              "error": "NO_FEASIBLE_CANDIDATE", "coverage": {"approximation": "world_aabb"}}
+    client.responses["stage_place_on_support"] = report
+    request = StagePlaceOnSupportRequest("/Item", "/Floor", ("/Obstacle",), (1, 2),
+                                         dry_run=dry_run, expected_fingerprint="preview")
+    result = await SimulationModule(client).stage_place_on_support(meta, request)
+    assert result.ok is accepted
+    assert result.data.report == report
+    assert client.calls[0][0] == "stage_place_on_support"
+    assert client.calls[0][1]["expected_fingerprint"] == "preview"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("dry_run", [True, False])
+@pytest.mark.parametrize("error_kind", ["timeout", "transport", "builtin"])
+async def test_placement_lost_response_reports_unknown_apply(meta, dry_run, error_kind):
+    from omniverse_kit_mcp.exceptions import RemoteTimeoutError, TransportError
+    from omniverse_kit_mcp.types.simulation import StagePlaceOnSupportRequest
+
+    class FailedClient(MockIsaacRestClient):
+        async def stage_place_on_support(self, request):
+            self.calls.append(("stage_place_on_support", request))
+            raise {"timeout": RemoteTimeoutError, "transport": TransportError,
+                   "builtin": TimeoutError}[error_kind]("")
+
+    client = FailedClient()
+    result = await SimulationModule(client).stage_place_on_support(
+        meta, StagePlaceOnSupportRequest("/Item", "/Floor", ("/Obstacle",), (1, 2), dry_run=dry_run))
+    assert not result.ok and len(client.calls) == 1 and result.message
+    assert result.error_code == ("PLACEMENT_PREVIEW_UNAVAILABLE" if dry_run else "PLACEMENT_OUTCOME_UNKNOWN")
+    assert result.data.report["state_uncertain"] is (not dry_run)
+    assert result.data.report["applied"] is (False if dry_run else None)
+    assert result.data.report["retryable"] is False
+    assert "stage_capture_snapshot" in result.data.report["fallback_tool_order"]
+
+
+@pytest.mark.asyncio
+async def test_place_on_support_never_retries_uncertain_transport(meta):
+    from omniverse_kit_mcp.types.simulation import StagePlaceOnSupportRequest
+
+    class FailedClient(MockIsaacRestClient):
+        async def stage_place_on_support(self, request):
+            self.calls.append(("stage_place_on_support", request))
+            raise RuntimeError("response lost")
+
+    client = FailedClient()
+    result = await SimulationModule(client).stage_place_on_support(
+        meta, StagePlaceOnSupportRequest("/Item", "/Floor", ("/Obstacle",), (1, 2), dry_run=False))
+    assert not result.ok and len(client.calls) == 1
+    assert "response lost" in result.message
+
+
 @pytest.fixture
 def meta():
     return OperationMeta(request_id="t", module=ModuleName.STAGE, started_at_epoch_ms=1000)
+
+
+@pytest.mark.asyncio
+async def test_automatic_placement_scope_and_incomplete_coverage_survive_module(meta):
+    from omniverse_kit_mcp.types.simulation import StagePlaceOnSupportRequest
+    client = MockIsaacRestClient()
+    report = {"ok": False, "applied": False, "error": "OBSTACLE_DISCOVERY_INCOMPLETE",
+              "discovery": {"complete": False, "errors": [{"prim_path": "/World/Unloaded"}]}}
+    client.responses["stage_place_on_support"] = report
+    result = await SimulationModule(client).stage_place_on_support(meta,
+        StagePlaceOnSupportRequest("/Item", "/Floor", (), (1, 2),
+            obstacle_scope_prim_path="/World", obstacle_exclude_prim_paths=("/World/Decor",)))
+    assert not result.ok and result.data.report == report
+    assert client.calls[0][1]["obstacle_scope_prim_path"] == "/World"
+    assert client.calls[0][1]["obstacle_exclude_prim_paths"] == ("/World/Decor",)
 
 
 @pytest.mark.asyncio
@@ -414,6 +513,7 @@ async def test_stage_open_error_returns_typed_diagnostics(meta):
     assert diagnostics["fallback_tool_order"] == [
         "mcp_runtime_info",
         "simulation_get_status",
-        "stage_open",
+        "stage_capture_snapshot",
         "extension_capture_logs",
     ]
+    assert "no automatic open retry" in diagnostics["suggested_next"][0]

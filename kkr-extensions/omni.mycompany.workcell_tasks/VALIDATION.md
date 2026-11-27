@@ -1,4 +1,237 @@
-# Robot Workcell Tasks 0.1.3 — 검증 기록
+# Robot Workcell Tasks — 검증 기록
+
+## 0.6.0 배치 조건 — 실제 Start 거절·복구·물리 실행 통과
+
+2026-11-09: 기존 Grid, Jetbot, KLT bin, aluminum pallet로 만든 Guarded
+Logistics에서 선택적 배치 조건을 검사했다. Check Setup은 Stage와 세션을
+변경하지 않았고 Bind는 최신 조건으로 준비됐다. 이후 팔레트를 옮겨 간격을
+0.099942 m로 줄이자 실제 Start가 0.25 m 조건 위반으로 거절됐다. 로봇
+제어기·엔진·제어/접촉 구독은 초기화되지 않았고 바퀴 목표 속도는 0이었다.
+
+팔레트 위치를 정확히 복원한 뒤 같은 ready 세션의 Start가 실행 직전
+`start_before_commands` 검사와 실제 제동을 통과했다. 접근 0.682704 m,
+제동 0.001498 m, 정지 거리 0.418156 m, 접촉 힘 0 N이었다. 독립 PhysX
+관측 296개가 연속 이동과 바퀴 회전을 확인했다. 실제 Export 버튼으로
+저장한 JSON은 UI·Stage·세션 결과와 같았다. 최종 화면 두 장을 검토했다.
+
+Isaac 6.2.0(배포본 내부 표기 6.2.0-rc.14), Kit 110.4에서 검증했다.
+의도한 거절 구간 ERROR 1개, 정상 물리 구간 WARN/ERROR 0개다. 카메라
+자세와 표시 설정을 복원했고, 외부 에셋의 기존 구조를 보존했다. 카메라
+표시 복원이 추가한 guide prim 두 개는 별도 근거에 명시했다. 소유 Stage와
+작업 자원을 정리하고 앱을 종료했다. 부모는 임시 workspace 설정을 원복했다.
+
+전체 품질 검사 통과: 2,541 passed / 15 skipped, lint/type/lock/compile,
+MCP/catalog, 공개 경로 검사, wheel 및 의존성 감사. 정적 USD AABB 검사이며
+이동 중 충돌 회피 보증은 아니다. 이 대표 작업 외 12개 작업 전체의 새 물리
+검증도 아니다. [패키지·검증 근거](../../docs/artifacts/logistics-workflow-2026-11-09/README.md#guarded-workcell-060).
+
+## 재사용 검증 어댑터 — 원본 Spawn·생성 Bind 통과
+
+2026-11-07: 별도 네이티브 검증 어댑터로 원본 패널 Spawn과 자동 생성한
+Runner Binding Proof의 외부 Jetbot Bind를 각각 4단계 검증했다. 실제 UI
+설정 저장·로드, Check Setup, 실행, 측정값과 Stage/Export 일치, Cleanup,
+카메라 복원을 확인했다. 최종 화면 7장을 직접 검토했고 소유 앱을 종료했다.
+원본/Bind의 접근 거리는 각각 0.642008/0.642020 m, 제동 거리는
+0.001498/0.001499 m, 정지 여유는 0.416341/0.416329 m, 접촉은 0이었다.
+
+UI Cleanup은 외부 로봇·fixture를 보존한다. SDK가 접촉 관측 준비에 추가한
+PhysxRigidBodyAPI와 sleepThreshold=0, 물리 자세까지 원복하는 기능은 아니다.
+별도 시험 fixture는 소유 토큰으로 제거했다. 누적 console WARN 22 / ERROR 0과
+비구조화 시작 경고 3개는 앞선 실패 실행을 포함한다. 컨트롤러·버전은 바꾸지
+않았으며 대표 제동 작업 외의 전체 물리 검증으로 확대하지 않는다.
+
+초기 세 번의 실패와 수정 이유는 그대로 보존했다. 아래 Stage binding의
+34/35 실패 기록도 변경하지 않는다. [최종 근거·소스·검증 범위](../../docs/artifacts/workflow-extension-2026-11-07/workcell-runner/validation-summary.json).
+
+## 0.5.0 Stage binding — 기능 통과, 검증용 카메라 복원 실패
+
+2026-11-07: 기존 로봇/fixture 경로를 JSON에 직접 입력해야 했던 경로에
+Stage 선택 도우미를 추가했다. 하나의 로봇 선택, 순서 있는 fixture 추가,
+마지막 fixture 제거, 경로만 초기화를 제공한다. 관련 390개 검사와 Ruff가
+통과했다. 실제 USD 계층 바이트·입력 설정 보존, 빈/복수/잘못된 선택·중복·
+겹침·초과 거절, 부분 설정 및 원본/생성 패널의 callback 경계를 검사했다.
+전체 선택 품질 검사 8개와 2,379 passed / 15 skipped도 통과했다. 의존성은
+변경하지 않아 감사를 반복하지 않았다. 엔진·runtime·compat·물리 판정은
+바꾸지 않았다. 아래 최종 소스의 후속 결과와 초기 결과를 구분한다.
+
+첫 native 실행은 기본 490x800 창에서 여러 설정 영역을 펼치면 Export가
+아래로 잘리는 문제를 발견했다. 영역을 접는 진단 우회는 최종 통과로 인정하지
+않았다. 패널만 수정해 한 번에 한 설정 영역을 열고 입력 값을 보존한다.
+수정 후 관련 검사 89개와 전체 2,380 passed / 15 skipped, 품질 검사 8개가
+통과했다. 최종 native 후속 검증은 별도 소스 해시로 수행했다.
+
+Isaac 6.2.0 / Kit 110.4에서 최종 검사 35개 중 34개 통과, 카메라 자세
+복원 1개 실패다. Stage 선택·초안 변경·저장/불러오기·Check Setup에서 루트와
+세션 레이어 바이트 및 런타임 세션이 보존됐다. 두 fixture의 순서와 잘못된
+선택·중복·겹침 거절은 변경되지 않은 helper의 초기 증거로 유지한다. 최종
+490x800 창은 한 영역만 펼쳐지고 모든 제목·활성 버튼이 안에 들어오며 결과
+영역도 24.43/34.43/70.43 UI 단위로 남는다. 작지만 스크롤 가능하다.
+
+수정 후 실제 Bind/Start의 접근 0.642020 m, 제동 0.001499 m, 정지 여유
+0.416329 m와 장애물 접촉 0을 확인했다. Task setup에서 Export를 바로 열어
+실제 결과와 동일한 JSON을 저장했다. Cleanup은 외부 로봇·fixture·sentinel과
+세션 바이트를 보존했다. 별도 fixture 소유권 제거, 생성 창만 reload,
+공유 guard, 리소스 종료, 검색 경로·extension·선택·카메라 표시 복원도 통과했다.
+소유 앱 종료 후 Kit inventory는 0이다. 최종 8장과 초기 결과 5장, 잘림
+진단 1장을 직접 검토했다. 개인 정보가 있는 패널 캡처는 해시만 공개한다.
+
+**남은 실패:** worker의 카메라 복원 helper가 루트 레이어에 자세를 썼지만
+더 강한 세션 레이어 값이 남아 합성된 자세는 복원되지 않았다. 사용자 Stage는
+교체하지 않았고 해당 Stage는 종료된 앱의 익명 시험 Stage였다. 닫힌 Stage를
+다시 만들어 과거 실패를 통과로 바꾸지 않는다. 이후 자동 검증은 작성 레이어와
+합성된 값을 확인한 뒤 종료해야 한다. 이 관측은 제품 카메라 API 결함의 증거가 아니다.
+
+전체 console WARN 36 / ERROR 1(의도한 소유권 거절), 최종 물리 capture
+구간은 0/0이다. header 재구성 뒤 SDK 상태 조회의 stale-widget 경고 14건과
+초기 helper/기록 실패도 보존했다. 대표 Jetbot 외의 물리 검증·임의 로봇 호환을
+주장하지 않는다. [전체 근거와 의존성 고정 예제](../../docs/artifacts/workflow-extension-2026-11-07/workcell-binding/validation-summary.json).
+
+## 0.4.0 Check Setup — 읽기 전용 검사·대표 외부 Bind 검증 통과
+
+2026-11-07: 실행 전에 설정을 검사할 경로가 없어 Spawn / Bind 도중에만
+조건 오류를 알 수 있었다. 새 Check Setup은 세션을 만들지 않고 기존
+Spawn 사전조건·Bind 구조·데모 배치 검사를 재사용한다. 성공도 정적 snapshot이며
+물리 결과와 구별한다. 설정 변경 표시와 실제 Spawn의 재검사도 검증한다.
+관련 회귀 검사 776개와 Ruff가 통과했다. 전체 품질 검사 8개와
+2,360 passed / 15 skipped를 확인했다. 의존성 lock은 변경하지 않았다.
+첫 실행의 AST 추출 테스트는 새로
+분리한 사전조건 함수를 포함하지 않아 실패했고 실제 함수까지 실행하도록
+수정했다. 초기 테스트 코드의 Ruff 오류도 수정했다. 물리 제어기와 판정은
+변경하지 않았다.
+
+Isaac 6.2.0 (startup 6.2.0-rc.14) / Kit 110.4.0에서 30개 native 검사를
+통과했다. 실제 Check Setup 버튼의 정상·JSON/스키마 오류·없는 로봇·PLAY
+거절에서 Stage와 세션 바이트가 보존됐다. 외부 Jetbot/장애물의 정상 Bind
+검사와 접촉 보고 설정 오류 거절을 확인했고, 검사 자체는 오류를 고치지 않았다.
+원래 설정을 정확히 복원한 뒤 검사가 통과했다. 설정 편집은 이전 결과를
+stale로 표시하며, 이전 검사 통과 후 PLAY로 바꿔도 실제 Bind는 거절했다.
+
+STOP Bind → PLAY Start의 기존 제동 기준은 성공했다: 접근 0.642020 m,
+제동 0.001499 m, 정지 여유 0.416329 m. Check Setup 결과를 표시한 뒤에도
+Export는 실제 물리 결과를 저장했다. 원본 창은 다른 세션이 사용 중인 로봇을
+거절했다. Cleanup은 진단 lease만 제거하고 외부 로봇·fixture·sentinel·세션을
+보존했다. 별도 소유한 시험 fixture 제거, 카메라 표시 복원, 생성 창만 reload,
+공유 guard 유지와 재검사도 통과했다. 임시 extension·검색 경로를 복원하고
+소유 앱을 종료했으며 마지막 Kit 프로세스 수는 0이다. 최종 화면 7장을 검토했다.
+
+native WARN 18 / ERROR 2: 초기 준비 helper의 import 실패 뒤 등록되지 않은
+extension 활성화 시도 1건과 의도한 PLAY Bind 거절 1건이다. 물리·Cleanup
+capture 구간은 0/0이며 전체 무오류 주장은 하지 않는다. 초기 helper/활성화,
+잘못된 카메라 프레이밍과 기록 도구 실패도 보존했다. 대표 Jetbot 검증이며
+12종 재검증·임의 로봇 지원·카메라 SDK 문제 해결을 뜻하지 않는다. Check Setup은
+DOF 초기화·물리 reach/contact·실행 성공을 검증하지 않으며 Stage 변경 뒤에는
+다시 검사해야 한다. [근거·0.4.0 의존 생성 예제](../../docs/artifacts/workflow-extension-2026-11-07/workcell-preflight/validation-summary.json).
+
+## 0.3.0 설정된 workflow 패널 — 대표 Jetbot 검증 통과
+
+2026-11-07: 패널의 제목·작업 목록·초기 설정을 구성할 수 있다. 생성기는
+기존 Task setup을 검증하고 Workcell Tasks 0.3.0에 정확히 의존하는 작은
+extension을 만든다. 원본과 생성 창은 실행·로봇 소유권 제어를 공유한다.
+생성 창은 공유 Inspector guard를 종료하지 않는다. 로봇 엔진·scene·compat와
+물리 판정은 수정하지 않았다. 관련 회귀 검사 758개가 통과했다.
+전체 테스트는 2,342 passed / 15 skipped다. 선택 품질 검사 8개가 두 기록된
+실행에 걸쳐 통과했다. 첫 실행은 검증용 임시 workspace 경로가 남아 있어
+public hygiene에서 중단됐고, 실제 MCP 바인딩 확인 후 설정을 원래 바이트로
+복원하고 해당 검사와 남은 검사를 재개했다. 의존성 lock은 바뀌지 않았다.
+
+Isaac 6.2.0 (startup 6.2.0-rc.14), Kit 110.4.0의 새 생성 창은 24개 native
+검사를 통과했다. 실제 Spawn/Start, 제동 성공, Export, Save/Load Setup,
+다른 작업 설정 거절, 생성 창만 reload, 공유 guard와 원본 창 유지, 소유
+station Cleanup을 검증했다. 접근 0.642020 m, 제동 0.001499 m, 정지 여유
+0.416329 m이며 기존 물리 판정 기준은 유지했다. 화면 5장을 직접 검토했다.
+원본 창에는 station이 생기지 않았고 Cleanup은 외부 sentinel·세션 바이트를
+보존했다. 카메라 표시·extension·검색 경로를 복원하고 소유 앱을 종료했다.
+
+native 로그 WARN 18 / ERROR 0, 물리·Cleanup capture 구간은 각각 0/0이다.
+기존 animation-graph 경고와 muted USD 진단 한계는 남는다. 첫 read-only
+경로 관측의 미지원 get_paths 호출 오류도 보존했다. 임시 캡처는 도구 고정
+비동기화 경로에서 task scratch로 복사했다. 이 결과는 대표 제동 작업의
+생성 창 검증이며 12종 재검증이나 카메라 SDK 문제 해결을 뜻하지 않는다.
+[근거·생성 예제](../../docs/artifacts/workflow-extension-2026-11-07/workcell/validation-summary.json)를 참조한다.
+
+## 0.2.1 카메라 표시·Cleanup 복구 — 일부 통과, SDK 재생성 제한
+
+2026-11-07: 공식 Show > Cameras 액션이 큰 카메라 메시를 제거하지만 세션의
+빈 상위 over와 Camera의 `kind=component`를 남기는 것을 재현했다.
+`scene.py`는 그 정확한 세션 구조만 허용하고 **세션 바이트를 바꾸지 않은 채**
+소유 작성 레이어를 제거한다. 다른 속성·관계·참조·정의된 자식·메타데이터가
+있으면 여전히 거절한다. Cleanup 오류에 공식 메뉴를 통한 복구 안내를 추가했다.
+
+최종 Workcell 관련 **706개**와 전체 **2,233 passed / 15 skipped**를 확인했다.
+선택 품질 gate 8개(lock, Ruff, mypy, compile, MCP sync, hygiene, tests, wheel)가
+통과했다. 의존성은 변경하지 않아 취약점 감사를 반복하지 않았다.
+
+실제 Isaac 6.2의 0.2.1 UI 검증 결과:
+
+- 가이드가 켜진 경우와 테스트용 사용자 메타데이터가 있는 경우 모두 Cleanup이
+  거절됐으며 소유·세션 레이어와 외부 sentinel이 보존됐다.
+- 공식 액션으로 가이드를 숨기고 테스트 메타데이터만 되돌린 후 Cleanup은
+  소유 spec·로봇·fixture를 제거했다. 세션 바이트가 그대로였고 세션 상태는
+  empty, 모든 작업 리소스는 닫혔다. 정의되지 않은 빈 경로만 남았다.
+- 이후 표시 복원 시 Kit가 그 경로에 가이드 참조를 재생성했다. 가이드와
+  조상은 IsDefined=false이고 캡처에서 보이지 않았으나 **가이드 재생성 금지
+  검사는 실패**다. IsActive·일반 Traverse·bounds는 미수집이다.
+- 별도 새 Stage에서 **Spawn 전에 표시 끄기 → Spawn → Cleanup → 표시 복원**은
+  루트·가이드·작업 형상 없이 통과했고 외부 sentinel을 보존했다.
+- 잔여 메타데이터가 있는 복구 Cleanup 뒤에는 새 owner/root를 부여해 다음
+  Spawn이 기존 경로를 채택하지 않게 했다. 같은 Stage·패널·TaskSession에서
+  두 번째 Spawn과 Cleanup이 통과했고 기존 세션 메타데이터·sentinel을 보존했다.
+  두 번째 루트는 완전히 없어졌고, 이 일반 Cleanup은 identity를 유지했다.
+  마지막 표시 복원은 증거를 저장한 테스트 Stage를 닫은 뒤 빈 Stage에서 수행했다.
+
+물리 실행·제어기 기준은 변경하거나 재검증하지 않았다. 앞선 0.2.0 설정·물리
+결과와 이번 표시·정리 검사를 구분한다. 초기 진단과 수정 후 실패 증거도
+보존했다. [전체 근거](../../docs/artifacts/workcell-camera-2026-11-07/validation-summary.json)
+및 각 PNG를 참조한다. SDK의 기존 가이드 재생성 경로는 미해결이며,
+새 작업에서는 검증된 Spawn 전 표시 끄기 순서를 사용한다.
+
+## 0.2.0 작업 설정·Inspector 통과, 화면·Cleanup 미완료
+
+2026-11-07: `setup_file.py`와 패널의 Task setup을 추가했다. 저장은 편집한
+설정을 기존 TaskConfig로 검증하고 기본값을 확장한 새 JSON 파일을 만든다.
+불러오기는 전체 문서 검사 후 작업 선택과 설정만 변경한다. 결과 snapshot,
+Stage, 로봇 제어기는 복원·실행하지 않는다. 기존 파일 덮어쓰기와 남아 있는
+대상 station의 설정 교체를 거절한다. 제어기·fixture·물리 성공 판정은 변경하지 않았다.
+
+설정/패널 단위 검사 34개와 호환성 검사를 합한 145개가 통과했다. 전체 선택
+품질 gate는 lock·Ruff·mypy·compile·MCP sync·public hygiene·wheel과
+**2,213 passed / 15 skipped**를 기록했다. 의존성은 바뀌지 않아 기존 감사는
+반복하지 않았다. 첫 gate의 임시 경로 전달 오류와 여섯 카탈로그 검사 실패는
+별도로 보존하고, 절대 경로를 올바르게 전달한 gate와 구분했다.
+
+첫 Isaac 6.2 실행은 설치된 Schema UI 0.4.1을 기존 가드가 거절하여 설정/Stage
+검증 전에 중단했다. 설치 소스에서 분리된 비동기 생성·표시 상태 처리를
+검토하고 일곱 메서드 AST 계약을 추가했다. 갱신 중 요청과 창 재개 후 새
+작업 소유권을 보존하며 기존 executor 종료 대기·main-thread 검사를 유지한다.
+수정 후 실제 Inspector의 일곱 AST·소스 지문이 일치했고, 갱신 횟수는
+0→3, 모두 main thread이며 갱신 오류는 0이었다. reload 후 기존 adapter도
+정상 재사용됐다. 설치된 SDK 파일은 수정하지 않았다.
+
+Isaac Sim 6.2 / Kit 110.4에서 실제 Save Setup·Load Setup, 덮어쓰기와 잘못된
+결과 파일 거절, reload 후 디스크 설정 재사용, retained station 교체 거절이
+통과했다. 설정 불러오기 자체는 Stage·세션을 만들지 않았다. 저장한
+`obstacle_brake`, `origin=[3,0,0]`으로 명시적 Spawn/PLAY/Start를 수행해
+접근 0.642020 m, 제동 0.001499 m, 정지 거리 센서값 0.416329 m로
+`succeeded`를 기록했다. 새 결과 Export는 0.2.0과 실행 설정·runtime SHA가
+일치했다. 이 결과는 대표 Jetbot 한 작업이며 12종 전체의 6.2 재검증이 아니다.
+
+**전체 acceptance는 실패다.** 최종 화면에서 Jetbot을 가린 큰 물체는
+`OmniverseKitViewportCameraMesh/CameraModel` 표시용 메시였다. 실제 점 경계는
+약 1.0×0.367×0.649 m이지만 빈 authored extent 때문에 일반 USD bbox에서
+제외됐다. 로봇 차체가 넘어진 증거로 해석하지 않는다. 같은 메시가 세션
+레이어에 만든 추가 station-root opinion 때문에 Cleanup도 보호 가드에서
+거절됐다. 해당 opinion을 임의 삭제하거나 가드를 완화하지 않았다.
+
+부모와 worker가 초기·최종·확인 이미지를 검토했다. 아래쪽에서 찍힌
+`final-other-view.png`는 진단용 실패 캡처이며 acceptance에서 제외했다.
+물리 실행 구간 WARN/ERROR는 0/0, 전체 native 세션은 14/1이며 ERROR는
+Cleanup 거절이다. sentinel은 보존됐고 소유 Kit는 종료됐다. 작업 루트의
+정상 Cleanup 성공으로 기록하지 않는다. 임시 workspace config는 원래 SHA로
+복원했다. 근거는 [보존 기록](../../docs/artifacts/workcell-setup-2026-11-07/validation-summary.json)에 있다.
+
+다음 검증은 공식 viewport Cameras 표시 경로로 gizmo 표시·추가 opinion의
+수명주기를 확인하고 실제 로봇 화면과 정상 Cleanup을 입증하는 것이다.
+이 문제를 해결하기 전 0.2.0의 전체 Isaac 6.2 호환성이나 배포 완료를 선언하지 않는다.
 
 **2026-09-07 / 0.1.0 로컬 물리 검증과 0.1.1–0.1.3 호환성·버전 메타데이터 수정의 범위를 구분한다.** 아래 기본 12종의 API 물리 실행, UI catalog 12개, 대표 Jetbot 실행, Franka 실행 중 Stop, retained station 선택적 Cleanup, 외부 버튼 Bind·전체 물리 실행·실제 Export·최종 정리는 0.1.0에서 검증했다. 이후 변경은 다음 항목에 명시한다. UI·Bind 검사는 대표 사례 범위이며 12종 전체 UI/Bind 실행을 뜻하지 않는다. ZIP 지문과 TwinX의 실제 등록·배포 결과는 패키지 밖 별도 release/deployment 기록에서 관리한다.
 

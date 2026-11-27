@@ -1,4 +1,4 @@
-<!-- Parent: ../CLAUDE.md -->
+<!-- Parent: ../AGENTS.md -->
 <!-- Scope: Defense code copied when the independent extension loads the MDL-heavy S3 asset -->
 
 # USD Load Deadlock Recipe

@@ -1,4 +1,4 @@
-<!-- Parent: ../../CLAUDE.md -->
+<!-- Parent: ../../AGENTS.md -->
 <!-- Scope: extension_ui_invoke / window_ui_show Required knowledge before starting work -->
 # UI Invoke — Invariants
 
@@ -24,6 +24,17 @@ extension_activate(ext_id, reload=True)
 
 - Read `extension_get_ui_tree` once after the window settles and reuse the
   returned widget paths until a real layout transition invalidates them.
+- UI tree errors return a failed/error result with partial `data` and
+  `walk_errors`; do not treat partial widgets as complete acceptance. Missing
+  `omni.kit.ui_test` is `UI_TREE_DEPENDENCY_UNAVAILABLE`: inspect it with
+  `extension_get_info`, explicitly enable it with `extension_activate` when
+  available, then retry. The read-only tree never enables dependencies itself.
+  A missing requested window is `UI_TREE_WINDOW_NOT_FOUND`; an existing window
+  with no matching widgets can still be a successful empty inspection.
+- `windows[].visible=null` means the native handle cannot report visibility.
+  It is not hidden-window evidence. Use an actual Window object and a capture
+  for lifecycle acceptance; Kit can clear Extension instance attributes after
+  shutdown. See [SDK checks](../references/extension-release-validation.md#check-the-actual-sdk-contract-once-per-target-runtime).
 - When a click is expected to author or change a Stage property, use
   `extension_ui_run_and_wait` so the click and bounded assertion polling happen
   in one MCP call.
@@ -59,6 +70,17 @@ freshness before live verification; no Kit bridge reload is needed for this
 argument change. Retain actual post-input/UI action evidence separately from
 the mock client tests.
 
+## Numeric field entry
+
+Exact `FloatField` and `IntField` widgets use native select-all keyboard
+replacement and Enter, preserving edit callbacks without direct model setters.
+Detached, hidden or disabled targets/ancestors are rejected before keyboard
+entry. Other widget classes retain their existing route. Compare numeric
+post-state with the requested value; native models can round floats and normalize
+empty input to zero. The [SDK pitfall and validation boundary](../../kkr-extensions/docs/kit-sdk-pitfalls.md#numeric-field-replacement-can-retain-part-of-the-displayed-number)
+records the original defect and regression evidence. This is a bridge change;
+apply it through a fresh owned Kit process under `ext-reload.md`, not self-reload.
+
 ## Auto-defense (currently applied)
 
 `kkr-extensions/omni.mycompany.validation_api/omni/mycompany/validation_api/services/ui_service.py::ui_invoke`
@@ -76,7 +98,7 @@ robust.
 ## L8 invalidation (re-diagnosis result)
 
 Previous “ext_ui_invoke binding stale → only stable user mouse direct click” diagnosis is invalid —
-The actual cause is layout race. **Claude can also be clicked using the above sequence**.
+The actual cause is a layout race. **An agent can invoke UI clicks using the above sequence**.
 
 ## ⚠️ Direct MCP call ≠ UI button validation (L13)
 
@@ -106,4 +128,4 @@ If controller / usd_loader uses validation_api singleton:
 - L13 / L15 accident record: `kkr-extensions/docs/lessons-learned.md`
 - Window / Extension domain separation: `src/omniverse_kit_mcp/modules/integration-facts.md`
 - Extension reload (UI panel zombie-like layer): `docs/invariants/ext-reload.md`
-- Extension implementation policy: `kkr-extensions/CLAUDE.md` (reuse of validation_api service import prohibited)
+- Extension implementation policy: `kkr-extensions/AGENTS.md` (reuse of validation_api service import prohibited)

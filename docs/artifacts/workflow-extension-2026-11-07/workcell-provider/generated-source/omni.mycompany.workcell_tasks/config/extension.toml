@@ -1,0 +1,25 @@
+[package]
+version = "0.5.0"
+title = "Robot Workcell Tasks"
+description = "Reusable robot task stations with instrumented fixtures and measured execution evidence."
+category = "Simulation"
+keywords = ["robot", "workcell", "manufacturing", "logistics", "indoor", "tasks"]
+readme = "README.md"
+
+[dependencies]
+"omni.kit.uiapp" = {}
+"omni.ui" = {}
+"omni.usd" = {}
+"omni.timeline" = {}
+"omni.physx" = {}
+"omni.kit.async_engine" = {}
+"omni.kit.commands" = {}
+"omni.kit.viewport.utility" = {}
+"isaacsim.core.prims" = {}
+"isaacsim.core.utils" = {}
+"isaacsim.robot.manipulators.examples" = {}
+"isaacsim.robot_motion.motion_generation" = {}
+"isaacsim.robot.wheeled_robots" = {}
+
+[[python.module]]
+name = "omni.mycompany.workcell_tasks"

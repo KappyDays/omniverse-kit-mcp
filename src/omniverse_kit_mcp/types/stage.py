@@ -87,6 +87,12 @@ class StageWorldBbox:
     world_translate: tuple[float, float, float]
     world_orient_wxyz: tuple[float, float, float, float]
     is_empty: bool
+    meters_per_unit: float | None = None
+    meters_per_unit_authored: bool | None = None
+    up_axis: str | None = None
+    bounds_m: dict[str, JsonValue] | None = None
+    bbox_source: str | None = None
+    measurement: dict[str, JsonValue] = field(default_factory=dict)
 
 
 @dataclass(slots=True, frozen=True)
@@ -130,6 +136,7 @@ class StagePlacementValidationRequest:
     min_clearance_m: float = 0.0
     floor_tolerance_m: float = 0.01
     floor_axis: str = "z"
+    reference_include_purposes: tuple[str, ...] | None = None
 
 
 @dataclass(slots=True, frozen=True)

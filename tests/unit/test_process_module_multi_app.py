@@ -8,12 +8,13 @@ scripts/verify_multi_app.py (Phase 7).
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
 
 from omniverse_kit_mcp.config import AppConfig
-from omniverse_kit_mcp.modules.process_module import ProcessModule
+from omniverse_kit_mcp.modules.process_module import ProcessModule, _prepare_launch_env
 
 
 @pytest.fixture(autouse=True)
@@ -189,6 +190,28 @@ async def test_isaac_profile_prefers_ros2_core_lib_for_isaac_6(monkeypatch, tmp_
     path_parts = captured_env.get("PATH", "").split(os.pathsep)
     assert str(ros_core_lib) in path_parts
     assert str(ros_bridge_lib) not in path_parts
+
+
+@pytest.mark.parametrize("extension", ["isaacsim.ros2.core", "isaacsim.ros2.bridge"])
+def test_relative_install_ros_path_survives_checker_working_directory(monkeypatch, tmp_path, extension):
+    root = tmp_path / "install"
+    library = root / "exts" / extension / "jazzy" / "lib"
+    checker_cwd = root / "exts" / extension / "bin"
+    library.mkdir(parents=True)
+    checker_cwd.mkdir(parents=True)
+    monkeypatch.setenv("ISAAC_SIM_KIT_EXE", "install/kit/kit.exe")
+    monkeypatch.setenv("ROS_DISTRO", "jazzy")
+    monkeypatch.setenv("RMW_IMPLEMENTATION", "rmw_zenoh_cpp")
+    monkeypatch.setenv("PATH", "existing-path")
+
+    env = _prepare_launch_env(AppConfig().isaac_sim_process)
+    monkeypatch.chdir(checker_cwd)
+    added_path = Path(env["PATH"].split(os.pathsep)[-1])
+    assert added_path.is_absolute() and added_path == library and added_path.is_dir()
+    assert env["ROS_DISTRO"] == "jazzy"
+    assert env["RMW_IMPLEMENTATION"] == "rmw_zenoh_cpp"
+    assert env["PATH"].startswith("existing-path" + os.pathsep)
+    assert os.environ["PATH"] == "existing-path"
 
 
 @pytest.mark.asyncio

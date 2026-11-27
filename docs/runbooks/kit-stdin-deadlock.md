@@ -1,10 +1,10 @@
-<!-- Parent: ../../CLAUDE.md -->
+<!-- Parent: ../../AGENTS.md -->
 <!-- Scope: kit.exe Diagnosis / reproduction / recovery when cold boot hang occurs -->
 <!-- ========================================================== -->
 <!-- Protected regression note — L17 4-hour debugging result (2026-04-24) -->
 <!-- -->
-<!-- This file is the root when reconfiguring (CLAUDE.md Pull-First) -->
-<!-- CLAUDE.md §"kit.exe cold boot hang — stdin pipe deadlock" -->
+<!-- This file is the root when reconfiguring (AGENTS.md Pull-First) -->
+<!-- AGENTS.md §"kit.exe cold boot hang — stdin pipe deadlock" -->
 <!-- Where the main text has been transferred. Protection intent (4h+ debugging results correct -->
 <!-- preservation) follows as is. Abbreviations are allowed / only the 5 items below -->
 <!-- Must survive abbreviations: -->
@@ -39,12 +39,12 @@
 
 **stdin inheritance** of `subprocess.Popen`:
 
-- MCP server (`omniverse-kit-mcp`) spawns from MCP host (Claude Code / Codex CLI) to stdio → MCP server
-  stdin = bidirectional MCP protocol pipe with MCP host (Claude Code / Codex CLI)
+- MCP server (`omniverse-kit-mcp`) spawns from MCP host (Codex CLI) to stdio → MCP server
+  stdin = bidirectional MCP protocol pipe with MCP host (Codex CLI)
 - `subprocess.Popen(...)` of ProcessModule did not specify `stdin` argument →
   The child kit.exe inherits the MCP pipe stdin as is.
 - Which init component (carb plugin / GLFW / some Python ext) during kit.exe cold boot?
-  Attempt to read stdin → block in MCP pipe (MCP host (Claude Code / Codex CLI) does not fill stdin)
+  Attempt to read stdin → block in MCP pipe (MCP host (Codex CLI) does not fill stdin)
 - The thread blocks → Waits for other init threads to join → The entire boot stops
 - It is not specified which component the exact thread is (~85ms point = end of ext registration /
   (just before entering ext startup)

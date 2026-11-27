@@ -7,8 +7,6 @@ $ErrorActionPreference = 'Stop'
 
 $RepoUrl    = "https://github.com/KappyDays/omniverse-kit-mcp.git"
 $RepoDir    = Join-Path $env:USERPROFILE "workspace\omniverse-kit-mcp"
-$ClaudeJson = Join-Path $env:USERPROFILE ".claude.json"
-$McpName    = "omniverse-kit-mcp"
 
 Write-Host ""
 Write-Host "======================================================" -ForegroundColor Cyan
@@ -153,87 +151,23 @@ Install-McpLauncher `
     -TargetDir $UsdComposerDir `
     -FileNames @("kkr_usd_composer_mcp.kit.bat", "kkr_usd_composer_mcp.kit.ps1")
 
-# ── JSON save helper (2-space indent, UTF-8 no BOM) ─────────────────────────
-
-function Save-JsonFile {
-    param([object]$Data, [string]$Path)
-    $tmp  = [System.IO.Path]::GetTempFileName()
-    $utf8 = New-Object System.Text.UTF8Encoding $false
-    try {
-        $jsonText = $Data | ConvertTo-Json -Depth 10
-        [System.IO.File]::WriteAllText($tmp, $jsonText, $utf8)
-
-        $nodeExe = $env:PATH -split ';' |
-            Where-Object { $_ -ne '' } |
-            ForEach-Object { Join-Path $_ 'node.exe' } |
-            Where-Object { Test-Path $_ } |
-            Select-Object -First 1
-        if ($nodeExe) {
-            $nodeScript = "const fs=require('fs');const raw=fs.readFileSync(process.argv[1],'utf8').replace(/^\uFEFF/,'');fs.writeFileSync(process.argv[1],JSON.stringify(JSON.parse(raw),null,2),'utf8');"
-            $prevEAP = $ErrorActionPreference
-            $ErrorActionPreference = 'Continue'
-            & $nodeExe -e $nodeScript $tmp 2>&1 | Out-Null
-            $nodeExit = $LASTEXITCODE
-            $ErrorActionPreference = $prevEAP
-            if ($nodeExit -ne 0) {
-                [System.IO.File]::WriteAllText($tmp, $jsonText, $utf8)
-            }
-        }
-        [System.IO.File]::WriteAllText(
-            $Path,
-            [System.IO.File]::ReadAllText($tmp, [System.Text.Encoding]::UTF8),
-            $utf8
-        )
-    } finally {
-        Remove-Item $tmp -Force -ErrorAction SilentlyContinue
-    }
-}
-
-# ── Step 5: Cleanup legacy global mcpServers entries ────────────────────────
-# In-repo workspaces/<profile>/instance-<N>/.mcp.json (committed, relative
-# `../../..` to repo root) is now SoT. Remove 7 legacy entries that previous
-# setup runs may have left in ~/.claude.json global mcpServers.
-
+# ── Step 5: Verify committed Codex workspace entries ─────────────────────────
+# Never rewrite user/global agent configuration during project setup.
 Write-Host ""
-Write-Host "[ 5/5 ] Cleaning legacy MCP entries in $ClaudeJson ..." -ForegroundColor Yellow
-
-if (Test-Path $ClaudeJson) {
-    try {
-        $claudeConfig = Get-Content $ClaudeJson -Raw -Encoding UTF8 | ConvertFrom-Json
-    } catch {
-        Write-Host "  [WARN] Failed to parse existing .claude.json. Skipping cleanup." -ForegroundColor Yellow
-        $claudeConfig = $null
-    }
-
-    if ($null -ne $claudeConfig -and $claudeConfig.PSObject.Properties['mcpServers']) {
-        $legacyNames = @(
-            'isaacsim-mcp-1','isaacsim-mcp-2','isaacsim-mcp-3',
-            'usdcomposer-mcp-1','usdcomposer-mcp-2','usdcomposer-mcp-3',
-            'omniverse-kit-mcp'
-        )
-        $removed = 0
-        foreach ($name in $legacyNames) {
-            if ($claudeConfig.mcpServers.PSObject.Properties[$name]) {
-                $claudeConfig.mcpServers.PSObject.Properties.Remove($name)
-                $removed++
-                Write-Host "  [OK]   Removed legacy '$name'" -ForegroundColor Green
-            }
+Write-Host "[ 5/5 ] Checking Codex workspace configuration ..." -ForegroundColor Yellow
+foreach ($profile in @('isaac', 'usd-composer')) {
+    foreach ($instance in @('instance-1', 'instance-2')) {
+        $configPath = Join-Path $RepoDir "workspaces\$profile\$instance\.codex\config.toml"
+        if (-not (Test-Path -LiteralPath $configPath -PathType Leaf)) {
+            throw "Missing committed Codex config: $configPath"
         }
-
-        if ($removed -gt 0) {
-            Save-JsonFile -Data $claudeConfig -Path $ClaudeJson
-            Write-Host "  [OK]   Saved $ClaudeJson ($removed legacy entries removed)" -ForegroundColor Green
-        } else {
-            Write-Host "  [OK]   No legacy entries to clean." -ForegroundColor Green
-        }
+        Write-Host "  [OK]   $profile/$instance/.codex/config.toml" -ForegroundColor Green
     }
-} else {
-    Write-Host "  [INFO] $ClaudeJson does not exist. Nothing to clean." -ForegroundColor DarkGray
 }
 
 # ── Done ────────────────────────────────────────────────────────────────────
-# Workspace .mcp.json files are committed with relative `../../..` to repo root
-# (uv --directory resolves relative to CC working dir = instance folder).
+# Workspace .codex/config.toml files are committed with relative `../../..` to repo root
+# (uv --directory resolves relative to Codex working dir = instance folder).
 
 Write-Host ""
 Write-Host "======================================================" -ForegroundColor Green
@@ -247,7 +181,7 @@ Write-Host "  2. Ensure USD Composer built at:" -ForegroundColor Cyan
 Write-Host "     C:\Users\$env:USERNAME\workspace\branch\kit-app-template\_build\windows-x86_64\release\" -ForegroundColor DarkGray
 Write-Host "  3. Manual MCP-safe launchers:" -ForegroundColor Cyan
 Write-Host "     isaac-sim_mcp.bat / kkr_usd_composer_mcp.kit.bat" -ForegroundColor DarkGray
-Write-Host "  4. cd into a workspace folder + start Claude Code:" -ForegroundColor Cyan
+Write-Host "  4. cd into a workspace folder + start Codex:" -ForegroundColor Cyan
 Write-Host "     cd workspaces\isaac\instance-1     # Isaac Sim instance 1, port 8111" -ForegroundColor DarkGray
 Write-Host "     cd workspaces\usd-composer\instance-1  # USD Composer instance 1, port 8114" -ForegroundColor DarkGray
 Write-Host "  5. Tools appear with prefix:" -ForegroundColor Cyan

@@ -1,0 +1,27 @@
+Timeout (0:00:15)!
+Thread <native-thread-id> (most recent call first):
+  <no Python frame>
+
+Thread <native-thread-id> (most recent call first):
+  File "<local-user-path>", line 90 in _worker
+  File "<local-user-path>", line 1012 in run
+  File "<local-user-path>", line 1075 in _bootstrap_inner
+  File "<local-user-path>", line 1032 in _bootstrap
+
+Thread <native-thread-id> (most recent call first):
+  File "<local-user-path>", line 90 in _worker
+  File "<local-user-path>", line 1012 in run
+  File "<local-user-path>", line 1075 in _bootstrap_inner
+  File "<local-user-path>", line 1032 in _bootstrap
+
+Thread <native-thread-id> (most recent call first):
+  File "<local-user-path>", line 208 in query_shape
+  File "<local-user-path>", line 42 in traced_query
+  File "<local-user-path>", line 169 in inspect_overlap
+  File "<local-user-path>", line 55 in inspect_overlap
+  File "<local-user-path>", line 210 in run
+  File "<local-user-path>", line 88 in _run
+  File "<local-user-path>", line 1999 in _run_once
+  File "<local-user-path>", line 289 in run_once
+  File "<local-user-path>", line 56 in guarded_tick
+  File "<local-user-path>", line 362 in <lambda>

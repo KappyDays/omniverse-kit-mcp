@@ -1,0 +1,72 @@
+# Recovery observer only. Product sources remain frozen. Reuse the retained
+# first-attempt observer definitions, then isolate every resize in a named view.
+from pathlib import Path
+BASE=Path('<scratch>/isaac')
+exec(compile((BASE/'observer.py').read_text(),str(BASE/'observer.py'),'exec'),globals())
+OUT=BASE/'isolated-viewport'
+from omni.kit.viewport.utility import get_viewport_from_window_name
+MAIN='Viewport'
+OWNED='Lens Acceptance Isolated'
+current_viewport_name=MAIN
+def get_active_viewport():
+    vp=get_viewport_from_window_name(current_viewport_name)
+    assert vp is not None,current_viewport_name
+    return vp
+def frozen():
+    freeze=json.loads((BASE.parent/'source-freeze.json').read_text())
+    rows={p:{'expected':h,'actual':hashlib.sha256((ROOT/p).read_bytes()).hexdigest()} for p,h in freeze.items()}
+    assert all(r['expected']==r['actual'] for r in rows.values()),rows
+    return rows
+def main_state():
+    vp=get_viewport_from_window_name(MAIN)
+    rp=stage.GetPrimAtPath(vp.render_product_path)
+    return {'camera_path':str(vp.camera_path),'camera':camera_state(str(vp.camera_path)),'resolution':list(vp.resolution),'full_resolution':list(vp.full_resolution),'resolution_scale':vp.resolution_scale,'render_product':str(vp.render_product_path),'viewport_handle':rp.GetAttribute('viewportHandle').Get(),'viewPickingId':str(rp.GetAttribute('viewPickingId').Get())}
+def checkpoint_main():
+    global main_baseline,pre_owned_prims
+    assert initialized
+    main_baseline=main_state()
+    pre_owned_prims=[str(p.GetPath()) for p in stage.TraverseAll()]
+    return save('main-baseline',{'main':main_baseline,'prims':pre_owned_prims})
+def check_main(label,allow_camera_pose=False):
+    now=main_state()
+    expected=dict(main_baseline)
+    compared=dict(now)
+    if allow_camera_pose:
+        del expected['camera'];del compared['camera']
+    equal=compared==expected
+    save(label+'-main-invariant',{'equal':equal,'main':now,'allow_camera_pose':allow_camera_pose})
+    assert equal,'Original main viewport changed'
+    return equal
+_after_case=after_case
+def after_case(name,rejection=False,sdk=False):
+    result=_after_case(name,rejection,sdk)
+    result['checks']['main_viewport_unchanged']=check_main(name,allow_camera_pose=sdk)
+    return result
+def choose(name):
+    global current_viewport_name
+    assert name in (MAIN,OWNED)
+    current_viewport_name=name
+    return {'selected_observer_viewport':name,'actual_resolution':list(get_active_viewport().resolution)}
+def owned_created():
+    global owned_added_prims
+    choose(OWNED)
+    owned_added_prims=[str(p.GetPath()) for p in stage.TraverseAll() if str(p.GetPath()) not in pre_owned_prims]
+    vp=get_active_viewport()
+    return save('owned-viewport-created',{'state':state(),'added_prims':owned_added_prims,'render_product':str(vp.render_product_path),'main_unchanged':check_main('after-owned-create')})
+def destroy_owned_sdk():
+    global current_viewport_name
+    import gc
+    from omni.kit.viewport.window import get_viewport_window_instances
+    current_viewport_name=MAIN
+    gc.collect()
+    windows=[w for w in get_viewport_window_instances() if w.title==OWNED]
+    assert len(windows)==1
+    window=windows.pop(); window.destroy(); del window; del windows
+    gc.collect()
+    return {'sdk_destroy_called':True,'observer_keeps_viewport_reference':False}
+def finish_owned_cleanup():
+    from omni.kit.viewport.window import get_viewport_window_instances
+    assert not any(w.title==OWNED for w in get_viewport_window_instances())
+    assert get_viewport_from_window_name(OWNED) is None
+    remaining=[str(p.GetPath()) for p in stage.TraverseAll() if str(p.GetPath()) not in pre_owned_prims]
+    return save('owned-destroy-result',{'remaining_added_prims':remaining,'main_unchanged':check_main('after-owned-destroy')})

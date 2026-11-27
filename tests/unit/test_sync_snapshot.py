@@ -77,7 +77,7 @@ def test_sync_uses_env_source_when_src_is_omitted(tmp_path: Path, monkeypatch) -
 
 
 def test_sync_snapshot_script_docs_require_source_configuration() -> None:
-    docs_path = Path(__file__).resolve().parents[2] / "scripts" / "CLAUDE.md"
+    docs_path = Path(__file__).resolve().parents[2] / "scripts" / "AGENTS.md"
     docs = docs_path.read_text(encoding="utf-8")
 
     assert "sync_testbed_snapshot.py --src <dir>" in docs

@@ -1,7 +1,7 @@
 """Standalone scenario runner.
 
 Bypasses the cached MCP-server import graph so updates to action_registry /
-runner / schema take effect without restarting the Claude Code session.
+runner / schema take effect without restarting the Codex session.
 
 Usage:
     .venv/Scripts/python.exe scripts/run_scenario_standalone.py <scenario_path>
@@ -45,7 +45,7 @@ from omniverse_kit_mcp.modules.window_module import WindowModule
 from omniverse_kit_mcp.scenario.compiler import compile_scenario
 from omniverse_kit_mcp.scenario.loader import load_scenario
 from omniverse_kit_mcp.scenario.reporters import to_json, to_markdown
-from omniverse_kit_mcp.scenario.runner import ScenarioRunner
+from omniverse_kit_mcp.scenario.runner import ScenarioRunner, validate_scenario_actions
 from omniverse_kit_mcp.tools.scenario_tools import (
     _apply_input_overrides,
     _scenario_plan_payload,
@@ -72,23 +72,15 @@ async def run(
         default_fail_fast=config.scenario.default_fail_fast,
     )
     normalized_report_format = _normalize_report_format(report_format)
+    validate_scenario_actions(scenario)
     if dry_run:
         plan = _scenario_plan_payload(scenario)
         print("===== DRY RUN PLAN =====")
-        print(
-            json.dumps(
-                {
-                    **plan,
-                    "dry_run": True,
-                    "steps": plan["total_steps"],
-                    "compiled": True,
-                },
-                indent=2,
-                ensure_ascii=False,
-            )
-        )
+        print(json.dumps(
+            {**plan, "dry_run": True, "steps": plan["total_steps"], "compiled": True},
+            indent=2, ensure_ascii=False,
+        ))
         return 0
-
     isaac_client = IsaacRestClient(config.isaac_sim)
     lakehouse_client = LakehouseClient(config.lakehouse)
     try:

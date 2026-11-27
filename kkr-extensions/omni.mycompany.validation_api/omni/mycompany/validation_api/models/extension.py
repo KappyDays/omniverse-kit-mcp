@@ -34,6 +34,14 @@ class ExtensionStateModel(BaseModel):
     state_version: int = 0
 
 
+class ExtensionPathUpdateRequestModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    extension_path: str = Field(min_length=1)
+    remove: bool = False
+    dry_run: bool = True
+
+
 class ExtensionActivateRequestModel(BaseModel):
     """Enable a Kit Extension by id (optionally reload if already enabled)."""
 

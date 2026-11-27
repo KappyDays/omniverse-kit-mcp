@@ -5,6 +5,43 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
+from omniverse_kit_mcp.types.common import JsonValue
+
+
+@dataclass(slots=True, frozen=True)
+class PhysicsOverlapReportRequest:
+    prim_path: str
+    against_prim_paths: tuple[str, ...]
+    max_hits: int = 256
+
+
+@dataclass(slots=True, frozen=True)
+class PhysicsOverlapReportResult:
+    complete: bool
+    overlap_detected: bool | None
+    report: dict[str, JsonValue]
+
+
+@dataclass(slots=True, frozen=True)
+class PhysicsObserveInteractionRequest:
+    body_prim_path: str
+    actor_root_prim_path: str
+    duration_s: float = 5.0
+    timeout_s: float = 30.0
+    direction: tuple[float, float, float] = (1.0, 0.0, 0.0)
+    min_displacement_m: float = 0.0
+    max_lateral_drift_m: float | None = None
+    min_contact_force_n: float = 0.01
+    max_contact_force_n: float | None = None
+    max_final_speed_mps: float | None = None
+    max_samples: int = 600
+
+
+@dataclass(slots=True, frozen=True)
+class PhysicsObservationStarted:
+    job_id: str
+    status: str
+
 
 @dataclass(slots=True, frozen=True)
 class PhysicsApplyRigidBodyRequest:
@@ -48,7 +85,8 @@ class PhysicsRigidBodyState:
 class PhysicsApplyColliderRequest:
     prim_path: str
     approximation: Literal[
-        "convexHull", "triangleMesh", "sdf", "box", "sphere", "none"
+        "convexHull", "triangleMesh", "sdf", "box", "sphere", "none",
+        "convexDecomposition", "meshSimplification", "boundingCube", "boundingSphere",
     ] = "convexHull"
 
 
@@ -58,6 +96,11 @@ class PhysicsApplyColliderResult:
     prim_path: str
     approximation: str
     applied_apis: tuple[str, ...]
+    effective_approximation: str | None = None
+    collision_enabled: bool | None = None
+    collider_type: str | None = None
+    rigid_body_prim_path: str | None = None
+    verification: str = "unverified"
 
 
 @dataclass(slots=True, frozen=True)

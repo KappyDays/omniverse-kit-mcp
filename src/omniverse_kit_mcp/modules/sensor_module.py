@@ -22,6 +22,8 @@ from omniverse_kit_mcp.types.sensor import (
     SensorLidarGetPointCloudRequest,
     SensorLidarGetPointCloudResult,
     SensorSetAnnotatorRequest,
+    SensorReleaseAnnotatorsRequest,
+    SensorReleaseAnnotatorsResult,
     SensorSetAnnotatorResult,
     SensorSetVisualizationRequest,
     SensorSetVisualizationResult,
@@ -355,6 +357,38 @@ class SensorModule:
                 data=data,
             )
 
+    async def release_annotators(
+        self, meta: OperationMeta, request: SensorReleaseAnnotatorsRequest,
+    ) -> ModuleResult[SensorReleaseAnnotatorsResult]:
+        started = int(time.time() * 1000)
+        try:
+            if request.resource_kind not in {"camera_annotators", "rtx_lidar"}:
+                raise ValueError("resource_kind must be camera_annotators or rtx_lidar")
+            raw = await self._client.sensor_release_annotators({
+                "sensor_prim": request.sensor_prim, "resource_kind": request.resource_kind,
+            })
+            diagnostics = dict(raw["diagnostics"]) if isinstance(raw.get("diagnostics"), dict) else {}
+            complete = (
+                raw.get("ok") is True and raw.get("remaining_render_product") is None
+                and diagnostics.get("reason") in {"released", "not_managed"}
+                and diagnostics.get("scope") == f"service_{request.resource_kind}"
+            )
+            data = SensorReleaseAnnotatorsResult(
+                ok=complete, sensor_prim=request.sensor_prim,
+                released_annotators=tuple(raw.get("released_annotators") or ()),
+                released_render_product=raw.get("released_render_product"),
+                remaining_render_product=raw.get("remaining_render_product"),
+                diagnostics=diagnostics,
+            )
+            if not complete:
+                return fail_result("Managed sensor resources were not fully released.",
+                                   started_ms=started, error_code="SENSOR_RELEASE_INCOMPLETE", data=data)
+            return ok_result(data, started_ms=started)
+        except Exception as exc:  # noqa: BLE001
+            return error_result(str(exc), started_ms=started, exc=exc,
+                                error_code="SENSOR_RELEASE_ERROR",
+                                data=SensorReleaseAnnotatorsResult(ok=False, sensor_prim=request.sensor_prim))
+
     async def set_annotator(
         self, meta: OperationMeta, request: SensorSetAnnotatorRequest,
     ) -> ModuleResult[SensorSetAnnotatorResult]:
@@ -370,23 +404,34 @@ class SensorModule:
             skipped_tuple = tuple(str(k) for k in skipped.keys()) if isinstance(
                 skipped, dict
             ) else tuple(str(v) for v in skipped)
-            return ok_result(
-                SensorSetAnnotatorResult(
-                    ok=bool(raw.get("ok", True)),
-                    sensor_prim=str(raw.get("sensor_prim", request.sensor_prim)),
-                    annotators=tuple(str(a) for a in raw.get("annotators", ())),
-                    skipped=skipped_tuple,
-                    resolution=(int(resolution_raw[0]), int(resolution_raw[1])),
-                    backend=str(raw.get("backend", "")),
-                    render_product=raw.get("render_product"),
-                    diagnostics=(
-                        dict(raw["diagnostics"])
-                        if isinstance(raw.get("diagnostics"), dict)
-                        else {}
-                    ),
-                ),
-                started_ms=started,
+            attached = tuple(str(a) for a in raw.get("annotators", ()))
+            render_product = raw.get("render_product")
+            complete = (
+                bool(raw.get("ok", True)) and not skipped_tuple
+                and bool(request.annotators) and set(request.annotators).issubset(attached)
+                and raw.get("backend") == "omni.replicator.core"
+                and isinstance(render_product, str) and render_product.startswith("/")
             )
+            diagnostics = dict(raw["diagnostics"]) if isinstance(raw.get("diagnostics"), dict) else {}
+            if not complete:
+                diagnostics["reason"] = "annotator_setup_incomplete"
+                diagnostics.setdefault("attachment_errors", skipped)
+            data = SensorSetAnnotatorResult(
+                ok=complete,
+                sensor_prim=str(raw.get("sensor_prim", request.sensor_prim)),
+                annotators=attached,
+                skipped=skipped_tuple,
+                resolution=(int(resolution_raw[0]), int(resolution_raw[1])),
+                backend=str(raw.get("backend", "")),
+                render_product=render_product,
+                diagnostics=diagnostics,
+            )
+            if not complete:
+                return fail_result(
+                    "Not all requested annotators were attached to a real render product.",
+                    started_ms=started, error_code="SENSOR_ANNOTATOR_SETUP_INCOMPLETE", data=data,
+                )
+            return ok_result(data, started_ms=started)
         except Exception as exc:  # noqa: BLE001
             error_code = "SENSOR_SET_ANNOTATOR_ERROR"
             data = SensorSetAnnotatorResult(
@@ -447,6 +492,11 @@ class SensorModule:
                     else {}
                 ),
             )
+            if not data.ok:
+                return fail_result(
+                    "LiDAR readback or resource cleanup failed; inspect diagnostics.",
+                    started_ms=started, error_code="SENSOR_LIDAR_READBACK_INCOMPLETE", data=data,
+                )
             if data.num_points < request.min_points:
                 _add_lidar_too_few_points_diagnostics(data, request)
                 return fail_result(

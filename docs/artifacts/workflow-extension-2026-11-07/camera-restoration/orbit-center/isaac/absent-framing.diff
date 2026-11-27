@@ -1,0 +1,16 @@
+--- baseline
++++ absent-framing
+@@ -18,9 +18,10 @@
+     float2 clippingRange = (0.01, 10000000)
+     float focalLength = 18.147562
+     float focusDistance = 400
+-    float3 xformOp:rotateXYZ = (54.73561, -6.3611094e-15, 135)
++    custom uniform vector3d omni:kit:centerOfInterest = (0, 0, -7.944608301724383)
++    float3 xformOp:rotateXYZ = (65.31557, -3.1805547e-15, 45)
+     float3 xformOp:scale = (1, 1, 1)
+-    double3 xformOp:translate = (5, 5, 5)
++    double3 xformOp:translate = (5.104351639470593, -5.104351639470592, 4.31782907171176)
+     uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+ }
+ 
+

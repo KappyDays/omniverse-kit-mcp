@@ -86,7 +86,7 @@ def test_resource_module_docstring_is_mcp_client_facing():
     assert "clients can read on demand" in doc
     assert "MCP clients fetch a resource" in doc
     assert "Claude can read" not in doc
-    assert "Claude Code fetches" not in doc
+    assert "Codex fetches" not in doc
 
 
 def test_resource_sources_mapping_covers_all_registered():
@@ -184,7 +184,8 @@ def test_built_wheel_guidance_resources_work_without_a_checkout(tmp_path):
     }
     with zipfile.ZipFile(wheels[0]) as archive:
         assert {name for name in archive.namelist() if name.lower().endswith(".md")} == {
-            f"omniverse_kit_mcp/data/{name}" for name, _ in expected.values()
+            *(f"omniverse_kit_mcp/data/{name}" for name, _ in expected.values()),
+            "omniverse_kit_mcp/data/workflow/kkr-extensions/omni.mycompany.workcell_tasks/DISTRIBUTION.md",
         }
         for name, source in expected.values():
             assert archive.read(f"omniverse_kit_mcp/data/{name}") == source.read_bytes()

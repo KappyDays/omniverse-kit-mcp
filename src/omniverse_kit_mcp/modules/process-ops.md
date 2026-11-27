@@ -1,4 +1,4 @@
-<!-- Parent: CLAUDE.md -->
+<!-- Parent: AGENTS.md -->
 <!-- Scope: ProcessModule Operation Manual — Refer to when starting up or setting up the environment -->
 
 # ProcessModule — Operations Manual
@@ -15,7 +15,7 @@ hub-orphan/env-sub-config).
 
 ## ProcessModule stdin/stdout/stderr convention (no modification)
 
-- **`stdin=subprocess.DEVNULL` required** (root cause confirmed on 2026-04-24 — `../../../docs/runbooks/kit-stdin-deadlock.md` must be read). MCP server is the stdio child of MCP host (Claude Code / Codex CLI) → its stdin is MCP protocol pipe. If the ProcessModule does not specify `subprocess.Popen` or `stdin`, the child kit.exe inherits the pipe → blocks when reading stdin during cold boot → complete boot stop (at ~85 ms, immediately after ext registration). Standalone execution in bash is safe because TTY stdin — Because of this difference, standalone passes / MCP causes a false negative of hang.
+- **`stdin=subprocess.DEVNULL` required** (root cause confirmed on 2026-04-24 — `../../../docs/runbooks/kit-stdin-deadlock.md` must be read). MCP server is the stdio child of MCP host (Codex CLI) → its stdin is MCP protocol pipe. If the ProcessModule does not specify `subprocess.Popen` or `stdin`, the child kit.exe inherits the pipe → blocks when reading stdin during cold boot → complete boot stop (at ~85 ms, immediately after ext registration). Standalone execution in bash is safe because TTY stdin — Because of this difference, standalone passes / MCP causes a false negative of hang.
 - `stdout` / `stderr` redirects to **`%TEMP%/omniverse_kit_mcp/kit_<epoch>.log`**. **Prohibit `subprocess.DEVNULL` on stdout/stderr** — Stop initializing kit.exe when Windows OS pipe buffer is full (opposite of stdin)
 - `startup_timeout` default 120 s (confirmed by user 2026-04-23). Intent: **Return diagnostic information quickly rather than waiting until the end of cold boot**. Even if cold boot (GPU shader cache rebuild) takes 5-10 minutes, `status=still_loading` + `process_alive=true` is returned after timeout → If the caller calls `kit_app_start` again, polling continues without spawn (Branch 2). **Cold boot after stdin fix usually takes 13-30 seconds** — 5-10 minute case is suspected to be transient (hub orphan/pycache corruption)
 - `ProcessModule.start()` returns `startup_log` + `log_tail` fields of dict to determine the cause of failure
@@ -41,7 +41,7 @@ Timeout response (when `startup_timeout` is reached):
 **Symptom**: `kit_app_start` response repeats as `still_loading` (process_alive=true but health remains unresponsive forever) — orphan or real hang.
 
 **Causes (Quadruple, in order of frequency of occurrence)**:
-1. **stdin pipe inheritance** (Confirmed on 2026-04-24, most common and dangerous): MCP server (`omniverse-kit-mcp`) is the stdio child of MCP host (Claude Code / Codex CLI) → If `stdin` is not specified in `subprocess.Popen(...)`, child kit.exe inherits MCP protocol pipe as stdin → Blocks when attempting to read stdin during cold boot → Full boot Stop. Symptoms: alive + CPU ~0 + WS ~60MB + internal log mtime ~85ms. **`subprocess.Popen(stdin=subprocess.DEVNULL, ...)` must be specified** (Currently ProcessModule applied). If you run a standalone script in bash, it is safe because stdin=TTY — this difference is a common cause of false negatives (“It works in standalone, but hangs in MCP” → suspected of missing stdin DEVNULL)
+1. **stdin pipe inheritance** (Confirmed on 2026-04-24, most common and dangerous): MCP server (`omniverse-kit-mcp`) is the stdio child of MCP host (Codex CLI) → If `stdin` is not specified in `subprocess.Popen(...)`, child kit.exe inherits MCP protocol pipe as stdin → Blocks when attempting to read stdin during cold boot → Full boot Stop. Symptoms: alive + CPU ~0 + WS ~60MB + internal log mtime ~85ms. **`subprocess.Popen(stdin=subprocess.DEVNULL, ...)` must be specified** (Currently ProcessModule applied). If you run a standalone script in bash, it is safe because stdin=TTY — this difference is a common cause of false negatives (“It works in standalone, but hangs in MCP” → suspected of missing stdin DEVNULL)
 2. **ROS env missing**: If `ProcessModule` and `subprocess.Popen(env=)` are not specified, `ROS_DISTRO` / `RMW_IMPLEMENTATION` / `PATH` (`ros2.bridge/humble/lib`) are missing → Kit extension dependent on ROS2 bridge silently fails at the startup hook → kit.exe event loop stops. **Automatically avoided with the introduction of `_prepare_launch_env()` on 2026-04-19** (`../../../docs/invariants/process-lifecycle.md`). In case of recurrence, check the ROS env line in startup_log
 3. **MDL resolver deadlock**: `LogCaptureService` is active + when loading S3 MDL-heavy asset, carb log callback stops main loop due to GIL contention. log_tail is silent after the last iteration of `"Disabling base URL to resolve MDL identifier"`. Avoidance: Maintain the three-factor baseline of `../../../docs/invariants/usd-load.md`
 4. **Hub orphan**: `omni.client` spawns `hub.exe` as `--mode=shared` → daemon separated from the kit process tree → Even if the kit is terminated, port 14090 orphan remains. As time passes, the accept loop is broken and `Get-NetTCPConnection -LocalPort 14090 -State Listen` still shows a listener, but the new connection is `10061 refused` → OmniHub init of the next kit fails, and `"Hub failed to launch: child exited with exit code: 1"` is repeated in startup_log. `ProcessModule._cleanup_orphan_hub()` runs on both sides of `stop/start`, skips cleanup while any other `kit.exe` remains alive, then terminates `hub.exe` and removes `%TEMP%/hub-*.{lock,config.json}`. Manual recovery: `../../../docs/runbooks/hub-orphan.md`
@@ -103,6 +103,6 @@ Other users override `.env` to `ISAAC_SIM_KIT_EXE` + `ISAAC_SIM_KIT_FILE` (see R
 - Cold boot timeout branch: `../../../docs/runbooks/cold-boot-timeout.md`
 - Hub orphan recovery: `../../../docs/runbooks/hub-orphan.md`
 - Env sub-config trap (L14): `../../../docs/runbooks/env-sub-config.md`
-- Module Responsibility Matrix + Character Constraints: `CLAUDE.md` (sibling)
+- Module Responsibility Matrix + Character Constraints: `AGENTS.md` (sibling)
 - Integration Facts (15 domains): `integration-facts.md` (sibling)
 - Standalone test script: `../../../scripts/run_process_module_standalone.py`

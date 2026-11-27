@@ -1,0 +1,88 @@
+import sys, json, hashlib, importlib, inspect, asyncio
+from pathlib import Path
+import omni.usd, omni.kit.app, omni.kit.viewport.utility as vu, carb
+from pxr import Usd, UsdGeom, Sdf
+ROOT=Path('<project>')
+OUT=Path('<user>/Desktop/Codex-Temp/2026-11-08/layout-recipe-composer-b28a61')
+spec=importlib.util.spec_from_file_location('recipe_shared_probe', ROOT/'scripts/asset_layout_probe.py')
+shared=importlib.util.module_from_spec(spec)
+spec.loader.exec_module(shared)
+stage=omni.usd.get_context().get_stage()
+manager=omni.kit.app.get_app().get_extension_manager()
+original_enabled={x:manager.is_extension_enabled(x) for x in ('omni.mycompany.asset_layout','omni.kit.ui_test')}
+extension_id='omni.mycompany.asset_layout'
+def write(name, obj):
+    (OUT/(name+'.json')).write_text(json.dumps(obj,indent=2,default=str),encoding='utf-8')
+    return obj
+def snapshot():
+    v=vu.get_active_viewport()
+    settings=carb.settings.get_settings()
+    return {'root':stage.GetRootLayer().identifier,
+        'layers':{l.identifier:l.ExportToString() for l in stage.GetLayerStack()},
+        'cameras':{str(p.GetPath()):{a.GetName():str(a.Get()) for a in p.GetAttributes()} for p in stage.Traverse() if p.IsA(UsdGeom.Camera)},
+        'selection':omni.usd.get_context().get_selection().get_selected_prim_paths(),
+        'viewport':{k:str(getattr(v,k)) for k in ('id','camera_path','render_product_path','resolution','full_resolution','resolution_scale','render_mode','display_render_var','hydra_engine','usd_context_name')},
+        'settings':{k:settings.get(k) for k in ('/app/exts/folders','/app/exts/devFolders','/persistent/app/viewport/displayOptions')},
+        'renderer':{str(p.GetPath()):{a.GetName():str(a.Get()) for a in p.GetAttributes()} for p in stage.Traverse() if p.GetTypeName() in ('RenderProduct','RenderSettings')}}
+def baseline():
+    global before, checkpoints
+    shared.require_empty_stage(stage)
+    before=snapshot()
+    checkpoints=[shared.CameraPoseCheckpoint(stage,str(p.GetPath())) for p in stage.Traverse() if p.IsA(UsdGeom.Camera)]
+    write('baseline',before)
+    return {'root':before['root'],'viewport':before['viewport'],'original_enabled':original_enabled,'settings':before['settings']}
+def panel():
+    p=importlib.import_module(extension_id+'.extension')._instance
+    return p
+def fields():
+    p=panel()
+    return dict(asset_url=p._url.as_string,source_kind='authored' if p._authored.as_bool else 'catalog',rows=p._rows.as_int,columns=p._columns.as_int,preview_light=p._light.as_bool,**{k:m.as_float for k,m in p._numbers.items()})
+def observe(name):
+    p=panel()
+    return write(name,{'fields':fields(),'directory':p._directory.as_string,'recipe_path':p._recipe_path.as_string,'last_recipe':str(p.last_recipe),'message':p.runtime.message,'session':p.runtime.session is not None,'busy':p.runtime.busy,'error':p.runtime.error,'count':p.runtime.session.report.get('count',0) if p.runtime.session else 0,'stage':snapshot()})
+def fresh():
+    freeze=json.loads((ROOT.parent.parent/'Desktop/Codex-Temp/2026-11-08/layout-recipe-e71a04/source-freeze.json').read_text()) if False else json.loads(Path('<user>/Desktop/Codex-Temp/2026-11-08/layout-recipe-e71a04/source-freeze.json').read_text())
+    result={}
+    for short in ('config','extension','runtime','layout','selection','defaults'):
+        m=importlib.import_module(extension_id+'.'+short)
+        path=Path(m.__file__); data=path.read_bytes(); digest=hashlib.sha256(data).hexdigest()
+        if extension_id=='omni.mycompany.asset_layout':
+            assert digest==freeze[path.relative_to(ROOT).as_posix()], short
+        index={}; shared.compiled_index(compile(data,str(path),'exec',dont_inherit=True,optimize=sys.flags.optimize),index)
+        checked=[]
+        for value in vars(m).values():
+            members=list(vars(value).values()) if inspect.isclass(value) and value.__module__==m.__name__ else [value]
+            for member in members:
+                if isinstance(member,(staticmethod,classmethod)): member=member.__func__
+                if inspect.isfunction(member) and member.__module__==m.__name__ and member.__qualname__ in index:
+                    assert shared.code_signature(member.__code__)==shared.code_signature(index[member.__qualname__]),member.__qualname__
+                    checked.append(member.__qualname__)
+        result[short]={'path':str(path),'sha256':digest,'compiled_functions':checked}
+    result['shared_probe']={'path':str(ROOT/'scripts/asset_layout_probe.py'),'sha256':hashlib.sha256((ROOT/'scripts/asset_layout_probe.py').read_bytes()).hexdigest()}
+    return write('freshness-'+extension_id,result)
+def compare(name, expected=None):
+    now=snapshot(); expected=before if expected is None else expected
+    diffs={k:{'before':expected[k],'after':now[k]} for k in expected if expected[k]!=now[k]}
+    write(name,{'equal':not diffs,'diff':diffs})
+    assert not diffs, 'Snapshot mismatch: '+', '.join(diffs)
+    return {'equal':True}
+def restore():
+    return [c.restore(stage) for c in checkpoints]
+def measure():
+    from dataclasses import asdict
+    p=panel(); s=p.runtime.session
+    assert s and not p.runtime.busy and not p.runtime.error
+    cfg=asdict(s.config); cache=UsdGeom.BBoxCache(Usd.TimeCode.Default(),['default','render'],useExtentsHint=False)
+    boxes=[]; links=[]
+    for i in range(cfg['rows']*cfg['columns']):
+        path=s.source_path(i); prim=stage.GetPrimAtPath(path)
+        assert prim and prim.IsInstance()
+        link=[p.assetPath for p in s.layer.GetPrimAtPath(path).payloadList.GetAppliedItems()]
+        assert link==[cfg['asset_url']]
+        bounds=cache.ComputeWorldBound(prim).ComputeAlignedRange(); assert not bounds.IsEmpty()
+        boxes.append({'min':list(bounds.GetMin()),'max':list(bounds.GetMax())});links+=link
+    shared.assert_boxes(boxes,cfg)
+    assert len(s.report['bounds_m'])==len(boxes)
+    for a,b in zip(boxes,s.report['bounds_m']):
+        assert all(abs(x-y)<1e-4 for k in ('min','max') for x,y in zip(a[k],b[k]))
+    return write('measurement-'+extension_id,{'config':cfg,'boxes':boxes,'links':links,'root':s.root,'owned_layer':s.layer.identifier,'source_metrics':s.report['source_metrics']})

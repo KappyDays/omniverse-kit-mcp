@@ -4,7 +4,7 @@ This directory is a workspace for **using** the omniverse-kit-mcp server. For se
 
 ## Usage pattern
 
-Each instance folder = 1 MCP host session (Claude Code or codex) = one Kit
+Each instance folder = 1 MCP host session (Codex) = one Kit
 MCP entry for the corresponding app/instance. The committed entries select
 `ISAAC_MCP_APP_PROFILE` and `ISAAC_MCP_INSTANCE_ID`, but they do not set
 `MCP_SERVER_TOOL_PROFILE`, so startup uses the `full` compatibility tool
@@ -40,30 +40,36 @@ recovery, or stale state.
 
 ```
 cd workspaces/isaac/instance-1   # Isaac Sim instance 1 (port 8111)
-claude                            # Claude Code entry
 codex                             # Codex CLI entry
 ```
 
 ## First use
 
-`.mcp.json` and `.codex/config.toml` are committed in 4 instance folders
+`.codex/config.toml` files are committed in 4 instance folders
 (`uv --directory ../../..` relative path — host working dir = instance folder
-→ repo root). `cd` + `claude` or `codex` is possible immediately after cloning
+→ repo root). `cd` + `codex` is possible immediately after cloning
 without generating per-machine MCP files. Separate installation of uv, Isaac
-Sim, and USD Composer is covered by `../setup/CLAUDE.md`. Codex CLI
+Sim, and USD Composer is covered by `../setup/AGENTS.md`. Codex CLI
 self-installation (`npm install -g @openai/codex`) is covered in the
 `../README.md` Wiring section.
 
+Start Codex normally from the instance directory. On 2026-11-07, a verified
+empty `.git` directory in Composer instance-1 was preserved outside the project;
+default instruction/skill discovery then passed without a root-marker override.
+If discovery stops early again, follow [the discovery runbook](../docs/runbooks/multi-app.md#symptom-7--parent-instructions-or-shared-skills-are-missing).
+Preserve genuine nested repositories and worktrees. An explicit launch override
+`codex -c 'project_root_markers=["pyproject.toml"]'` remains a fallback for a
+deliberately retained boundary; do not rewrite global configuration to fix it.
+
 Code navigation MCPs such as CodeGraph belong in user/global Codex config. Keep
 exactly 1 Kit MCP entry in each workspace-local `.codex/config.toml`;
-`tests/unit/test_codex_entrypoint_sync.py` verifies it mirrors the sibling
-`.mcp.json`. To use CodeGraph, initialize `.codegraph/` at the repo root with
+`tests/unit/test_codex_entrypoint_sync.py` checks the canonical server command, profile and instance mapping. To use CodeGraph, initialize `.codegraph/` at the repo root with
 `codegraph init -i`, then run `codex mcp list` from a workspace folder and
 confirm both global `codegraph` and the workspace Kit MCP are visible.
 
 ## Scenario → Folder Matrix
 
-| Scenario | CC Window | Entry Folder |
+| Scenario | Codex session | Entry Folder |
 |---|---|---|
 | isaac × 1 | 1 | `isaac/instance-1/` |
 | composer × 1 | 1 | `usd-composer/instance-1/` |
@@ -73,17 +79,16 @@ confirm both global `codegraph` and the workspace Kit MCP are visible.
 
 ## Directory conventions
 
-- `{profile}/CLAUDE.md` — Work rules for each profile + pull-doc table (refer to server `docs/` relative path)
+- `{profile}/AGENTS.md` — Work rules for each profile + pull-doc table (refer to server `docs/` relative path)
 - `{profile}/scenarios/` — work-only YAML. Commit possible when R1 is met
 - `{profile}/scratch/` — gitignored. Temporary USD / Screenshot
-- `{profile}/instance-{N}/.mcp.json` — committed. `uv --directory ../../..` relative path. CC (Claude Code) entry point
 - `{profile}/instance-{N}/.codex/config.toml` — committed. Codex CLI entry point (Kit MCP entry by workspace)
 
 ## Expansion
 
 The procedure for adding a new profile is “New App Profile” in `../docs/invariants/multi-app.md`.
 Follow “Additional Procedures”. When you add a new profile, the corresponding profile folder, instance
-`.mcp.json`, `.codex/config.toml`, profile `CLAUDE.md`, setup registration, config/test
+`.codex/config.toml`, profile `AGENTS.md`, setup registration, config/test
 must move together.
 
 ## Promote work scenario → server regression

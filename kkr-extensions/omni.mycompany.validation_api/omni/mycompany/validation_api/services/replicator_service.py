@@ -7,7 +7,7 @@ reference them in later triggers. The orchestrator run / step calls are
 is itself cooperative (yields via ``omni.kit.app.get_app().next_update_async``).
 
 Design note — MDL resolver deadlock: ``log_capture.start()`` must stay
-disabled (root CLAUDE.md) so replicator writer flush doesn't trigger the
+disabled (root AGENTS.md) so replicator writer flush doesn't trigger the
 carb log callback storm that deadlocks the Kit main loop. The Extension's
 ``on_startup`` already leaves ``_log_capture=None``.
 """

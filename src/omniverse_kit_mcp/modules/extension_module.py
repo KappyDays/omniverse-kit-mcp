@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
+from pathlib import Path
 import time
 from typing import Any
 
@@ -19,6 +21,7 @@ from omniverse_kit_mcp.types.extension import (
 from omniverse_kit_mcp.types.log import LogCaptureResult, LogEntry
 from omniverse_kit_mcp.types.ui import (
     ExtensionActivateResult,
+    ExtensionPathUpdateResult,
     ExtensionDeactivateResult,
     ExtensionInfoResult,
     ExtensionListAllResult,
@@ -30,6 +33,7 @@ from omniverse_kit_mcp.types.ui import (
     WidgetInfo,
     WindowMeta,
 )
+from omniverse_kit_mcp.workflow import WorkflowCommandResult, run_command
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +41,89 @@ logger = logging.getLogger(__name__)
 class ExtensionModule:
     def __init__(self, client: IsaacRestClient) -> None:
         self._client = client
+
+    async def _author(
+        self, command: str, arguments: list[str], paths: tuple[str, ...],
+        *, configuration: dict[str, Any] | None = None,
+    ) -> ModuleResult[WorkflowCommandResult]:
+        started = int(time.time() * 1000)
+        try:
+            if any(not Path(path).is_absolute() for path in paths):
+                raise ValueError("Filesystem paths must be absolute paths on the MCP server host")
+            input_data = (json.dumps(configuration, ensure_ascii=False, allow_nan=False).encode("utf-8")
+                          if configuration is not None else None)
+            data = await run_command(command, arguments, input_data=input_data)
+            expected = {
+                "create": {"preview", "created"}, "dependency": {"preview", "exported"},
+                "package": {"preview", "packaged"}, "verify": {"passed"},
+            }
+            if data.return_code != 0 or data.report.get("status") not in expected[command]:
+                return fail_result(
+                    "Authoring failed; inspect the report and any partial new output before retrying",
+                    started_ms=started, error_code="WORKFLOW_AUTHORING_FAILED", data=data,
+                )
+            return ok_result(data, started_ms=started)
+        except Exception as exc:
+            return error_result(
+                f"{type(exc).__name__}: {exc}. Inspect any partial new output before retrying.",
+                started_ms=started, error_code="WORKFLOW_AUTHORING_ERROR",
+            )
+
+    async def workflow_create(
+        self, meta: OperationMeta, name: str, title: str, config_path: str | None,
+        output_dir: str, *, template: str = "layout", dry_run: bool = True,
+        configuration: dict[str, Any] | None = None,
+        scene_path: str | None = None,
+    ) -> ModuleResult[WorkflowCommandResult]:
+        if (config_path is None) == (configuration is None):
+            return error_result(
+                "Provide exactly one of config_path or configuration",
+                started_ms=int(time.time() * 1000), error_code="WORKFLOW_AUTHORING_ERROR",
+            )
+        args = [f"--name={name}", f"--title={title}",
+                f"--output-dir={output_dir}", f"--template={template}"]
+        paths: tuple[str, ...] = (output_dir,) if config_path is None else (config_path, output_dir)
+        if scene_path is not None:
+            args.append(f"--scene-path={scene_path}")
+            paths += (scene_path,)
+        args.append("--config-stdin" if config_path is None else f"--config={config_path}")
+        if dry_run:
+            args.append("--dry-run")
+        return await self._author("create", args, paths, configuration=configuration)
+
+    async def workflow_dependency(
+        self, meta: OperationMeta, source_dir: str, output_dir: str, *, dry_run: bool = True,
+    ) -> ModuleResult[WorkflowCommandResult]:
+        args = [f"--for-extension={source_dir}", f"--output-dir={output_dir}"]
+        if dry_run:
+            args.append("--dry-run")
+        return await self._author("dependency", args, (source_dir, output_dir))
+
+    async def workflow_package(
+        self, meta: OperationMeta, source_dir: str, archive_path: str, *, dry_run: bool = True,
+    ) -> ModuleResult[WorkflowCommandResult]:
+        args = [source_dir, f"--archive={archive_path}"]
+        if dry_run:
+            args.append("--dry-run")
+        return await self._author("package", args, (source_dir, archive_path))
+
+    async def workflow_verify(
+        self, meta: OperationMeta, source_dir: str, *, archive_path: str | None = None,
+        archive_root: str | None = None, runtime_source: str | None = None,
+        result_paths: list[str] | None = None,
+    ) -> ModuleResult[WorkflowCommandResult]:
+        args, paths = [source_dir], [source_dir]
+        if archive_path is not None:
+            args.append(f"--archive={archive_path}")
+            paths.append(archive_path)
+        if archive_root is not None:
+            args.append(f"--archive-root={archive_root}")
+        if runtime_source is not None:
+            args.append(f"--runtime-source={runtime_source}")
+        for path in result_paths or []:
+            args.append(f"--result={path}")
+            paths.append(path)
+        return await self._author("verify", args, tuple(paths))
 
     async def trigger(
         self, meta: OperationMeta, request: ExtensionTriggerRequest
@@ -114,6 +201,21 @@ class ExtensionModule:
     # Phase D — UI automation + carb log capture
     # ------------------------------------------------------------------
 
+    async def path_update(
+        self, meta: OperationMeta, extension_path: str,
+        remove: bool = False, dry_run: bool = True,
+    ) -> ModuleResult[ExtensionPathUpdateResult]:
+        started = int(time.time() * 1000)
+        try:
+            raw = await self._client.extension_path_update(extension_path, remove, dry_run)
+            result = ExtensionPathUpdateResult(**raw)
+            if not result.ok:
+                return error_result(result.message, started_ms=started,
+                                    error_code="EXTENSION_PATH_UPDATE_ERROR", data=result)
+            return ok_result(result, started_ms=started)
+        except Exception as exc:  # noqa: BLE001
+            return error_result(str(exc), started_ms=started, error_code="EXTENSION_PATH_UPDATE_ERROR")
+
     async def activate(
         self,
         meta: OperationMeta,
@@ -185,7 +287,7 @@ class ExtensionModule:
                 windows=tuple(
                     WindowMeta(
                         title=str(w.get("title", "")),
-                        visible=bool(w.get("visible", False)),
+                        visible=w.get("visible") if isinstance(w.get("visible"), bool) else None,
                         docked=bool(w.get("docked", False)),
                     )
                     for w in raw.get("windows") or []
@@ -194,6 +296,18 @@ class ExtensionModule:
                 widget_count=int(raw.get("widget_count") or 0),
                 walk_errors=tuple(raw.get("walk_errors") or ()),
             )
+            # Older bridges returned ok=True even when walking failed. Keep
+            # partial evidence, but never turn that response into a pass.
+            if raw.get("ok") is False or result.walk_errors or (window and not result.matched_windows):
+                default_code = "UI_TREE_WALK_ERROR" if result.walk_errors else "UI_TREE_WINDOW_NOT_FOUND"
+                if raw.get("ok") is False and not result.walk_errors:
+                    default_code = "EXTENSION_UI_TREE_ERROR"
+                return error_result(
+                    raw.get("message") or "UI tree inspection failed; inspect returned windows and walk_errors.",
+                    started_ms=started,
+                    error_code=raw.get("error_code") or default_code,
+                    data=result,
+                )
             return ok_result(result, started_ms=started)
         except Exception as exc:  # noqa: BLE001
             return error_result(

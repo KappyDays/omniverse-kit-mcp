@@ -63,7 +63,7 @@ def error_result[T](
     When `exc` is a `CapabilityNotSupportedError` (extension returned HTTP 503
     with *_stack_unavailable body), the error_code is forced to
     `CAPABILITY_NOT_SUPPORTED` regardless of the module-specific default —
-    this gives Claude Code one stable signal for "this app profile does not
+    this gives Codex one stable signal for "this app profile does not
     support this capability" without every module hand-wiring an extra except
     branch.
     """

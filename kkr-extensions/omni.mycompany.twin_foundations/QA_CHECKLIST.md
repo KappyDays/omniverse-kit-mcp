@@ -98,7 +98,7 @@ the Composer it owns. The unrelated Isaac instance was preserved.
 - Changed files: only this new extension directory (manifest, entry point, UI,
   USD scene module, lesson content, independent tests, README and this checklist).
 - Existing dirty files, shared `.env`, launchers and incident guards were not edited.
-- CLAUDE.md read: repository root; `kkr-extensions`; `tests`; `setup`;
+- AGENTS.md read: repository root; `kkr-extensions`; `tests`; `setup`;
   `workspaces/usd-composer`.
 - Pull-docs read: `ext-reload`, `live-worker-coordination`, `asset-discovery`,
   `usd-load`, `ui-invoke`, `visual-validation`; worker additionally read

@@ -52,6 +52,22 @@ async def test_bake_custom_scale(nav_module, mock_client, meta):
 
 
 @pytest.mark.asyncio
+async def test_native_bake_failure_retains_evidence_and_fails_the_step(nav_module, mock_client, meta):
+    mock_client.responses['navigation_bake'] = {'ok': False, 'reason': 'No Include', 'volume_path': '/Exclude'}
+    result = await nav_module.bake(meta)
+    assert not result.ok and result.error_code == 'NAVIGATION_BAKE_FAILED'
+    assert result.data.volume_prim_path == '/Exclude' and result.data.detail['reason'] == 'No Include'
+
+
+@pytest.mark.asyncio
+async def test_native_query_failure_is_not_a_successful_scenario_step(nav_module, mock_client, meta):
+    mock_client.responses['navigation_query_path'] = {'ok': False, 'reason': 'No path', 'points': []}
+    result = await nav_module.query_path(meta, NavPathQueryRequest(start=(0, 0, 0), end=(2, 0, 0)))
+    assert not result.ok and result.error_code == 'NAVIGATION_QUERY_PATH_FAILED'
+    assert result.data.points == ()
+
+
+@pytest.mark.asyncio
 async def test_query_path(nav_module, mock_client, meta):
     request = NavPathQueryRequest(
         start=(0.0, 0.0, 0.0), end=(3.0, 4.0, 0.0), straighten=True,

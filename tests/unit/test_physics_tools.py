@@ -153,7 +153,8 @@ async def test_get_rigid_body_state_propagates_400():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "approx", ["convexHull", "triangleMesh", "sdf", "box", "sphere", "none"],
+    "approx", ["convexHull", "triangleMesh", "sdf", "box", "sphere", "none",
+               "convexDecomposition", "meshSimplification", "boundingCube", "boundingSphere"],
 )
 async def test_apply_collider_all_modes(approx):
     from tests.conftest import MockIsaacRestClient
@@ -168,6 +169,41 @@ async def test_apply_collider_all_modes(approx):
     assert result.ok
     assert isinstance(result.data, PhysicsApplyColliderResult)
     assert result.data.approximation == approx
+    assert result.data.effective_approximation == {"triangleMesh": "none", "box": "boundingCube", "sphere": "boundingSphere"}.get(approx, approx)
+    assert result.data.collision_enabled is True
+    assert result.data.verification == "usd_schema_only"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("response", [{}, {"ok": False, "error": "Readback failed"}])
+async def test_collider_missing_or_negative_acknowledgement_fails(response):
+    from tests.conftest import MockIsaacRestClient
+
+    client = MockIsaacRestClient()
+    client.responses["physics_apply_collider"] = response
+    result = await PhysicsModule(client).apply_collider(_meta(), PhysicsApplyColliderRequest("/Mesh"))
+    assert not result.ok
+    assert result.error_code == "PHYSICS_APPLY_COLLIDER_ERROR"
+
+
+@pytest.mark.asyncio
+async def test_legacy_collider_response_does_not_invent_readback():
+    from tests.conftest import MockIsaacRestClient
+
+    client = MockIsaacRestClient()
+    client.responses["physics_apply_collider"] = {"ok": True}
+    result = await PhysicsModule(client).apply_collider(_meta(), PhysicsApplyColliderRequest("/Mesh"))
+    assert result.data.verification == "unverified"
+    assert result.data.effective_approximation is None
+    assert result.data.collision_enabled is None
+
+
+@pytest.mark.parametrize("approx", ["convexDecomposition", "meshSimplification", "boundingCube", "boundingSphere", "triangleMesh"])
+def test_collider_scenario_routes_new_tokens_and_legacy_alias(approx):
+    from omniverse_kit_mcp.scenario.action_registry import build_request
+
+    result = build_request(ModuleName.PHYSICS, "apply_collider", {"prim_path": "/Mesh", "approximation": approx})
+    assert result == PhysicsApplyColliderRequest("/Mesh", approx)
 
 
 @pytest.mark.asyncio

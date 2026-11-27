@@ -47,6 +47,85 @@ def _inside(path, root):
     return path == root or path.startswith(root + "/")
 
 
+def _spawn_inputs(task_id, config, session=None):
+    """Shared read-only entry checks; never claim a session or start preparation."""
+    if session is not None and (session._disposed or session.state != "empty"):
+        raise RuntimeError("Cleanup this station before another Spawn / Bind")
+    scene.require_stopped()
+    if _spawning is not None or _running is not None:
+        raise RuntimeError("Wait for the active workcell operation")
+    cfg = TaskConfig.from_dict(task_id, {} if config is None else config)
+    stage = scene.current_stage()
+    scene.validate_stage(stage)
+    scene.require_assets_idle()
+    if cfg.robot_path:
+        for other in _sessions:
+            if other is session or other.stage != stage or not other.robot_path:
+                continue
+            if _inside(cfg.robot_path, other.robot_path) or _inside(other.robot_path, cfg.robot_path):
+                raise RuntimeError("This robot is already bound to another station")
+    return cfg, stage
+
+
+def preflight_setup(task_id, config=None, *, session=None):
+    """Inspect current setup without creating a session, loading assets or authoring USD.
+
+    This is a snapshot of static prerequisites, never permission to skip Spawn's
+    checks or evidence that an articulation/controller will initialize or succeed.
+    """
+    report = {"task": task_id, "status": "blocked", "checked_at_unix": time.time(),
+              "passed_checks": [], "first_blocker": None,
+              "scope": "Read-only setup snapshot. Spawn / Bind rechecks current state. No physical result."}
+    check = "spawn_prerequisites"
+    try:
+        cfg, stage = _spawn_inputs(task_id, config, session)
+        report["passed_checks"].append(check)
+        report["configuration"] = cfg.to_dict()
+        report["mode"] = "bind" if cfg.robot_path else "demo"
+        check = "inspector_guard"
+        compat.require_safe()
+        report["passed_checks"].append(check)
+        if cfg.robot_path:
+            check = "binding_structure"
+            scene.validate_binding(stage, cfg.robot_path, cfg.fixture_paths, task_id, cfg)
+        else:
+            check = "demo_placement"
+            scene.validate_demo_placement(stage, task_id, cfg)
+        report["passed_checks"].append(check)
+        if cfg.placement_checks:
+            check = "placement"
+            report["placement"] = _placement_snapshot(stage, cfg, "setup")
+            _require_placement(report["placement"])
+            report["passed_checks"].append(check)
+        report["status"] = "checks_passed"
+        report["not_checked"] = ["Asset availability/loading", "Owned-root editability and SDK resource creation",
+                                 "Controller/DOF initialization",
+                                 "Physical reach, contact, motion and success", "Changes after this check"]
+    except (ValueError, RuntimeError) as exc:
+        report["first_blocker"] = {"check": check, "message": str(exc)}
+    return report
+
+
+def _placement_snapshot(stage, cfg, phase):
+    if not cfg.placement_checks:
+        return None
+    try:
+        scene.validate_stage(stage)
+        scene.require_assets_idle()
+        report = scene.placement_report(stage, cfg.placement_checks)
+    except (ValueError, RuntimeError) as exc:
+        report = {"required": True, "passed": False, "approximation": "usd_world_aabb",
+                  "checks": [{"passed": False, "reason": str(exc)}]}
+    return {**report, "phase": phase, "checked_at_unix": time.time(),
+            "requirements": [asdict(check) for check in cfg.placement_checks]}
+
+
+def _require_placement(report):
+    if report is not None and not report["passed"]:
+        first = next(row for row in report["checks"] if not row["passed"])
+        raise RuntimeError(f"Placement blocked: {first['reason']}")
+
+
 def _tool_frame_point(position, orientation, offset, *, inverse=False):
     """Map the IK frame to a rigidly attached task frame (or back), in wxyz."""
     w, x, y, z = orientation
@@ -137,6 +216,7 @@ class TaskSession:
         self.config = TaskConfig.from_dict(task_id, {})
         self.state, self.error = "empty", ""
         self.stage = self.robot = self.solver = self.engine = None
+        self.placement_preflight = None
         self._engine_needs_initial_observation = False
         self._ik_base = self._ik_target = self._ik_action = self._ik_seed = None
         self._tow_chassis_path, self._tow_anchors = "", ()
@@ -163,26 +243,11 @@ class TaskSession:
         import omni.kit.app
         from pxr import UsdGeom
 
-        if self._disposed or self.state != "empty":
-            raise RuntimeError("Cleanup this station before another Spawn / Bind")
-        scene.require_stopped()
-        if _spawning is not None or _running is not None:
-            raise RuntimeError("Wait for the active workcell operation")
-        cfg = TaskConfig.from_dict(self.task_id, {} if config is None else config)
-        stage = scene.current_stage()
-        scene.validate_stage(stage)
-        scene.require_assets_idle()
-        if cfg.robot_path:
-            for session in _sessions:
-                if session is self or session.stage != stage or not session.robot_path:
-                    continue
-                if _inside(cfg.robot_path, session.robot_path) or _inside(
-                    session.robot_path, cfg.robot_path
-                ):
-                    raise RuntimeError("This robot is already bound to another station")
+        cfg, stage = _spawn_inputs(self.task_id, config, self)
         _spawning = self
         self._operation = asyncio.current_task()
         self.config, self.stage, self.state = cfg, stage, "spawning"
+        self.placement_preflight = None
         self.error = ""
         try:
             await compat.ensure_safe_async()
@@ -190,6 +255,8 @@ class TaskSession:
             if scene.current_stage() != stage:
                 raise RuntimeError("Stage changed during compatibility preparation")
             scene.require_assets_idle()
+            if cfg.placement_checks:
+                self._check_placement("bind")
             self._watch = (
                 omni.kit.app.get_app()
                 .get_update_event_stream()
@@ -239,6 +306,8 @@ class TaskSession:
             raise RuntimeError("Press timeline PLAY, then Start")
         if _running is not None or _spawning is not None:
             raise RuntimeError("Another workcell task is active")
+        if self.config.placement_checks:
+            self._check_placement("start")
         _running = self
         self._operation = asyncio.current_task()
         self.state = "initializing"
@@ -251,6 +320,10 @@ class TaskSession:
                 ):
                     raise RuntimeError("Stage or timeline changed during initialization")
                 compat.require_safe()
+            # Compatibility preparation yields; re-read after it, before SDK
+            # initialization or any motor command can use a stale placement pass.
+            if self.config.placement_checks:
+                self._check_placement("start_before_commands")
             if TASKS[self.task_id].robot == "jetbot":
                 self.robot = SingleArticulation(
                     self.robot_path, name=f"workcell_{self.owner}", reset_xform_properties=False
@@ -794,7 +867,11 @@ class TaskSession:
         self.fixtures = []
         self._ik_base = self._ik_target = self._ik_action = self._ik_seed = None
         if self.stage is not None:
-            scene.delete_owned(self.stage, self.root, self.owner)
+            if scene.delete_owned(self.stage, self.root, self.owner):
+                # A preserved session over still occupies the old path. Future
+                # Spawn/Bind must not adopt it or revive cached camera guides.
+                self.owner = uuid.uuid4().hex
+                self.root = f"/World/Workcell_{self.task_id}_{self.owner[:8]}"
         self.robot = self.solver = self.engine = self.stage = None
         self.robot_path, self.fixture_paths = "", ()
         self._tow_chassis_path, self._tow_anchors = "", ()
@@ -826,6 +903,12 @@ class TaskSession:
             )
         self._last_publish = time.monotonic()
 
+    def _check_placement(self, phase):
+        self.placement_preflight = _placement_snapshot(self.stage, self.config, phase)
+        if self.placement_preflight is not None and not self.placement_preflight["passed"]:
+            self._publish()
+        _require_placement(self.placement_preflight)
+
     def snapshot(self):
         return _safe_json(
             {
@@ -840,6 +923,7 @@ class TaskSession:
                 "fixture_paths": self.fixture_paths,
                 "mode": "bind" if self.config.robot_path else "instrumented_demo_fixture",
                 "configuration": asdict(self.config),
+                "placement_preflight": self.placement_preflight,
                 "result": self.engine.snapshot() if self.engine else None,
                 "live_visual_acceptance": "not_recorded",
             }

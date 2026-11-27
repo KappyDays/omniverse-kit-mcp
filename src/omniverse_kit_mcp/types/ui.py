@@ -19,7 +19,7 @@ class WidgetInfo:
 @dataclass(slots=True, frozen=True)
 class WindowMeta:
     title: str
-    visible: bool
+    visible: bool | None
     docked: bool
 
 
@@ -55,6 +55,22 @@ class UiRunAndWaitResult:
     poll_count: int
     elapsed_s: float
     last_failures: tuple[dict[str, Any], ...] = field(default_factory=tuple)
+
+
+@dataclass(slots=True, frozen=True)
+class ExtensionPathUpdateResult:
+    ok: bool
+    extension_path: str
+    ext_id: str
+    full_id: str
+    remove: bool
+    dry_run: bool
+    changed: bool
+    registered: bool
+    owned: bool
+    enabled: bool
+    message: str = ""
+    cleanup_error: str = ""
 
 
 @dataclass(slots=True, frozen=True)

@@ -22,6 +22,27 @@ from typing import Any, Sequence
 logger = logging.getLogger(__name__)
 
 
+def _volume_type(prim) -> str | None:
+    """Read the registered schema token; retain explicit older aliases."""
+    for name in ("nav:volume:type", "nav:volumeType", "navVolumeType"):
+        attr = prim.GetAttribute(name)
+        if attr and attr.Get() is not None:
+            return str(attr.Get())
+    return None
+
+
+def _create_volume(stage, kind: str) -> str:
+    """Identify only the volume created by this command, never an old prim."""
+    import omni.kit.commands
+    before = {str(p.GetPath()) for p in stage.Traverse() if p.GetTypeName() == "NavMeshVolume"}
+    success, _ = omni.kit.commands.execute("CreateNavMeshVolumeCommand", volume_type=0 if kind == "Include" else 1)
+    created = [p for p in stage.Traverse() if p.GetTypeName() == "NavMeshVolume"
+               and str(p.GetPath()) not in before and _volume_type(p) == kind]
+    if not success or len(created) != 1:
+        raise RuntimeError(f"Could not identify exactly one new {kind} NavMeshVolume")
+    return str(created[0].GetPath())
+
+
 class NavigationService:
     """Bake NavMesh + query shortest path (world-space waypoints)."""
 
@@ -56,28 +77,10 @@ class NavigationService:
         if center is None or size is None:
             raise ValueError("Provide either prim_path OR (center + size)")
 
-        omni.kit.commands.execute("CreateNavMeshVolumeCommand", volume_type=1)  # 1 = Exclude
-
         stage = omni.usd.get_context().get_stage()
-        created_path: str | None = None
-        for prim in stage.Traverse():
-            if prim.GetTypeName() != "NavMeshVolume":
-                continue
-            # look for a newly created Exclude (has translate at 0)
-            t = prim.GetAttribute("xformOp:translate")
-            if t.IsValid() and tuple(t.Get() or (0, 0, 0)) == (0, 0, 0):
-                # Need to also verify volumeType == Exclude
-                vt = prim.GetAttribute("nav:volumeType") or prim.GetAttribute("navVolumeType")
-                if vt is None or vt.Get() == "Exclude":
-                    created_path = prim.GetPath().pathString
-                    break
-        if created_path is None:
-            # fallback: pick most recent NavMeshVolume
-            for prim in stage.Traverse():
-                if prim.GetTypeName() == "NavMeshVolume":
-                    created_path = prim.GetPath().pathString
-        if created_path is None:
-            raise RuntimeError("Exclude NavMeshVolume creation failed")
+        if stage is None:
+            raise RuntimeError("No USD stage available")
+        created_path = _create_volume(stage, "Exclude")
 
         # Position + scale
         pad_x, pad_y, pad_z = padding, padding, padding
@@ -92,6 +95,10 @@ class NavigationService:
         return {
             "ok": True,
             "volume_path": created_path,
+            "volume_prim_path": created_path,
+            "source_prim_path": prim_path,
+            "bbox_min": [float(center[i]) - scale[i] / 2 for i in range(3)],
+            "bbox_max": [float(center[i]) + scale[i] / 2 for i in range(3)],
             "type": "Exclude",
             "center": list(center),
             "scale": scale,
@@ -112,27 +119,12 @@ class NavigationService:
         if stage is None:
             raise RuntimeError("No USD stage available")
 
-        # Check existing NavMeshVolume prims
-        existing: list[str] = []
+        # Exclude volumes clip geometry; they cannot supply the required
+        # Include region. Preserve every existing volume and its transform.
         for prim in stage.Traverse():
-            if prim.GetTypeName() == "NavMeshVolume":
-                existing.append(prim.GetPath().pathString)
-        if existing:
-            return existing[0]
-
-        # Create default volume — the registered command name is
-        # "CreateNavMeshVolumeCommand" (omni.anim.navigation.core.scripts.command).
-        omni.kit.commands.execute("CreateNavMeshVolumeCommand",
-                                    volume_type=0)  # 0 = Include
-
-        # Command assigns a name like /NavMeshVolume; find it
-        created: str | None = None
-        for prim in stage.Traverse():
-            if prim.GetTypeName() == "NavMeshVolume":
-                created = prim.GetPath().pathString
-                break
-        if created is None:
-            raise RuntimeError("NavMeshVolume creation failed")
+            if prim.GetTypeName() == "NavMeshVolume" and _volume_type(prim) == "Include":
+                return str(prim.GetPath())
+        created = _create_volume(stage, "Include")
 
         # Rescale to cover target environment (default command scale=10m is
         # often too small for warehouses)
@@ -157,11 +149,16 @@ class NavigationService:
         area_count / agent_max_radius etc. are non-trivial.
         """
         import omni.kit.app  # lazy
+        import omni.usd
 
         request = request or {}
         volume_scale = float(request.get("volume_scale", 40.0))
         timeout_s = float(request.get("timeout_s", 300.0))
+        stage = omni.usd.get_context().get_stage()
+        before = {str(p.GetPath()) for p in stage.Traverse()} if stage else set()
         volume_path = self._ensure_navmesh_volume(scale=volume_scale)
+        volume_metadata = {"volume_prim_path": volume_path,
+                           "volume_created": volume_path not in before, "volume_scale": volume_scale}
 
         # Let USD settle after volume creation — without this, the navigation
         # interface occasionally sees the stage mid-mutation and the bake
@@ -178,6 +175,7 @@ class NavigationService:
                 "reason": "start_navmesh_baking returned False "
                           "(no volume / navmesh cache locked / disabled in settings)",
                 "volume_path": volume_path,
+                **volume_metadata,
             }
 
         deadline = time.monotonic() + max(1.0, timeout_s)
@@ -194,6 +192,7 @@ class NavigationService:
                     "ok": False, "baked": False,
                     "reason": f"bake still in progress after {timeout_s:.0f}s timeout",
                     "volume_path": volume_path,
+                    **volume_metadata,
                     "elapsed_ticks": elapsed_ticks,
                 }
             await app.next_update_async()
@@ -211,11 +210,13 @@ class NavigationService:
                 "ok": False, "baked": True,
                 "reason": "bake finished but get_navmesh() stayed None",
                 "volume_path": volume_path,
+                **volume_metadata,
             }
         return {
             "ok": True,
             "baked": True,
             "volume_path": volume_path,
+            **volume_metadata,
             "elapsed_ticks": elapsed_ticks,
             "agent_max_radius": float(mesh.get_agent_max_radius()),
             "agent_min_radius": float(mesh.get_agent_min_radius()),

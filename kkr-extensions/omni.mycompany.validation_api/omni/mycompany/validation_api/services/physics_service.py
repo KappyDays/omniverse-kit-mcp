@@ -29,6 +29,14 @@ _VIZ_SETTINGS: dict[str, tuple[str, ...]] = {
 class PhysicsService:
     """Rigid body / collider / joint / scene / viz operations on the active Stage."""
 
+    def __init__(self, jobs=None):
+        self._jobs = jobs
+
+    async def overlap_report(self, request: dict[str, Any]) -> dict[str, Any]:
+        from .overlap_report import overlap_report
+
+        return await overlap_report(request)
+
     # ------------------------------------------------------------------
     # Rigid body
     # ------------------------------------------------------------------
@@ -213,35 +221,9 @@ class PhysicsService:
     # ------------------------------------------------------------------
 
     async def apply_collider(self, request: dict[str, Any]) -> dict[str, Any]:
-        import omni.usd
-        from pxr import UsdPhysics
+        from .collider_authoring import apply_collider
 
-        prim_path = request["prim_path"]
-        approximation = request.get("approximation", "convexHull")
-
-        stage = omni.usd.get_context().get_stage()
-        if stage is None:
-            raise RuntimeError("No USD stage available")
-        prim = stage.GetPrimAtPath(prim_path)
-        if not prim.IsValid():
-            raise ValueError(f"Prim {prim_path!r} not found")
-
-        UsdPhysics.CollisionAPI.Apply(prim)
-        applied = ["PhysicsCollisionAPI"]
-
-        # MeshCollisionAPI only applies to mesh-based prims; for primitive
-        # shapes (Cube/Sphere/...) the approximation is implicit so we skip.
-        if prim.IsA("UsdGeom.Mesh") or prim.GetTypeName() == "Mesh":
-            mesh_api = UsdPhysics.MeshCollisionAPI.Apply(prim)
-            mesh_api.CreateApproximationAttr().Set(approximation)
-            applied.append("PhysicsMeshCollisionAPI")
-
-        return {
-            "ok": True,
-            "prim_path": prim_path,
-            "approximation": approximation,
-            "applied_apis": applied,
-        }
+        return await apply_collider(request, self._jobs)
 
     # ------------------------------------------------------------------
     # Material

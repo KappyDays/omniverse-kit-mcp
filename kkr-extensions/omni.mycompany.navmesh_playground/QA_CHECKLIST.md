@@ -1,4 +1,4 @@
-<!-- Parent: ../CLAUDE.md → docs/extension-basics.md -->
+<!-- Parent: ../AGENTS.md → docs/extension-basics.md -->
 <!-- Scope: NavMesh Playground User Workflow + Manual QA Checklist -->
 
 # NavMesh Playground — User Workflow + QA Checklist

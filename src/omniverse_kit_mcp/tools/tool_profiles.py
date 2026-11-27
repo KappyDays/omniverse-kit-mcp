@@ -152,6 +152,7 @@ TOOL_GROUPS: tuple[ToolGroup, ...] = (
             "stage_set_property",
             "stage_set_semantic_label",
             "stage_create_prim",
+            "stage_place_on_support",
             "stage_delete_prim",
             "stage_save",
             "stage_open",
@@ -165,6 +166,7 @@ TOOL_GROUPS: tuple[ToolGroup, ...] = (
                 "stage_set_property",
                 "stage_set_semantic_label",
                 "stage_create_prim",
+            "stage_place_on_support",
                 "stage_delete_prim",
                 "stage_open",
                 "stage_new",
@@ -261,6 +263,7 @@ TOOL_GROUPS: tuple[ToolGroup, ...] = (
         tools=(
             "extension_get_state",
             "extension_activate",
+            "extension_path_update",
             "extension_reload",
             "extension_get_ui_tree",
             "extension_ui_invoke",
@@ -283,6 +286,14 @@ TOOL_GROUPS: tuple[ToolGroup, ...] = (
             }
         ),
         workflow_tags=frozenset({"extension", "logs", "diagnostics"}),
+    ),
+    ToolGroup(
+        title="Workflow - offline extension authoring",
+        domain="workflow",
+        tools=("workflow_extension_create", "workflow_extension_dependency",
+               "workflow_extension_package", "workflow_extension_verify"),
+        core_tools=frozenset(),
+        workflow_tags=frozenset({"workflow", "extension-authoring", "packaging"}),
     ),
     ToolGroup(
         title="Lakehouse - query-only",
@@ -421,6 +432,7 @@ TOOL_GROUPS: tuple[ToolGroup, ...] = (
             "sensor_attach_contact",
             "sensor_attach_imu",
             "sensor_set_annotator",
+            "sensor_release_annotators",
         ),
         app_profiles=APP_ISAAC_ONLY,
         workflow_tags=frozenset({"sensors", "sdg"}),
@@ -431,6 +443,8 @@ TOOL_GROUPS: tuple[ToolGroup, ...] = (
         tools=(
             "physics_apply_rigid_body",
             "physics_get_rigid_body_state",
+            "physics_observe_interaction",
+            "physics_overlap_report",
             "physics_apply_collider",
             "physics_apply_material",
             "physics_create_joint",

@@ -1,0 +1,217 @@
+apiVersion: isaacsim.validation/v1
+kind: Scenario
+metadata:
+  id: logistics_overlap_rejection
+  name: Controlled native overlap must reject the physical push
+  tags:
+  - logistics
+  - placement
+  - physics
+  - interaction
+  - isaac
+spec:
+  defaults:
+    stepTimeoutSeconds: 60
+    scenarioTimeoutSeconds: 180
+    failFast: true
+  variables:
+    bin: /World/LogisticsPreflight/Bin
+    robot: /World/LogisticsPreflight/Jetbot
+    pallet: /World/LogisticsPreflight/Pallet
+    pallet_mesh: /World/LogisticsPreflight/Pallet/aluminumpallet_a01_inst/SM_AluminumPallet_A01_01
+    support: /World/LogisticsPreflight/Ground/Environment/Geometry
+    scene_scope: /World/LogisticsPreflight
+    obstacle_exclusions: []
+    target_xy_m:
+    - 0.35
+    - 0.0
+    capture_path: null
+  arrange:
+  - id: stop_for_placement
+    module: simulation
+    action: stop
+    args: {}
+  - id: prepare_pallet_collision
+    module: physics
+    action: apply_collider
+    args:
+      prim_path: ${variables.pallet_mesh}
+      approximation: none
+  - id: preview_bin
+    module: simulation
+    action: stage_place_on_support
+    args:
+      prim_path: ${variables.bin}
+      support_prim_path: ${variables.support}
+      obstacle_scope_prim_path: ${variables.scene_scope}
+      obstacle_exclude_prim_paths: ${variables.obstacle_exclusions}
+      horizontal_position_m: ${variables.target_xy_m}
+      search_radius_m: 0.0
+      min_clearance_m: 0.05
+      support_margin_m: 0.02
+      support_gap_m: 0.002
+      dry_run: true
+  - id: apply_bin
+    module: simulation
+    action: stage_place_on_support
+    args:
+      prim_path: ${variables.bin}
+      support_prim_path: ${variables.support}
+      obstacle_scope_prim_path: ${variables.scene_scope}
+      obstacle_exclude_prim_paths: ${variables.obstacle_exclusions}
+      horizontal_position_m: ${variables.target_xy_m}
+      search_radius_m: 0.0
+      min_clearance_m: 0.05
+      support_margin_m: 0.02
+      support_gap_m: 0.002
+      dry_run: false
+      preview_step_id: preview_bin
+  - id: controlled_kinematic
+    module: simulation
+    action: stage_set_property
+    args:
+      prim_path: ${variables.bin}
+      property_name: physics:kinematicEnabled
+      value: true
+      type_hint: bool
+  - id: controlled_overlap_pose
+    module: simulation
+    action: stage_set_property
+    args:
+      prim_path: ${variables.bin}
+      property_name: xformOp:translate
+      value:
+      - 1.4890848507483798
+      - 0.9072230581689957
+      - 0.12510813790343392
+      type_hint: double3
+  - id: initialize_physics
+    module: simulation
+    action: play
+    args: {}
+  - id: settle_initial_bodies
+    module: simulation
+    action: step
+    args:
+      frames: 30
+  - id: pause_for_native_gate
+    module: simulation
+    action: pause
+    args: {}
+  - id: native_overlap_gate
+    module: physics
+    action: overlap_report
+    args:
+      prim_path: ${variables.bin}
+      against_prim_paths:
+      - ${variables.pallet}
+      expected_overlap: false
+  act:
+  - id: play_for_interaction
+    module: simulation
+    action: play
+    args: {}
+  - id: observe_push
+    module: physics
+    action: observe_interaction
+    args:
+      body_prim_path: ${variables.bin}
+      actor_root_prim_path: ${variables.robot}
+      duration_s: 20
+      timeout_s: 90
+      direction:
+      - 1
+      - 0
+      - 0
+      min_displacement_m: 0.15
+      max_lateral_drift_m: 0.05
+      min_contact_force_n: 0.01
+      max_contact_force_n: 30
+      max_final_speed_mps: 0.03
+      max_samples: 1800
+  - id: observation_ready
+    module: job
+    action: status
+    args:
+      source_step_id: observe_push
+      expected_status: running
+      min_progress: 0.01
+      poll_interval_s: 0.05
+      max_polls: 100
+  - id: drive_push
+    module: robot
+    action: drive_physics
+    args:
+      prim_path: ${variables.robot}
+      waypoints:
+      - - 0
+        - 0
+        - 0
+      - - 0.55
+        - 0
+        - 0
+      max_linear: 0.06
+      max_angular: 0.5
+      wheel_radius: 0.03
+      wheel_base: 0.1125
+      arrival_tolerance: 0.03
+      timeout_s: 20
+      lookahead: 0.15
+  - id: motion_completed
+    module: job
+    action: status
+    args:
+      source_step_id: drive_push
+      expected_status: done
+      expected_result:
+        reached: true
+      poll_interval_s: 0.1
+      max_polls: 300
+  assert:
+  - id: physical_push_passed
+    module: job
+    action: status
+    args:
+      source_step_id: observe_push
+      expected_status: done
+      expected_result:
+        passed: true
+        subscriptions_released: true
+        cleanup_errors: []
+      poll_interval_s: 0.1
+      max_polls: 500
+  - id: pause_for_result
+    module: simulation
+    action: pause
+    args: {}
+  - id: frame_result
+    module: viewport
+    action: frame_prims
+    args:
+      prim_paths:
+      - ${variables.bin}
+      - ${variables.robot}
+      - ${variables.pallet}
+  - id: capture_result
+    module: viewport
+    action: capture_assert
+    args:
+      output_path: ${variables.capture_path}
+      overwrite: false
+  cleanup:
+  - id: cancel_owned_motion
+    module: job
+    action: cancel
+    args:
+      source_step_id: drive_push
+      allow_missing: true
+  - id: cancel_owned_observer
+    module: job
+    action: cancel
+    args:
+      source_step_id: observe_push
+      allow_missing: true
+  - id: stop_owned_run
+    module: simulation
+    action: stop
+    args: {}

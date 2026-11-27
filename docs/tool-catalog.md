@@ -2,17 +2,18 @@
 
 Auto-generated from the live FastMCP server using the canonical `MCP_SERVER_TOOL_PROFILE=full` compatibility surface. The slim `app` tool profile hides elevated or compatibility-only tools; check `mcp_runtime_info` on a running server, or the profile section in `docs/mcp-usage-guide.md`, before assuming a listed tool is visible in a slim runtime. Regenerate with `.venv/Scripts/python.exe scripts/generate_tool_catalog.py` after any tool addition / removal / signature change. `tests/unit/test_tool_catalog_sync.py` fails if this file drifts out of sync with the `EXPECTED_MODULE_TOOLS` / `EXPECTED_SCENARIO_TOOLS` frozenset SoT.
 
-**Tool count**: 151
+**Tool count**: 160
 
 ## Table of contents
 
 - [Process - MCP / Kit app lifecycle](#process---mcp--kit-app-lifecycle) — 5 tools
 - [Stage - READ / ASSERT](#stage---read--assert) — 7 tools
-- [Stage - WRITE / file / selection](#stage---write--file--selection) — 10 tools
+- [Stage - WRITE / file / selection](#stage---write--file--selection) — 11 tools
 - [Simulation - timeline](#simulation---timeline) — 8 tools
 - [Viewport - capture / camera / render](#viewport---capture--camera--render) — 14 tools
 - [Window - Kit GUI / menus / omni.ui](#window---kit-gui--menus--omniui) — 7 tools
-- [Extension - lifecycle / UI automation / logs / catalog](#extension---lifecycle--ui-automation--logs--catalog) — 12 tools
+- [Extension - lifecycle / UI automation / logs / catalog](#extension---lifecycle--ui-automation--logs--catalog) — 13 tools
+- [Workflow - offline extension authoring](#workflow---offline-extension-authoring) — 4 tools
 - [Lakehouse - query-only](#lakehouse---query-only) — 1 tool
 - [Asset - catalog browsing / official assets](#asset---catalog-browsing--official-assets) — 10 tools
 - [Content - browser / preview / inspect / resolve](#content---browser--preview--inspect--resolve) — 4 tools
@@ -20,8 +21,8 @@ Auto-generated from the live FastMCP server using the canonical `MCP_SERVER_TOOL
 - [Robot - articulation / navigation / manipulation](#robot---articulation--navigation--manipulation) — 19 tools
 - [Job - async polling / cancel](#job---async-polling--cancel) — 2 tools
 - [Character - animation / crowd / navigation](#character---animation--crowd--navigation) — 8 tools
-- [Sensor - RTX / contact / IMU / annotators](#sensor---rtx--contact--imu--annotators) — 8 tools
-- [Physics - bodies / colliders / joints / scene](#physics---bodies--colliders--joints--scene) — 8 tools
+- [Sensor - RTX / contact / IMU / annotators](#sensor---rtx--contact--imu--annotators) — 9 tools
+- [Physics - bodies / colliders / joints / scene](#physics---bodies--colliders--joints--scene) — 10 tools
 - [Lighting - UsdLux / exposure](#lighting---usdlux--exposure) — 6 tools
 - [Material - MDL list / assign / bound](#material---mdl-list--assign--bound) — 3 tools
 - [Replicator - writers / randomizers / triggers](#replicator---writers--randomizers--triggers) — 4 tools
@@ -147,8 +148,10 @@ Capture current USD Stage prim tree (prims + properties + relationships + metada
 stage_compute_world_bbox(prim_path: 'str', include_purposes: 'list[str] | None' = None) -> 'str'
 ```
 
-Compute a prim's world-space aligned bbox via USD BBoxCache. Returns min/max/center/size plus
-world translate/orientation; use before camera framing or layout checks.
+Measure geometry-derived world AABBs, ignoring stale extent/hints without editing assets.
+Includes bounded subtree/prototype traversal and reports extent mismatches. Legacy coordinates
+are Stage units; bounds_m is metres. Default-time geometry, not live PhysX pose or contact
+proof. Use before placement/framing; incomplete geometry fails.
 
 **Parameters**
 
@@ -176,12 +179,14 @@ stage_capture_snapshot JSON outputs.
 ### `stage_placement_validation_report`
 
 ```python
-stage_placement_validation_report(subject_prim_paths: 'list[str]', container_prim_path: 'str | None' = None, support_prim_path: 'str | None' = None, obstacle_prim_paths: 'list[str] | None' = None, checks: 'list[str] | None' = None, containment_axes: 'list[str] | None' = None, margin_m: 'float' = 0.0, min_clearance_m: 'float' = 0.0, floor_tolerance_m: 'float' = 0.01, floor_axis: 'str' = 'z', include_purposes: 'list[str] | None' = None) -> 'str'
+stage_placement_validation_report(subject_prim_paths: 'list[str]', container_prim_path: 'str | None' = None, support_prim_path: 'str | None' = None, obstacle_prim_paths: 'list[str] | None' = None, checks: 'list[str] | None' = None, containment_axes: 'list[str] | None' = None, margin_m: 'float' = 0.0, min_clearance_m: 'float' = 0.0, floor_tolerance_m: 'float' = 0.01, floor_axis: 'str' = 'z', include_purposes: 'list[str] | None' = None, reference_include_purposes: 'list[str] | None' = None) -> 'str'
 ```
 
-Validate asset placement with world-AABB containment, clearance, and on-floor checks. Use
-explicit PlacementZone/AcceptanceVolume prims as containers; this is broad-phase evidence, not
-final visual acceptance.
+World-AABB checks in metres: containment needs container_prim_path; clearance needs
+obstacle_prim_paths; on_floor needs support_prim_path. Default: containment.
+reference_include_purposes selects reference geometry. Missing/empty references fail. Raw
+bboxes use Stage units; bounds_m uses metres. Default-time geometry only; inspect the final
+image.
 
 **Parameters**
 
@@ -198,6 +203,7 @@ final visual acceptance.
 | `floor_tolerance_m` | `number` | `0.01` |  |
 | `floor_axis` | `string` | `'z'` |  |
 | `include_purposes` | `list[string] \| None` | `None` |  |
+| `reference_include_purposes` | `list[string] \| None` | `None` |  |
 
 ### `stage_visual_alignment_report`
 
@@ -205,8 +211,9 @@ final visual acceptance.
 stage_visual_alignment_report(reference_prim_path: 'str', candidate_prim_paths: 'list[str]', min_iou_xy: 'float' = 0.5, max_center_delta_m: 'float' = 0.05, include_purposes: 'list[str] | None' = None) -> 'str'
 ```
 
-Compare candidate prim world bboxes against a reference bbox. Reports XY IoU and center deltas
-to catch visual/physics/acceptance-volume misalignment.
+Compare default-time USD world bboxes using XY IoU and center_delta_m in metres. Raw
+center_delta stays in Stage units. Requires current bridge unit metadata; not live PhysX pose
+or contact evidence.
 
 **Parameters**
 
@@ -298,6 +305,39 @@ Open (replace root) a USD stage from local path or omniverse:// / https:// and w
 | name | type | default | required |
 |------|------|---------|----------|
 | `url` | `string` | `'—'` | ✓ |
+
+### `stage_place_on_support`
+
+```python
+stage_place_on_support(prim_path: 'str', support_prim_path: 'str', horizontal_position_m: 'list[float]', obstacle_prim_paths: 'list[str] | None' = None, search_radius_m: 'float' = 0.0, grid_step_m: 'float' = 0.1, min_clearance_m: 'float' = 0.05, support_margin_m: 'float' = 0.02, support_gap_m: 'float' = 0.0, include_purposes: 'list[str] | None' = None, reference_include_purposes: 'list[str] | None' = None, dry_run: 'bool' = True, expected_fingerprint: 'str | None' = None, obstacle_scope_prim_path: 'str | None' = None, obstacle_exclude_prim_paths: 'list[str] | None' = None, max_obstacle_points: 'int' = 2000000) -> 'str'
+```
+
+Preview/apply support placement with explicit or automatically discovered obstacles. Scans fail
+closed; max_obstacle_points sets capacity (default 2000000, max 8000000), not clearance. Apply
+needs identical options and a fresh fingerprint, stopped timeline and idle assets/jobs.
+Preserves ops and verifies or rolls back the edit layer. AABBs are not mesh/contact proof; no
+file save.
+
+**Parameters**
+
+| name | type | default | required |
+|------|------|---------|----------|
+| `prim_path` | `string` | `'—'` | ✓ |
+| `support_prim_path` | `string` | `'—'` | ✓ |
+| `horizontal_position_m` | `list[number]` | `'—'` | ✓ |
+| `obstacle_prim_paths` | `list[string] \| None` | `None` |  |
+| `search_radius_m` | `number` | `0.0` |  |
+| `grid_step_m` | `number` | `0.1` |  |
+| `min_clearance_m` | `number` | `0.05` |  |
+| `support_margin_m` | `number` | `0.02` |  |
+| `support_gap_m` | `number` | `0.0` |  |
+| `include_purposes` | `list[string] \| None` | `None` |  |
+| `reference_include_purposes` | `list[string] \| None` | `None` |  |
+| `dry_run` | `boolean` | `True` |  |
+| `expected_fingerprint` | `string \| None` | `None` |  |
+| `obstacle_scope_prim_path` | `string \| None` | `None` |  |
+| `obstacle_exclude_prim_paths` | `list[string] \| None` | `None` |  |
+| `max_obstacle_points` | `integer` | `2000000` |  |
 
 ### `stage_save`
 
@@ -469,12 +509,14 @@ playing; use instead of sleep+poll loops for simulation-time timing.
 ### `viewport_capture`
 
 ```python
-viewport_capture(viewport_name: 'str' = 'Viewport', camera_prim_path: 'str | None' = None, renderer: 'str' = 'rtx', width: 'int' = 1280, height: 'int' = 720, output_format: 'str' = 'png', warmup_frames: 'int' = 0, return_stats: 'bool' = False) -> 'str'
+viewport_capture(viewport_name: 'str' = 'Viewport', camera_prim_path: 'str | None' = None, renderer: 'str' = 'rtx', width: 'int' = 1280, height: 'int' = 720, output_format: 'str' = 'png', warmup_frames: 'int' = 0, return_stats: 'bool' = False, output_path: 'str | None' = None, overwrite: 'bool' = False) -> 'str'
 ```
 
-Capture the 3D RTX render only (no Kit chrome) to PNG; use window_capture for menus and panels.
-warmup_frames ticks extra frames before grab; return_stats adds pixel_mean/pixel_variance so
-callers can detect blank frames without reading the PNG.
+Capture a 3D view without Kit chrome. 'Viewport' pins the active view; other names must match a
+window. camera_prim_path must match its camera. Preserves focus/native resolution; width/height
+resize output pixels. output_path selects an absolute PNG/JPG matching output_format; existing
+files require overwrite=True. Omit for a generated path. return_stats adds statistics;
+diagnostics identify selection. HTTP failures are not retried.
 
 **Parameters**
 
@@ -488,16 +530,20 @@ callers can detect blank frames without reading the PNG.
 | `output_format` | `string` | `'png'` |  |
 | `warmup_frames` | `integer` | `0` |  |
 | `return_stats` | `boolean` | `False` |  |
+| `output_path` | `string \| None` | `None` |  |
+| `overwrite` | `boolean` | `False` |  |
 
 ### `viewport_capture_assert`
 
 ```python
-viewport_capture_assert(viewport_name: 'str' = 'Viewport', camera_prim_path: 'str | None' = None, renderer: 'str' = 'rtx', width: 'int' = 1280, height: 'int' = 720, output_format: 'str' = 'png', warmup_frames: 'int' = 0, min_mean: 'float' = 8.0, min_variance: 'float' = 1.0) -> 'str'
+viewport_capture_assert(viewport_name: 'str' = 'Viewport', camera_prim_path: 'str | None' = None, renderer: 'str' = 'rtx', width: 'int' = 1280, height: 'int' = 720, output_format: 'str' = 'png', warmup_frames: 'int' = 0, min_mean: 'float' = 8.0, min_variance: 'float' = 1.0, output_path: 'str | None' = None, overwrite: 'bool' = False) -> 'str'
 ```
 
-Capture the 3D viewport with return_stats=True and fail fast on likely black/blank frames using
-pixel mean/variance thresholds. Includes diagnostics for capture errors and assertion failures
-before visual Read.
+Capture using viewport_capture selection and fail on pixel mean/variance thresholds. 'Viewport'
+pins the active view; other names must match a window, and camera_prim_path must match its
+camera. output_path selects an absolute PNG/JPG matching output_format; existing files require
+overwrite=True. Omit for a generated path. Failed pixel assertions retain the image and
+selection diagnostics. HTTP failures are not retried.
 
 **Parameters**
 
@@ -512,6 +558,8 @@ before visual Read.
 | `warmup_frames` | `integer` | `0` |  |
 | `min_mean` | `number` | `8.0` |  |
 | `min_variance` | `number` | `1.0` |  |
+| `output_path` | `string \| None` | `None` |  |
+| `overwrite` | `boolean` | `False` |  |
 
 ### `viewport_compare_ssim`
 
@@ -589,8 +637,11 @@ authored camera look-at.
 viewport_frame_prims(prim_paths: 'list[str]', viewport_name: 'str' = 'Viewport', camera_path: 'str | None' = None, include_purposes: 'list[str] | None' = None, margin: 'float' = 0.15, fov_deg: 'float' = 60.0, view_direction: 'list[float] | None' = None, up: 'list[float] | None' = None, set_camera: 'bool' = True) -> 'str'
 ```
 
-Compute a camera eye/target/up that frames given prim bboxes and optionally author it to the
-active camera before viewport_capture.
+Fit non-empty prim bounds to a perspective camera and the named viewport aspect. fov_deg is
+horizontal FOV. set_camera=True authors world pose and lens; False returns a plan without
+changing the camera. An explicit camera_path is not activated: use viewport_set_active_camera
+before capturing it. Preserves aperture, clipping range, viewport resolution and other cameras;
+rejects a fit outside the existing far clip or an unsupported projection.
 
 **Parameters**
 
@@ -713,7 +764,8 @@ noise, slower); denoiser in {auto, DLSS, NRD, off}.
 viewport_toggle_overlay(viewport_name: 'str' = 'Viewport', overlay: 'str' = 'gridlines', visible: 'bool' = True) -> 'str'
 ```
 
-Toggle viewport overlay. overlay in {gridlines, axis, stats}; stats toggles RTX FPS overlay.
+Show or hide gridlines, axis, or RTX FPS stats. Axis targets the named viewport; stats and
+grids with Kit legacy gizmos affect all viewports.
 
 **Parameters**
 
@@ -938,8 +990,9 @@ those).
 extension_get_ui_tree(ext_id: 'str | None' = None, window: 'str | None' = None, widget_types: 'list[str] | None' = None) -> 'str'
 ```
 
-Return widget tree under an omni.ui.Window (omit to list all windows). widget.path →
-extension_ui_invoke. widget_types overrides default allow-list.
+Inspect widgets by window title (exact or substring). Omit window to list windows only, without
+widgets; ext_id is metadata, not a window selector. Use widgets[].path with
+extension_ui_invoke. widget_types overrides the default allow-list.
 
 **Parameters**
 
@@ -964,6 +1017,25 @@ paths, so redact before public notes.
 | name | type | default | required |
 |------|------|---------|----------|
 | `enabled_only` | `boolean` | `False` |  |
+
+### `extension_path_update`
+
+```python
+extension_path_update(extension_path: 'str', remove: 'bool' = False, dry_run: 'bool' = True) -> 'str'
+```
+
+Preview or register one trusted extension directory in running Kit (absolute Kit-host path,
+bare dotted id). dry_run=false applies. Does not enable it or persist settings. Refuses
+conflicting discovery. remove=true only removes inactive paths owned by this bridge session.
+Inspect ok, registered, owned and cleanup_error; activation remains a separate explicit step.
+
+**Parameters**
+
+| name | type | default | required |
+|------|------|---------|----------|
+| `extension_path` | `string` | `'—'` | ✓ |
+| `remove` | `boolean` | `False` |  |
+| `dry_run` | `boolean` | `True` |  |
 
 ### `extension_reload`
 
@@ -1049,6 +1121,92 @@ bypasses MCP JSON coercion. Empty text keeps legacy value behavior; use value=''
 | `timeout_s` | `number` | `45.0` |  |
 | `poll_interval_s` | `number` | `0.5` |  |
 | `text` | `string` | `''` |  |
+
+## Workflow - offline extension authoring
+
+### `workflow_extension_create`
+
+```python
+workflow_extension_create(name: 'str', title: 'str', output_dir: 'str', config_path: 'str | None' = None, template: 'str' = 'layout', dry_run: 'bool' = True, configuration: 'dict[str, Any] | None' = None, scene_path: 'str | None' = None) -> 'str'
+```
+
+Create from configuration (JSON, max 256 KiB) or config_path. Templates: layout, assembly,
+workcell, manipulation (FR3), navigation (Jetbot); robot templates require a prepared Isaac
+Stage. scene_path bundles USDA only for workcell (16 MiB). Absolute host paths; existing
+output_dir. Default previews; dry_run=false creates without overwrite. No app start/activation
+or live proof. See workflow-extension-creation.md.
+
+**Parameters**
+
+| name | type | default | required |
+|------|------|---------|----------|
+| `name` | `string` | `'—'` | ✓ |
+| `title` | `string` | `'—'` | ✓ |
+| `output_dir` | `string` | `'—'` | ✓ |
+| `config_path` | `string \| None` | `None` |  |
+| `template` | `string` | `'layout'` |  |
+| `dry_run` | `boolean` | `True` |  |
+| `configuration` | `object \| None` | `None` |  |
+| `scene_path` | `string \| None` | `None` |  |
+
+### `workflow_extension_dependency`
+
+```python
+workflow_extension_dependency(source_dir: 'str', output_dir: 'str', dry_run: 'bool' = True) -> 'str'
+```
+
+Export the bundled Workcell provider exactly pinned by a generated workflow. Absolute MCP-host
+paths only; output_dir must exist. Default previews; false creates a separate provider folder,
+refusing existing destinations or version mismatch. No download, installation, activation or
+live validation. Layout/assembly need no exported provider.
+
+**Parameters**
+
+| name | type | default | required |
+|------|------|---------|----------|
+| `source_dir` | `string` | `'—'` | ✓ |
+| `output_dir` | `string` | `'—'` | ✓ |
+| `dry_run` | `boolean` | `True` |  |
+
+### `workflow_extension_package`
+
+```python
+workflow_extension_package(source_dir: 'str', archive_path: 'str', dry_run: 'bool' = True) -> 'str'
+```
+
+Package an explicit Python extension tree into a reproducible ZIP on the MCP host. Absolute
+paths only; archive parent must exist and be outside the source. Default previews; false writes
+a new ZIP exclusively and checks source identity. Refuses links and existing ZIPs. Failed new
+output is retained for inspection. No installation or native compatibility claim.
+
+**Parameters**
+
+| name | type | default | required |
+|------|------|---------|----------|
+| `source_dir` | `string` | `'—'` | ✓ |
+| `archive_path` | `string` | `'—'` | ✓ |
+| `dry_run` | `boolean` | `True` |  |
+
+### `workflow_extension_verify`
+
+```python
+workflow_extension_verify(source_dir: 'str', archive_path: 'str | None' = None, archive_root: 'str | None' = None, runtime_source: 'str | None' = None, result_paths: 'list[str] | None' = None) -> 'str'
+```
+
+Read-only extension syntax/source/ZIP/export identity check; never imports supplied code. Use
+absolute MCP-host filesystem paths. archive_root optionally names a ZIP enclosing folder;
+runtime_source is release-relative and required with result_paths (existing Export JSONs).
+Identity passing does not establish UI, asset availability or physical acceptance.
+
+**Parameters**
+
+| name | type | default | required |
+|------|------|---------|----------|
+| `source_dir` | `string` | `'—'` | ✓ |
+| `archive_path` | `string \| None` | `None` |  |
+| `archive_root` | `string \| None` | `None` |  |
+| `runtime_source` | `string \| None` | `None` |  |
+| `result_paths` | `list[string] \| None` | `None` |  |
 
 ## Lakehouse - query-only
 
@@ -1720,11 +1878,12 @@ controller state, and status.
 ### `robot_run_franka_pick_place`
 
 ```python
-robot_run_franka_pick_place(robot_prim_path: 'str', object_prim_path: 'str', target_position: 'list[float]', max_steps: 'int' = 1800, position_tolerance: 'float' = 0.05, lift_height_tolerance: 'float' = 0.03, picking_position: 'list[float] | None' = None, end_effector_initial_height: 'float | None' = None, end_effector_offset: 'list[float] | None' = None, end_effector_orientation: 'list[float] | None' = None, events_dt: 'list[float] | None' = None) -> 'str'
+robot_run_franka_pick_place(robot_prim_path: 'str', object_prim_path: 'str', target_position: 'list[float]', max_steps: 'int' = 1800, position_tolerance: 'float' = 0.05, lift_height_tolerance: 'float' = 0.03, picking_position: 'list[float] | None' = None, end_effector_initial_height: 'float | None' = None, end_effector_offset: 'list[float] | None' = None, end_effector_orientation: 'list[float] | None' = None, events_dt: 'list[float] | None' = None, robot_description: 'str' = 'Franka') -> 'str'
 ```
 
-Run Isaac Sim's official Franka PickPlaceController/RMPflow/ParallelGripper against an object;
-success requires lift plus final bbox/position validation.
+Run the official Franka controller on a prepared object; use robot_description='FR3' for FR3.
+Requires metre/Z-up scene and measured geometry. Success requires lift and final-position
+validation, not controller completion alone.
 
 **Parameters**
 
@@ -1741,6 +1900,7 @@ success requires lift plus final bbox/position validation.
 | `end_effector_offset` | `list[number] \| None` | `None` |  |
 | `end_effector_orientation` | `list[number] \| None` | `None` |  |
 | `events_dt` | `list[number] \| None` | `None` |  |
+| `robot_description` | `string` | `'Franka'` |  |
 
 ### `robot_set_ee_target`
 
@@ -2066,14 +2226,35 @@ for validation loops that must reject empty or warned scans. Truncates to max_po
 | `min_points` | `integer` | `0` |  |
 | `fail_on_warning` | `boolean` | `False` |  |
 
+### `sensor_release_annotators`
+
+```python
+sensor_release_annotators(sensor_prim: 'str', resource_kind: 'str' = 'camera_annotators') -> 'str'
+```
+
+Release service-owned sensor render resources before Stage save/change/deletion. resource_kind:
+camera_annotators (default, sensor_set_annotator resources) or rtx_lidar (cached runtime and
+pending readback resources). Preserves sensor prims and shared products; excludes external
+resources/writers. Repeated calls are safe; busy reads, changed ownership/Stage or incomplete
+cleanup fail with diagnostics.
+
+**Parameters**
+
+| name | type | default | required |
+|------|------|---------|----------|
+| `sensor_prim` | `string` | `'—'` | ✓ |
+| `resource_kind` | `string` | `'camera_annotators'` |  |
+
 ### `sensor_set_annotator`
 
 ```python
 sensor_set_annotator(sensor_prim: 'str', annotators: 'list[str]', resolution: 'list[int] | None' = None) -> 'str'
 ```
 
-Attach Replicator annotators to camera prim. Valid: rgb, depth, normals, motion_vectors,
-semantic/instance segmentation, distance_to_camera/image_plane.
+Replace managed camera annotators on a new owned RenderProduct; partial attachment fails.
+Valid: rgb, depth (radial distance_to_camera alias), normals, motion_vectors, semantic/instance
+segmentation, distance_to_camera/image_plane. Release with sensor_release_annotators before
+saving/changing Stage or deleting the camera. Diagnostics map requested to actual names.
 
 **Parameters**
 
@@ -2107,8 +2288,10 @@ Toggle sensor visualization overlay. mode in {on, off}; Lidar -> point cloud and
 physics_apply_collider(prim_path: 'str', approximation: 'str' = 'convexHull') -> 'str'
 ```
 
-Apply UsdPhysics.CollisionAPI to prim_path; also MeshCollisionAPI with approximation ∈
-{convexHull, triangleMesh, sdf, box, sphere, none}.
+Enable one geometry collider with Stop/idle assets/jobs. Aliases: triangleMesh→none,
+box→boundingCube, sphere→boundingSphere. Rejects Xform parents/proxies and dynamic triangle
+meshes. Inspect effective_approximation/enabled readback; usd_schema_only is not
+cooking/contact proof. See collider preparation recipe for modes.
 
 **Parameters**
 
@@ -2189,6 +2372,53 @@ values, velocities reflect pre-play state but mass/COM always accurate).
 | name | type | default | required |
 |------|------|---------|----------|
 | `prim_path` | `string` | `'—'` | ✓ |
+
+### `physics_observe_interaction`
+
+```python
+physics_observe_interaction(body_prim_path: 'str', actor_root_prim_path: 'str', duration_s: 'float' = 5.0, timeout_s: 'float' = 30.0, direction: 'list[float] | None' = None, min_displacement_m: 'float' = 0.0, max_lateral_drift_m: 'float | None' = None, min_contact_force_n: 'float' = 0.01, max_contact_force_n: 'float | None' = None, max_final_speed_mps: 'float | None' = None, max_samples: 'int' = 600) -> 'str'
+```
+
+Start a read-only PhysX contact/motion job. Requires Play, metre/kg units and target
+PhysxContactReportAPI threshold=0. Wait for job running/progress>=0.01 before motion; inspect
+result.passed/failure_codes. No USD fallback or motion control. Finish/cancel before Stop/Stage
+replacement. Limits: 30 sim seconds, 120 wall seconds.
+
+**Parameters**
+
+| name | type | default | required |
+|------|------|---------|----------|
+| `body_prim_path` | `string` | `'—'` | ✓ |
+| `actor_root_prim_path` | `string` | `'—'` | ✓ |
+| `duration_s` | `number` | `5.0` |  |
+| `timeout_s` | `number` | `30.0` |  |
+| `direction` | `list[number] \| None` | `None` |  |
+| `min_displacement_m` | `number` | `0.0` |  |
+| `max_lateral_drift_m` | `number \| None` | `None` |  |
+| `min_contact_force_n` | `number` | `0.01` |  |
+| `max_contact_force_n` | `number \| None` | `None` |  |
+| `max_final_speed_mps` | `number \| None` | `None` |  |
+| `max_samples` | `integer` | `600` |  |
+
+### `physics_overlap_report`
+
+```python
+physics_overlap_report(prim_path: 'str', against_prim_paths: 'list[str]', max_hits: 'int' = 256) -> 'str'
+```
+
+Inspect selected colliders against native PhysX after Play initialization (Pause allowed).
+Read-only; missing/disabled shapes, pose mismatch, truncated or unready queries fail
+incomplete. Inspect complete, overlap_detected and report. Input is default-time USD geometry;
+Mesh subjects are refused; target AABBs verify presence only. No contact-force, clearance-
+distance or exact cooked-shape proof.
+
+**Parameters**
+
+| name | type | default | required |
+|------|------|---------|----------|
+| `prim_path` | `string` | `'—'` | ✓ |
+| `against_prim_paths` | `list[string]` | `'—'` | ✓ |
+| `max_hits` | `integer` | `256` |  |
 
 ### `physics_set_joint_drive`
 
@@ -2583,7 +2813,9 @@ scenario_plan(scenario_path: 'str', input_overrides: 'dict[str, Any] | None' = N
 ```
 
 Compile scenario YAML and show execution plan without running it. input_overrides substitutes
-scenario variables.
+scenario variables. UI actions report required extensions and explicit recovery guidance;
+runtime state is not checked. Unknown actions are rejected with the step and a suggested
+supported name.
 
 **Parameters**
 
@@ -2601,7 +2833,8 @@ scenario_validate(scenario_path: 'str', dry_run: 'bool' = False, fail_fast: 'boo
 Execute YAML validation scenario (Arrange→Act→Assert→Cleanup). Returns JSON by default; pass
 report_format='markdown' for a human-readable report with data summary highlights. Set
 redact_local_paths=true before copying a live report into public artifacts. input_overrides
-substitutes scenario variables.
+substitutes scenario variables. Unknown actions in any phase are rejected before execution,
+including cleanup.
 
 **Parameters**
 

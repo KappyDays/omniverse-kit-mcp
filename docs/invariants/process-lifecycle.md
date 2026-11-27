@@ -1,4 +1,4 @@
-<!-- Parent: ../../CLAUDE.md -->
+<!-- Parent: ../../AGENTS.md -->
 <!-- Scope: kit_app_start / kit_app_stop / kit_app_restart Required knowledge before starting work -->
 <!-- Multi-app context: “kit.exe” in this document applies equally to all app profiles.
 For launch differences by profile, see `docs/invariants/multi-app.md`. -->
@@ -17,10 +17,10 @@ Read this file before calling ProcessModule.
 
 ## Restart minimization principle
 
-The default entry point for live verification is `kit_app_start`. The kit for this MCP instance is already
-If it is alive and its health is 200, it ends with attach/idempotent ready, and the user can
-As with work, keep the process lifetime long. `kit_app_restart` is fresh stage or
-This is not a general preparation step for repeated verification.
+Use `kit_app_start` to attach to the healthy owned instance. Keep it running
+across related validations; asset, layout and scenario changes use a new Stage.
+Before replacement, end owned jobs, release observers/tensor views, restore
+temporary settings and close only the owned scratch Stage without saving.
 
 `kit_app_restart` acceptance conditions:
 - crash/hang confirmed (`simulation_get_status` refused or start timeout repeated + log stuck)
@@ -29,13 +29,13 @@ This is not a general preparation step for repeated verification.
 - `extension_reload(ext_id)` or marker verification failed
 - User explicitly requests fresh process
 
-For user/demo Extension Python changes, use `extension_reload(ext_id)` first.
-Verify changed behavior/source per `ext-reload.md`; a temporary marker is optional.
+For user/demo Python changes, explicitly reload and verify per `ext-reload.md`.
+Do not stop Kit solely because a worker turn ends. Record retained instance/Stage state; explain required restarts.
 
 ## ⚠️ stdin=subprocess.DEVNULL required (protected regression fact)
 
 `subprocess.Popen(...)` of `src/omniverse_kit_mcp/modules/process_module.py::start` is
-If `stdin=subprocess.DEVNULL` is not specified, the MCP server child kit.exe runs on the MCP host (Claude Code / Codex CLI).
+If `stdin=subprocess.DEVNULL` is not specified, the MCP server child kit.exe runs on the MCP host (Codex CLI).
 Inherit MCP protocol stdin pipe → indefinite block when reading stdin during cold boot →
 Full boot stop. **240s timeout, 13s ready verification (L17)**. The "extra_ext_ids race" diagnosis is
 Void — stdin pipe is the actual cause.
@@ -80,9 +80,9 @@ Returns `process_alive=true` → When called again, Branch 2 polling continues.
 
 ## ROS env automatic setup (prevents silent fail)
 
-`src/omniverse_kit_mcp/modules/process_module.py::_prepare_launch_env` is in isaac-sim.bat
-Reproduce ROS env setup in Python — If omitted, ROS2 bridge depends on ext silent fail →
-kit.exe event loop stopped → `/health` unresponsive.
+`src/omniverse_kit_mcp/modules/process_module.py::_prepare_launch_env` supplies ROS variables and an absolute
+library PATH: ROS2 checks DLLs from its own `bin` directory. Preserve explicit
+ROS/RMW settings; health alone does not prove that ROS2 core/bridge started.
 
 ## OmniHub orphan warning
 

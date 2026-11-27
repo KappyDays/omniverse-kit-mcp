@@ -4,11 +4,16 @@ from __future__ import annotations
 
 import logging
 import time
+from dataclasses import asdict
 
 from omniverse_kit_mcp.clients.isaac_rest_client import IsaacRestClient
 from omniverse_kit_mcp.modules.base import error_result, ok_result
 from omniverse_kit_mcp.types.common import ModuleResult, OperationMeta
 from omniverse_kit_mcp.types.physics import (
+    PhysicsOverlapReportRequest,
+    PhysicsOverlapReportResult,
+    PhysicsObserveInteractionRequest,
+    PhysicsObservationStarted,
     PhysicsApplyColliderRequest,
     PhysicsApplyColliderResult,
     PhysicsApplyMaterialRequest,
@@ -35,6 +40,27 @@ class PhysicsModule:
     def __init__(self, client: IsaacRestClient) -> None:
         self._client = client
 
+    async def overlap_report(
+        self, meta: OperationMeta, request: PhysicsOverlapReportRequest,
+    ) -> ModuleResult[PhysicsOverlapReportResult]:
+        started = int(time.time() * 1000)
+        try:
+            raw = await self._client.physics_overlap_report(asdict(request))
+            complete = raw.get("complete") is True
+            overlap = raw.get("overlap_detected")
+            if raw.get("source") != "physx_scene_query" or (complete and type(overlap) is not bool):
+                raise ValueError("Missing native overlap result contract")
+            if not complete:
+                overlap = None
+            data = PhysicsOverlapReportResult(complete, overlap, raw)
+            if raw.get("ok") is not True or not complete:
+                return error_result("Native overlap inspection is incomplete; inspect report.errors",
+                                    started_ms=started, error_code="PHYSICS_OVERLAP_INCOMPLETE", data=data)
+            return ok_result(data, started_ms=started)
+        except Exception as exc:
+            message = str(exc) or f"Native overlap query failed ({type(exc).__name__}); no verdict is available"
+            return error_result(message, started_ms=started, error_code="PHYSICS_OVERLAP_ERROR", exc=exc)
+
     async def apply_rigid_body(
         self, meta: OperationMeta, request: PhysicsApplyRigidBodyRequest,
     ) -> ModuleResult[PhysicsApplyRigidBodyResult]:
@@ -60,6 +86,18 @@ class PhysicsModule:
                 str(exc), started_ms=started,
                 error_code="PHYSICS_APPLY_RIGID_BODY_ERROR",
             )
+
+    async def observe_interaction(
+        self, meta: OperationMeta, request: PhysicsObserveInteractionRequest,
+    ) -> ModuleResult[PhysicsObservationStarted]:
+        started = int(time.time() * 1000)
+        try:
+            raw = await self._client.physics_observe_interaction(asdict(request))
+            if not raw.get("job_id"):
+                raise ValueError("Observer response has no job_id")
+            return ok_result(PhysicsObservationStarted(str(raw["job_id"]), str(raw["status"])), started_ms=started)
+        except Exception as exc:
+            return error_result(str(exc), started_ms=started, error_code="PHYSICS_OBSERVE_INTERACTION_ERROR")
 
     async def get_rigid_body_state(
         self, meta: OperationMeta, prim_path: str,
@@ -98,12 +136,19 @@ class PhysicsModule:
                 "prim_path": request.prim_path,
                 "approximation": request.approximation,
             })
+            if raw.get("ok") is not True:
+                raise ValueError(str(raw.get("error") or "Collider authoring was not acknowledged"))
             return ok_result(
                 PhysicsApplyColliderResult(
                     ok=bool(raw.get("ok", True)),
                     prim_path=str(raw.get("prim_path", request.prim_path)),
                     approximation=str(raw.get("approximation", request.approximation)),
                     applied_apis=tuple(raw.get("applied_apis") or ()),
+                    effective_approximation=raw.get("effective_approximation"),
+                    collision_enabled=raw.get("collision_enabled"),
+                    collider_type=raw.get("collider_type"),
+                    rigid_body_prim_path=raw.get("rigid_body_prim_path"),
+                    verification=str(raw.get("verification", "unverified")),
                 ),
                 started_ms=started,
             )

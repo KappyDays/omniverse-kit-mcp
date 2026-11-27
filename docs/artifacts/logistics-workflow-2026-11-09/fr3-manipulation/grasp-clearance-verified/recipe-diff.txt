@@ -1,0 +1,21 @@
+--- baseline.yaml
++++ clearance-comparison.yaml
+@@ -110,6 +110,7 @@
+         robot_prim_path: ${variables.robot}
+         object_prim_path: ${variables.object}
+         robot_description: FR3
++        end_effector_offset: [0, 0, 0.004]
+         target_position: ${variables.target_position}
+         max_steps: 3000
+         events_dt: [0.008, 0.005, 0.1, 0.1, 0.0025, 0.001, 0.0025, 1, 0.008, 0.08]
+@@ -129,10 +130,6 @@
+       module: simulation
+       action: pause
+       args: {}
+-    - id: frame_result
+-      module: viewport
+-      action: frame_prims
+-      args: {prim_paths: ['${variables.robot}', '${variables.object}']}
+     - id: capture_result
+       module: viewport
+       action: capture_assert

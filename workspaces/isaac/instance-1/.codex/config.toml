@@ -1,7 +1,6 @@
 # Codex CLI workspace config — loaded when running `codex` from this workspace folder
-# Mirrors sibling .mcp.json (Claude Code) — drift guarded by tests/unit/test_codex_entrypoint_sync.py
+# Canonical workspace Kit MCP entry; validated by workspace configuration tests.
 
-project_doc_fallback_filenames = ["CLAUDE.md"]
 project_doc_max_bytes = 65536
 
 approval_policy = "never"

@@ -150,6 +150,8 @@ async def test_compute_world_bbox(stage_module, meta):
     assert result.ok is True
     assert result.data is not None
     assert result.data.center == (0.5, 1.0, 1.5)
+    assert result.data.meters_per_unit is None
+    assert result.data.bounds_m is None
     assert stage_module._client.calls[-1] == (
         "stage_compute_world_bbox",
         {"prim_path": "/World/Cube", "include_purposes": ["default", "render"]},
@@ -183,6 +185,8 @@ async def test_visual_alignment_report_flags_xy_iou_failure(stage_module, meta):
         },
     ]
 
+    for response in stage_module._client.responses["stage_compute_world_bbox_sequence"]:
+        response.update(meters_per_unit=1.0, up_axis="Z")
     result = await stage_module.visual_alignment_report(
         meta,
         StageVisualAlignmentRequest(
@@ -296,5 +300,88 @@ async def test_placement_validation_report_flags_outside_container(stage_module,
             "min_clearance_m": 0.0,
             "floor_tolerance_m": 0.01,
             "floor_axis": "z",
+            "reference_include_purposes": None,
         },
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("code,hint", [
+    ("CONTAINER_REQUIRED", "container_prim_path"),
+    ("SUPPORT_REQUIRED", "support_prim_path"),
+    ("OBSTACLES_REQUIRED", "obstacle_prim_paths"),
+    ("OBSTACLE_PRIM_MISSING", "every requested prim"),
+    ("SUPPORT_BBOX_EMPTY", "reference_include_purposes"),
+])
+async def test_placement_failure_keeps_evidence_and_explains_recovery(stage_module, meta, code, hint):
+    stage_module._client.responses["stage_placement_validate"] = {
+        "passed": False, "checked_count": 1, "approximation": "world_aabb",
+        "entries": [{"subject_prim_path": "/Subject", "passed": False,
+                     "failure_codes": [code], "checks": {}, "prim": {}}],
+    }
+    result = await stage_module.placement_validation_report(meta, StagePlacementValidationRequest(
+        subject_prim_paths=("/Subject",), checks=("on_floor",),
+        reference_include_purposes=("default", "render", "guide")))
+    assert not result.ok and result.error_code == "STAGE_PLACEMENT_VALIDATION_FAILED"
+    assert result.data.entries[0].failure_codes == (code,)
+    assert code in result.message and hint in result.message
+    assert stage_module._client.calls[-1][1]["reference_include_purposes"] == ["default", "render", "guide"]
+
+
+@pytest.mark.asyncio
+async def test_metric_bbox_fields_survive_module_serialization(stage_module, meta):
+    result = await stage_module.compute_world_bbox(meta, StageWorldBboxRequest(prim_path="/Box"))
+    assert result.ok
+    assert result.data.meters_per_unit == 1.0
+    assert result.data.bounds_m["size"] == [1.0, 1.0, 1.0]
+    assert result.data.up_axis == "Z"
+
+
+@pytest.mark.asyncio
+async def test_geometry_measurement_evidence_survives_module(stage_module, meta):
+    raw = await stage_module._client.stage_compute_world_bbox({"prim_path": "/Box"})
+    raw.update(bbox_source="geometry_extent_plugins", measurement={
+        "extent_mismatch_count": 1, "extent_mismatch_paths": ["/Box"],
+        "physics_validated": False, "instance_count": 0})
+    stage_module._client.responses["stage_compute_world_bbox"] = raw
+    result = await stage_module.compute_world_bbox(meta, StageWorldBboxRequest("/Box"))
+    assert result.ok and result.data.bbox_source == "geometry_extent_plugins"
+    assert result.data.measurement == raw["measurement"]
+
+
+@pytest.mark.asyncio
+async def test_visual_alignment_converts_centimetres_without_changing_raw_delta(stage_module, meta):
+    raw = await stage_module._client.stage_compute_world_bbox({"prim_path": "/Reference"})
+    raw.update(meters_per_unit=0.01, meters_per_unit_authored=True, up_axis="Y")
+    candidate = {**raw, "prim_path": "/Candidate", "center": [1.5, 0.5, 0.5],
+                 "min": [1, 0, 0], "max": [2, 1, 1]}
+    stage_module._client.responses["stage_compute_world_bbox_sequence"] = [raw, candidate]
+    result = await stage_module.visual_alignment_report(meta, StageVisualAlignmentRequest(
+        reference_prim_path="/Reference", candidate_prim_paths=("/Candidate",),
+        min_iou_xy=0, max_center_delta_m=0.02))
+    assert result.ok
+    assert result.data.entries[0].center_delta == (1, 0, 0)
+    assert result.data.entries[0].center_delta_m == pytest.approx(0.01)
+    assert result.data.reference_bbox.bounds_m["size"] == [0.01, 0.01, 0.01]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("scale", [None, 0, float("nan"), True])
+async def test_visual_alignment_refuses_missing_or_invalid_metric_evidence(stage_module, meta, scale):
+    raw = await stage_module._client.stage_compute_world_bbox({"prim_path": "/Reference"})
+    raw["meters_per_unit"] = scale
+    stage_module._client.responses["stage_compute_world_bbox_sequence"] = [raw, dict(raw)]
+    result = await stage_module.visual_alignment_report(meta, StageVisualAlignmentRequest(
+        reference_prim_path="/Reference", candidate_prim_paths=("/Candidate",)))
+    assert not result.ok
+    assert result.error_code == "STAGE_VISUAL_ALIGNMENT_ERROR"
+
+
+@pytest.mark.asyncio
+async def test_old_bridge_placement_pass_is_not_metric_acceptance(stage_module, meta):
+    stage_module._client.responses["stage_placement_validate"] = {"passed": True, "entries": []}
+    result = await stage_module.placement_validation_report(meta, StagePlacementValidationRequest(
+        subject_prim_paths=("/Subject",)))
+    assert not result.ok
+    assert result.error_code == "STAGE_PLACEMENT_VALIDATION_ERROR"
+    assert "restart the Kit bridge" in result.message

@@ -1,6 +1,37 @@
 # Robot Workcell Tasks
 
-Isaac Sim용 독립 Extension `omni.mycompany.workcell_tasks` **0.1.3**입니다. 실제 NVIDIA Franka Panda와 Jetbot으로 제조·물류·실내 작업 12종을 Stage에 배치하고, 접촉·이동·정착 측정 결과를 재사용합니다. 기존 robot_tasks와 conveyor_loop의 작업은 포함하지 않습니다.
+생성한 workflow와 함께 배포할 때는 [런타임 배포 안내](DISTRIBUTION.md)를 따르세요.
+`omniverse-kit-workflow dependency --for-extension <생성한-extension> --output-dir <절대-출력-폴더>`는
+요구된 정확한 버전을 새 폴더에 내보내며 기존 provider를 교체하거나 앱에서 활성화하지 않습니다.
+설치한 wheel에서 생성·내보내기·ZIP 재배치한 provider와 workflow의 Isaac 제동 검증도
+통과했습니다. [배포 검증 근거](../../docs/artifacts/workflow-extension-2026-11-07/workcell-provider/validation-summary.json)는
+실제 import 경로, 물리 측정, Export, 원상복구 범위를 기록하며 12종 전체의 새 검증을 뜻하지 않습니다.
+
+Isaac Sim용 독립 Extension `omni.mycompany.workcell_tasks` **0.6.0**입니다. 실제 NVIDIA Franka Panda와 Jetbot으로 제조·물류·실내 작업 12종을 Stage에 배치하고, 접촉·이동·정착 측정 결과를 재사용합니다. 기존 robot_tasks와 conveyor_loop의 작업은 포함하지 않습니다.
+
+0.6.0은 기존 에셋을 Bind하는 설정에 선택적 `placement_checks`를 추가합니다.
+Check Setup, Bind, Start에서 현재 USD 경계를 읽고, Start의 비동기 준비 후에도
+제어기 초기화 전에 다시 검사합니다. 실패하면 로봇 명령을 시작하지 않으며
+결과 Export의 `placement_preflight`에 조건·측정·실패 원인을 남깁니다.
+이 검사는 정적 경계의 간격·영역 포함·바닥 높이를 확인하며, 실제 접촉이나
+이동 중 충돌 회피를 보증하지 않습니다. 설정 방법과 검증 범위는
+[배치 조건](../../docs/references/workflow-extension-creation.md#placement-requirements-before-start)을 참조하세요.
+
+0.5.0의 **Stage binding**은 선택한 로봇·fixture 경로를 설정 초안에 넣습니다. 경로를 직접 타이핑하지 않아도 되며 선택만으로 Stage·로봇 제어·TaskSession을 변경하지 않습니다. 실제 선택·저장/불러오기·Jetbot Bind/제동·Export와 화면 수정 검사는 통과했습니다. 종료 전 검증용 임시 Stage의 카메라 자세 복원은 실패했으므로 전체 native 검증을 통과로 표기하지 않습니다. [0.5.0 근거와 한계](../../docs/artifacts/workflow-extension-2026-11-07/workcell-binding/validation-summary.json).
+
+하단 설정 영역은 한 번에 하나만 펼쳐집니다. 다른 영역을 열어도 설정 값은 유지되며, 기본 창 크기에서 Bind·저장·Export 버튼이 창 밖으로 밀리지 않도록 합니다.
+
+반복 검증에는 [Workcell 검증 어댑터](../../docs/references/workflow-extension-creation.md#reusable-workcell-acceptance)를 사용할 수 있습니다. 원본 또는 생성한 패널의 실제 UI를 통해 설정 저장·로드, 실행, 결과 Export와 정리를 수행하고, 측정값·파일·화면 검토를 함께 요구합니다. 별도 컨트롤러나 앱 실행기를 만들지 않으며 모든 작업의 물리 성공을 미리 보장하지 않습니다.
+
+이 어댑터의 원본 Spawn·생성 Bind 제동 검증은 카메라 복원까지 각각 4단계를 통과했습니다. 이는 위 Stage binding 기록과 구분되는 후속 검증입니다. [측정값과 한계](../../docs/artifacts/workflow-extension-2026-11-07/workcell-runner/validation-summary.json).
+
+0.4.0은 **Check Setup**으로 실행 전 조건을 읽기 전용 검사합니다. 현재 설정·STOP 상태·기존 작업 소유권·Inspector 준비 상태와 Bind 구조 또는 데모 배치 간격·보수적 reach를 기존 검사로 확인합니다. 세션·구독·USD 데이터를 만들거나 에셋을 불러오지 않습니다. Isaac 6.2에서 실제 UI 검사 30개와 외부 Jetbot Bind·제동·Cleanup 회귀 검증을 통과했습니다. 결과는 검사 시점의 정적 snapshot이며 물리 성공을 보장하지 않습니다. [0.4.0 근거와 한계](../../docs/artifacts/workflow-extension-2026-11-07/workcell-preflight/validation-summary.json)를 참조하세요.
+
+0.3.0은 저장한 Task setup에서 전용 창과 초기 설정을 가진 extension을 생성할 수 있도록 패널 구성을 지원합니다. [workcell 생성 절차](../../docs/references/workflow-extension-creation.md#turn-a-robot-setup-into-a-workflow-extension)를 따르세요. 생성한 창과 원본 창은 같은 실행 엔진·소유권 검사를 공유하며 물리 제어기와 성공 판정은 바꾸지 않았습니다. 생성한 Jetbot 제동 창의 실제 UI·물리 실행·저장·reload·Cleanup은 Isaac 6.2에서 통과했습니다. 12종 전체의 새 검증을 뜻하지 않으며, 카메라 표시 문제의 기존 우회 순서는 여전히 필요합니다.
+
+0.2.0은 편집한 작업 설정을 파일로 저장하고 다시 불러오는 **Task setup**과 검토한 Schema UI 0.4.1의 Inspector 호환 보완을 추가합니다. 물리 제어기와 성공 판정은 변경하지 않았습니다. 아래 0.1.x 물리 결과와 이번 설정 기능의 검증 범위는 [VALIDATION.md](VALIDATION.md)에서 구분합니다.
+
+**0.2.0 / Isaac 6.2의 남은 문제:** 설정 재사용과 대표 Jetbot 제동 실행은 통과했지만, Kit 카메라 표시용 메시가 로봇을 가리고 세션 레이어에 추가한 데이터 때문에 Cleanup이 거절됐습니다. 최종 화면·정상 Cleanup 검증은 미완료이며 전체 6.2 호환성 통과로 해석하지 않습니다.
 
 **검증 범위:** 기본 12종의 API 물리 실행, UI 선택지 12개, 대표 Jetbot 실행, Franka 실행 중 Stop, 여러 station의 선택적 Cleanup, 준비된 외부 버튼의 실제 Bind·물리 실행·Export·최종 정리를 확인했습니다. 대표 UI·Bind 사례를 12종 전체의 UI·외부 로봇 호환성으로 확대하지 않습니다. 측정값과 관측 한계는 [VALIDATION.md](VALIDATION.md)에 있습니다.
 
@@ -36,6 +67,17 @@ JSON에는 성공 여부뿐 아니라 설정과 실제 측정 evidence가 들어
 
 기본 `wipe_panel`의 실제 UI Stop 뒤 PLAY 상태의 물리 60 frames에서 제어 시간·명령 고정과 제어 리소스 종료를 확인했습니다. 팔 관절 최대 변화는 0.000807 rad, 손가락은 0.000268 m였으므로 Stop을 물리 자세 고정으로 해석하지 않습니다. 해당 구간 native WARN/ERROR는 0/0이고 Cleanup의 외부 객체 보존도 확인했습니다. 관측 범위와 캡처 한계는 [VALIDATION.md](VALIDATION.md)에 있습니다.
 
+## 작업 설정 저장과 재사용
+
+실행 전에 **Check Setup**을 누르면 결과 영역이 **SETUP CHECK - NOT EXECUTION**으로 바뀝니다. 첫 차단 원인과 통과한 검사, 확인하지 않은 범위를 표시합니다. 잘못된 설정을 자동 수정하지 않으며 설정을 편집하면 **SETTINGS CHANGED**가 표시됩니다. Stage를 바꾼 뒤에도 다시 검사하세요. 검사는 그 시점의 정적 조건일 뿐 에셋 다운로드·작성 권한·컨트롤러/관절 초기화·물리 성공을 보장하지 않습니다. **Spawn / Bind**는 현재 조건을 다시 검사하며, 기존 실행 결과 Export는 검사 결과로 대체되지 않습니다.
+
+1. 작업을 선택하고 **Configuration JSON**을 편집합니다. **Task setup**을 펼치고, 이미 있는 폴더 안의 새 `.json` 파일 절대 경로를 입력한 뒤 **Save Setup**을 누릅니다.
+2. 저장 파일에는 작업 ID와 기본값까지 확장한 설정이 들어갑니다. 편집 중인 설정을 저장하므로 기존 station이 사용한 설정이나 실행 결과와 다를 수 있습니다. 기존 파일은 덮어쓰지 않습니다.
+3. 이후 같은 경로를 입력하고 **Load Setup**을 누르면 파일의 작업을 선택하고 설정을 채웁니다. 해당 작업의 station이 남아 있으면 먼저 **STOP → Cleanup**을 수행합니다. 다른 작업 실행 중에도 불러오기를 거절합니다.
+4. 경로·origin·목표를 검토하고 **Spawn / Bind → PLAY → Start**를 명시적으로 실행합니다. 불러오기만으로 Stage를 바꾸거나 로봇을 실행하지 않습니다. Bind 경로는 새 Stage에도 같은 로봇·fixture 조건이 있어야 합니다.
+
+설정 파일은 실행 결과 Export나 USD Stage 파일과 별도입니다. 결과·성공 상태·센서 측정은 복원하지 않습니다. 잘못된 작업 ID·설정·파일 형식·중복 JSON 키·256 KiB 초과 파일은 거절하며, 불러오기 검사가 실패하면 선택과 편집한 설정을 유지합니다. 파일에는 로봇 USD 자산을 포함하지 않습니다.
+
 ## 여러 작업 배치와 기존 환경 연결
 
 작업 종류별 station을 남겨 두고 선택 목록에서 돌아갈 수 있습니다. 서로 다른 작업을 배치할 때는 `origin`을 옮겨 간격을 확보합니다. 실제 UI 검증에서는 기본 버튼과 서랍을 4 m 떨어뜨려 배치하고, 선택을 왕복해 설정이 유지됨을 확인했습니다. 버튼만 Cleanup한 뒤 서랍과 외부 객체가 유지됐고 서랍도 정상 정리했습니다.
@@ -47,6 +89,15 @@ JSON에는 성공 여부뿐 아니라 설정과 실제 측정 evidence가 들어
 팔 장치는 약 3 m, 긴 이동 로봇 통로는 최소 5 m 간격을 기준으로 배치하되 실제 장치 크기를 확인하세요. 기존 작업의 보호 범위와 겹치면 Spawn을 거절합니다. 여러 station을 보존해도 실행은 한 번에 한 작업입니다. 같은 로봇을 제어하는 다른 Extension의 실행도 먼저 끝내야 합니다. 공용 Grid·Physics 보조 루트는 다른 작업이 사용할 수 있어 개별 Cleanup에서 제거하지 않습니다.
 
 기존 로봇·장치를 연결하려면 `robot_path`, `fixture_paths`와 작업에 맞는 접촉점·축·목표를 설정하고 **Spawn / Bind**를 누릅니다. 예를 들어 `press_button`의 설정은 다음과 같습니다.
+
+**Stage binding**을 펼치면 기존 경로를 다음 순서로 입력할 수 있습니다.
+
+1. Stage 트리에서 articulation root 하나를 포함한 로봇 하위 트리를 하나 선택하고 **Use Selected Robot**을 누릅니다. 여러 로봇을 포함한 부모나 일반 mesh는 거절합니다. 조상 경로를 자동으로 추측하지 않습니다.
+2. 각 fixture의 rigid-body root를 하나씩 선택하고 **Append Fixture**를 누릅니다. 추가한 순서가 `fixture_paths`의 순서입니다. `insert_peg`는 peg → socket, `inspect_clearance`는 첫 번째 벽 → 두 번째 벽 순서이며 나머지 작업은 한 fixture를 받습니다. 물리 역할·작업 좌표·joint 설정은 사용자가 검토해야 합니다.
+3. 잘못 추가했다면 **Remove Last Fixture**로 마지막 경로만 제거합니다. **Clear Binding**은 로봇·fixture 경로만 제거해 데모 설정으로 돌아가며 origin·속도·다른 값은 보존합니다. 로봇 교체도 기존 fixture를 보존하며 경로가 겹치면 거절합니다.
+4. **Check Setup**으로 현재 Stage 조건을 확인하고 STOP에서 **Spawn / Bind**, PLAY에서 **Start**를 명시적으로 실행합니다. 이미 보존된 station의 초안을 바꾸려면 먼저 Cleanup해야 합니다. 설정 파일 Save/Load와 생성한 workflow 창에서도 같은 기능을 사용합니다.
+
+선택 도우미는 경로와 기본 구조만 확인합니다. 실제 접촉 보고·joint·collider·소유권 조건은 기존 Check Setup과 Bind가 다시 검사하며, 어떤 값을 자동 수리하지 않습니다. 오류가 있으면 JSON 초안과 Stage 모두 그대로 유지합니다.
 
 ```json
 {
@@ -63,6 +114,10 @@ Bind 전에 로봇 아래 **모든 rigid body**와 각 fixture의 rigid-body roo
 이는 경로·장치 조건이 맞을 때 사용하는 구성 예입니다. Prim 경로는 서로 겹치지 않는 `/World` 하위여야 하고, 실제 rigid body·collider·joint·접촉 보고 설정이 필요합니다. 설정 검사가 실패하면 다른 물체로 대체하지 않습니다. Bind Cleanup은 전달한 로봇·fixture를 삭제하지 않으며, 이미 발생한 물리 이동을 원상복구하지도 않습니다. 실제 외부 버튼 검증에서는 1,168개 물리 callback으로 누름 24.673119 mm와 해제 후 복귀를 확인하고 결과를 JSON으로 Export했습니다. 이어 Cleanup 직전의 외부 로봇·fixture·joint가 보존됨을 확인했습니다. 작업용 Stage 사본에서 위치와 제어 조건을 확인하세요. 제공하는 제어기는 Franka IK와 Jetbot 차동 주행이며 임의 로봇의 자동 호환을 뜻하지 않습니다.
 
 Cleanup은 소유 토큰이 일치하는 로컬 작성 레이어 한 곳에서만 수행합니다. 다른 레이어가 작업 루트에 내용을 추가했거나 작성 레이어가 읽기 전용이면 삭제 전에 거절합니다. 추가 내용을 확인해 정리한 뒤 다시 시도하세요. 자산 로딩·스트리밍 중에는 Spawn/Bind와 Cleanup을 거절합니다. Stop으로 Spawn을 취소해도 네이티브 로딩은 즉시 끝나지 않을 수 있으므로 로딩 종료를 기다려야 합니다.
+
+Isaac 6.2에서는 **Spawn 전에** 뷰포트 **Show > Cameras**를 끄면 카메라 가이드가 Jetbot을 가리거나 Cleanup을 막는 문제를 피할 수 있습니다. 이 순서의 실제 Spawn·Cleanup·표시 복원은 작업 루트와 가이드가 남지 않음을 확인했습니다. 표시 설정은 확장이 자동 변경하지 않습니다.
+
+이미 가이드가 만들어졌다면 STOP 상태에서 Cameras를 끄고 Cleanup을 다시 실행하세요. 0.2.1은 Kit가 남긴 세션 레이어의 빈 상위 `over`와 Camera의 `kind=component`만 식별해 **그대로 보존**하고 소유 작성 레이어를 정리합니다. 이때 경로는 정의되지 않은 메타데이터로 남지만 작업 로봇·fixture·카메라는 제거됩니다. 다음 Spawn에는 새 소유 ID와 경로를 배정해 이 메타데이터를 채택하지 않습니다. 속성·관계·참조·추가 자식 등 다른 내용이 있으면 계속 거절합니다. **이 복구 경로에서는 표시를 다시 켤 때 Kit가 정의되지 않은 가이드 참조를 재생성하는 제한이 남습니다.** 검증 화면에 나타나지는 않았지만 완전한 가이드 정리 통과로 보고하지 않습니다. 같은 Stage에서는 표시를 끈 채 유지하고, 다음 새 작업에서는 Spawn 전에 끄는 순서를 사용하세요. 자세한 구분은 `VALIDATION.md`에 있습니다.
 
 ## 설정과 물리 동작의 조건
 
@@ -106,7 +161,7 @@ Cleanup은 소유 토큰이 일치하는 로컬 작성 레이어 한 곳에서�
 
 ## Robot Inspector와 자동화
 
-optional `isaacsim.robot.schema.ui`가 로드된 경우, 확인한 **0.3.4·0.3.5 SDK와 메서드 AST**에만 Inspector 호환 보완을 적용합니다. 실제 패키지 버전에 해당하는 다섯 메서드 구현을 확인하며, 준비 이후에도 SDK 버전·소유자·adapter 계약을 다시 검사합니다. 기존 읽기 작업의 종료를 기다리고 갱신을 Kit main thread에서 처리하며 연속 요청은 다음 프레임에 모읍니다. Inspector를 자동 활성화하거나 설치 SDK 파일을 수정하지 않습니다. 미로드 상태는 추가 의존성 없이 사용할 수 있고, 알 수 없는 SDK·추적 불가능한 읽기 작업은 Stage 변경 전에 거절합니다.
+optional `isaacsim.robot.schema.ui`가 로드된 경우, 확인한 **0.3.4·0.3.5·0.4.1 SDK와 메서드 AST**에만 Inspector 호환 보완을 적용합니다. 0.3.x는 다섯 메서드, 0.4.1은 분리된 비동기 생성·표시 상태 처리까지 일곱 메서드를 확인하며, 준비 이후에도 SDK 버전·소유자·adapter 계약을 다시 검사합니다. 기존 읽기 작업의 종료를 기다리고 갱신을 Kit main thread에서 처리하며 연속 요청은 다음 프레임에 모읍니다. 0.4.1에서는 갱신 중 새 요청을 보존하고 이전 취소 작업이 재개된 창의 새 작업을 지우지 않게 합니다. Inspector를 자동 활성화하거나 설치 SDK 파일을 수정하지 않습니다. 미로드 상태는 추가 의존성 없이 사용할 수 있고, 알 수 없는 SDK·추적 불가능한 읽기 작업은 Stage 변경 전에 거절합니다.
 
 확인된 읽기 전용 executor는 완료 후 종료하며 보완은 Extension을 비활성화·reload해도 Isaac 프로세스 종료까지 유지합니다. `compat.status()`로 준비 상태·SDK 지문·갱신 횟수·스레드를 확인할 수 있습니다. 다른 SDK나 큰 Stage에서의 응답성은 별도 확인 대상입니다.
 

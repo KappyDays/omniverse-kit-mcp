@@ -119,6 +119,23 @@ async def test_toggle_overlay(overlay):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("diagnostics", [
+    {"visibility_scope": "all_viewports", "legacy_grid_enabled": True},
+    None, "invalid",
+])
+async def test_toggle_overlay_preserves_scope_diagnostics(diagnostics):
+    class ScopeClient:
+        async def viewport_toggle_overlay(self, _request):
+            return {"ok": True, "diagnostics": diagnostics}
+
+    module = ViewportModule(ScopeClient())  # type: ignore[arg-type]
+    request = ViewportToggleOverlayRequest(viewport_name="Review", overlay="gridlines", visible=False)
+    result = await module.toggle_overlay(_meta(), request)
+    assert result.ok and result.data is not None
+    assert result.data.diagnostics == (diagnostics if isinstance(diagnostics, dict) else {})
+
+
+@pytest.mark.asyncio
 async def test_set_fov_returns_focal_length():
     from tests.conftest import MockIsaacRestClient
 

@@ -7,11 +7,13 @@ Captures existing viewports directly; headless fallback owns its render product.
 from __future__ import annotations
 
 import hashlib
+import io
 import logging
 import os
 import tempfile
 import time
 import uuid
+from pathlib import Path
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -160,7 +162,7 @@ class ViewportService:
         }
 
     async def capture(self, request: dict[str, Any]) -> dict[str, Any]:
-        """Capture the active camera; width/height select output image dimensions.
+        """Capture the selected viewport; width/height select output image dimensions.
 
         Different dimensions resample captured pixels on the CPU. Native viewport
         camera, resolution and scale are never changed by the capture request.
@@ -168,15 +170,20 @@ class ViewportService:
         import omni.kit.app  # lazy
 
         # Reject camera switching before warmup, task allocation or native writes.
-        camera_path = _capture_camera_path(request.get("camera_prim_path"))
+        selection = _CaptureSelection(request.get("viewport_name", "Viewport"), request.get("camera_prim_path"))
+        camera_path = selection.camera_path
         width = request.get("width", 1280)
         height = request.get("height", 720)
         settle_frames = request.get("settle_frames", 5)
         output_format = request.get("output_format", "png")
+        output_path = _capture_output_path(request, output_format)
         warmup_frames = int(request.get("warmup_frames", 0))
         return_stats = bool(request.get("return_stats", False))
         if request.get("camera_prim_path"):
-            _ensure_renderable_camera_path(camera_path, context="viewport_capture")
+            _ensure_renderable_camera_path(
+                camera_path, context="viewport_capture",
+                usd_context=selection.viewport.usd_context if selection.viewport is not None else None,
+            )
 
         # Let renderer settle, then extra warmup ticks to force a cold-RTX frame.
         app = omni.kit.app.get_app()
@@ -193,7 +200,7 @@ class ViewportService:
         # when warmup_frames was set. Detect it and tick extra warmup + re-capture
         # (a few times) instead of returning a useless black PNG.
         extra_warmup_used = 0
-        data, diag = await _capture_via_replicator(camera_path, width, height)
+        data, diag = await _capture_via_replicator(camera_path, width, height, selection=selection)
         for _retry in range(4):
             if data is None or (hasattr(data, "size") and data.size == 0):
                 break  # empty handled below
@@ -203,7 +210,7 @@ class ViewportService:
             for _ in range(8):
                 await app.next_update_async()
             extra_warmup_used += 8
-            data, diag = await _capture_via_replicator(camera_path, width, height)
+            data, diag = await _capture_via_replicator(camera_path, width, height, selection=selection)
 
         if data is None or (hasattr(data, "size") and data.size == 0):
             raise RuntimeError(
@@ -227,12 +234,11 @@ class ViewportService:
                     data = np.array(resized, copy=True)
 
         # Save the final output pixels; statistics and hash describe this artifact.
-        os.makedirs(_OUTPUT_DIR, exist_ok=True)
         artifact_id = uuid.uuid4().hex[:12]
         filename = f"capture_{artifact_id}.{output_format}"
-        filepath = os.path.join(_OUTPUT_DIR, filename).replace("\\", "/")
+        filepath = str(output_path or Path(_OUTPUT_DIR) / filename).replace("\\", "/")
 
-        _save_image(data, filepath, output_format)
+        _save_capture_image(data, filepath, output_format, overwrite=request.get("overwrite", False))
 
         # Compute hash
         sha = _sha256_file(filepath)
@@ -246,6 +252,9 @@ class ViewportService:
             "created_at_epoch_ms": int(time.time() * 1000),
             "warmup_frames_used": warmup_frames + extra_warmup_used,
             "diagnostics": {
+                "viewport_name": selection.name,
+                "selection_mode": selection.mode,
+                "render_product_path": selection.product,
                 "camera_prim_path": camera_path,
                 "native_render_resolution": native_resolution,
                 "output_resolution": output_resolution,
@@ -304,7 +313,65 @@ class ViewportService:
 # Private helpers
 # ---------------------------------------------------------------------------
 
-def _ensure_renderable_camera_path(camera_path: str, *, context: str) -> None:
+def _capture_output_path(request: dict[str, Any], fmt: str) -> Path | None:
+    """Validate explicit destinations before rendering or creating any files."""
+    if fmt not in {"png", "jpg"}:
+        raise ValueError("output_format must be png or jpg")
+    if not isinstance(request.get("overwrite", False), bool):
+        raise ValueError("overwrite must be a boolean")
+    value = request.get("output_path")
+    if value is None:
+        return None
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("output_path must be an absolute image file path")
+    path = Path(value)
+    if not path.is_absolute() or path.is_reserved():
+        raise ValueError("output_path must be an absolute non-reserved file path")
+    suffixes = {".png"} if fmt == "png" else {".jpg", ".jpeg"}
+    if path.suffix.lower() not in suffixes:
+        raise ValueError("output_path extension must match output_format")
+    if path.is_symlink() or path.is_dir():
+        raise ValueError("output_path must not be a directory or symbolic link")
+    if path.exists() and not request.get("overwrite", False):
+        raise FileExistsError("Capture destination exists; choose a new path or set overwrite=True")
+    return path.resolve()
+
+
+def _save_capture_image(data: Any, filepath: str, fmt: str, *, overwrite: bool) -> None:
+    """Encode before touching the destination; protect existing images by default."""
+    from PIL import Image
+
+    with io.BytesIO() as encoded:
+        with Image.fromarray(data[:, :, :3].astype("uint8")) as image:
+            image.save(encoded, format="PNG" if fmt == "png" else "JPEG")
+        payload = encoded.getvalue()
+    path = Path(filepath)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if not overwrite:
+        # Exclusive creation also covers a competing writer during render waits.
+        with path.open("xb") as stream:
+            try:
+                stream.write(payload)
+                stream.flush()
+            except BaseException:
+                stream.close()
+                path.unlink()
+                raise
+        return
+    # Publish a complete replacement; encoder/write failures preserve the old file.
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".capture-", delete=False) as stream:
+            temporary = Path(stream.name)
+            stream.write(payload)
+            stream.flush()
+        os.replace(temporary, path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
+def _ensure_renderable_camera_path(camera_path: str, *, context: str, usd_context=None) -> None:
     """Reject non-camera sensor prims before Kit/RTX native code can crash."""
     if not camera_path or camera_path == "/OmniverseKit_Persp":
         return
@@ -312,7 +379,7 @@ def _ensure_renderable_camera_path(camera_path: str, *, context: str) -> None:
     import omni.usd
     from pxr import UsdGeom
 
-    stage = omni.usd.get_context().get_stage()
+    stage = (usd_context if usd_context is not None else omni.usd.get_context()).get_stage()
     if stage is None:
         raise RuntimeError("No USD stage available")
 
@@ -416,25 +483,70 @@ _CAPTURE_UNCERTAIN = None
 _CAPTURE_RETAINED = []
 
 
-def _capture_camera_path(requested_camera: str | None) -> str:
-    """Resolve the current camera without changing the viewport or scheduling work."""
-    try:
-        from omni.kit.viewport.utility import get_active_viewport
-    except ImportError:
-        return requested_camera or "/OmniverseKit_Persp"
-    viewport = get_active_viewport()
-    if viewport is None:
-        return requested_camera or "/OmniverseKit_Persp"
-    active_camera = str(viewport.camera_path)
-    if requested_camera and requested_camera != active_camera:
-        raise ValueError(
-            f"viewport_capture camera {requested_camera!r} differs from active camera "
-            f"{active_camera!r}; capture does not switch cameras. Call "
-            "viewport_set_active_camera(camera_path=...) explicitly first, wait for "
-            "the viewport to settle, then capture the active camera. Camera switching "
-            "can author exposure settings and replace native viewport identities."
-        )
-    return active_camera
+class _CaptureSelection:
+    """Pin one viewport and its configuration before the first asynchronous update."""
+
+    def __init__(self, name: str, requested_camera: str | None):
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("viewport_name must be a nonempty window name")
+        self.name = name
+        self.named = name != "Viewport"  # Retain the existing default active-view convention.
+        self.viewport = None
+        self.lookup = None
+        try:
+            from omni.kit.viewport import utility
+            if self.named:
+                self.lookup = utility.get_viewport_from_window_name
+                self.viewport = self.lookup(name)
+            else:
+                self.viewport = utility.get_active_viewport()
+        except (ImportError, AttributeError) as exc:
+            if self.named:
+                raise ValueError(f"Viewport {name!r} not found: named lookup unavailable") from exc
+        if self.named and self.viewport is None:
+            raise ValueError(f"Viewport {name!r} not found")
+        self.mode = "named" if self.named else "active_at_request"
+        self.product = None
+        self.camera_path = requested_camera or "/OmniverseKit_Persp"
+        if self.viewport is None:
+            self.mode = "headless"
+            return
+        self.camera_path = str(self.viewport.camera_path)
+        if requested_camera and requested_camera != self.camera_path:
+            raise ValueError(
+                f"viewport_capture camera {requested_camera!r} differs from selected camera "
+                f"{self.camera_path!r}; capture does not switch cameras. Call "
+                "viewport_set_active_camera(camera_path=..., viewport_name=...) explicitly first "
+                "and wait for the selected viewport to settle."
+            )
+        self.identity = self._identity(self.viewport)
+        self.configuration = self._configuration(self.viewport)
+        self.product = str(self.viewport.render_product_path)
+
+    @staticmethod
+    def _identity(viewport):
+        return (viewport.usd_context.get_stage_id(), str(viewport.render_product_path),
+                getattr(viewport, "id", None))
+
+    @staticmethod
+    def _configuration(viewport):
+        return (str(viewport.camera_path), tuple(viewport.resolution),
+                tuple(viewport.full_resolution), float(viewport.resolution_scale))
+
+    def validate(self):
+        if self.viewport is None:
+            return
+        try:
+            current = self.lookup(self.name) if self.named else self.viewport
+            if current is None:
+                raise RuntimeError("Selected viewport is unavailable")
+            if self._identity(current) != self.identity or self._identity(self.viewport) != self.identity:
+                raise RuntimeError("Selected viewport Stage or render product changed")
+            if (self._configuration(current) != self.configuration
+                    or self._configuration(self.viewport) != self.configuration):
+                raise RuntimeError("Selected viewport camera/resolution/scale changed")
+        except (ReferenceError, AttributeError) as exc:
+            raise RuntimeError("Selected viewport is unavailable") from exc
 
 
 def _capture_job_done(task):
@@ -445,7 +557,7 @@ def _capture_job_done(task):
             logger.error("Viewport capture operation failed: %s", error)
 
 
-async def _capture_via_replicator(camera_path: str, width: int, height: int) -> tuple[Any, str | None]:
+async def _capture_via_replicator(camera_path: str, width: int, height: int, *, selection=None) -> tuple[Any, str | None]:
     """Capture the existing viewport; use an owned Replicator product only headless.
 
     Retains the old private entry-point name for local callers. The ordinary
@@ -458,10 +570,12 @@ async def _capture_via_replicator(camera_path: str, width: int, height: int) -> 
         raise RuntimeError(f"Prior native capture completion is unproven: {_CAPTURE_UNCERTAIN}")
     if _CAPTURE_TASK is not None and not _CAPTURE_TASK.done():
         raise RuntimeError("Another viewport capture is still pending; retain its resources")
-    camera_path = _capture_camera_path(camera_path)
+    selection = selection or _CaptureSelection("Viewport", camera_path)
+    selection.validate()
+    camera_path = selection.camera_path
 
     async def operation():
-        data, diag = await _capture_via_viewport_utility(camera_path, width, height)
+        data, diag = await _capture_via_viewport_utility(camera_path, width, height, selection=selection)
         if data is not None:
             return data, diag
         # Utility returns None only before scheduling when no viewport/API exists.
@@ -478,7 +592,7 @@ async def _capture_via_replicator(camera_path: str, width: int, height: int) -> 
         ) from exc
 
 
-async def _capture_via_viewport_utility(camera_path: str, width: int, height: int) -> tuple[Any, str | None]:
+async def _capture_via_viewport_utility(camera_path: str, width: int, height: int, *, selection=None) -> tuple[Any, str | None]:
     """Await the existing viewport's native LdrColor without reconfiguring it.
 
     Kit viewport utility2.0.1/widget109.2.0 returns wait_for_result(), not wait().
@@ -491,10 +605,14 @@ async def _capture_via_viewport_utility(camera_path: str, width: int, height: in
 
     global _CAPTURE_UNCERTAIN
     try:
-        from omni.kit.viewport.utility import capture_viewport_to_file, get_active_viewport
+        from omni.kit.viewport.utility import capture_viewport_to_file
     except ImportError as exc:
+        if selection is not None and selection.named:
+            raise RuntimeError("Named viewport capture API unavailable") from exc
         return None, f"viewport utility unavailable: {exc}"
-    viewport = get_active_viewport()
+    selection = selection or _CaptureSelection("Viewport", camera_path)
+    selection.validate()
+    viewport = selection.viewport
     if viewport is None:
         return None, "No active viewport"
 
@@ -523,6 +641,7 @@ async def _capture_via_viewport_utility(camera_path: str, width: int, height: in
         app = omni.kit.app.get_app()
         for _ in range(3):
             await app.next_update_async()
+        selection.validate()
         if not same_viewport():
             raise RuntimeError("Stage or render product changed before capture")
         if not same_configuration():
@@ -543,6 +662,7 @@ async def _capture_via_viewport_utility(camera_path: str, width: int, height: in
             _CAPTURE_RETAINED.append(handle)
             raise
         completed = True
+        selection.validate()
         if not result or "LdrColor" not in result:
             raise RuntimeError(f"LdrColor capture did not complete: {result}")
         if not same_viewport():
@@ -563,6 +683,7 @@ async def _capture_via_viewport_utility(camera_path: str, width: int, height: in
                 if time.monotonic() >= deadline:
                     raise RuntimeError("Completed capture did not produce a readable PNG") from exc
                 await asyncio.sleep(0.05)
+        selection.validate()
         if not same_viewport() or not same_configuration():
             raise RuntimeError("Viewport changed before completed PNG readback")
         if data.shape[:2] != (original_resolution[1], original_resolution[0]):

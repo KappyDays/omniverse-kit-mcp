@@ -1,0 +1,257 @@
+F                                                                        [100%]
+================================== FAILURES ===================================
+__________________________ test_probe_with_real_usd ___________________________
+
+tmp_path = WindowsPath('<scratch>/reproduction/test_probe_with_real_usd0')
+
+    def test_probe_with_real_usd(tmp_path):
+        cases = tmp_path / "test_probe_cases.py"
+        shutil.copyfile(ROOT / "tests/fixtures/asset_layout_probe_cases.py", cases)
+        env = dict(os.environ)
+        env["LAYOUT_PROBE_SOURCE"] = str(ROOT / "scripts/asset_layout_probe.py")
+        env.pop("PYTEST_ADDOPTS", None)
+        result = subprocess.run(
+            [sys.executable, "-m", "pytest", str(cases), "-q", "-p", "no:cacheprovider",
+             "--confcutdir", str(tmp_path), "-o", "asyncio_mode=auto"],
+            cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60,
+        )
+>       assert result.returncode == 0, result.stdout + result.stderr
+E       AssertionError: FFFFFF.................                                                  [100%]
+E         ================================== FAILURES ===================================
+E         ___ test_camera_center_of_interest_restores_exact_original_opinions[absent] ___
+E         
+E         location = 'absent'
+E         
+E             @pytest.mark.parametrize("location", ["absent", "root", "session", "sublayer", "blocked"])
+E             def test_camera_center_of_interest_restores_exact_original_opinions(location):
+E                 stage = Usd.Stage.CreateInMemory()
+E                 camera = UsdGeom.Camera.Define(stage, "/Parent/Camera")
+E                 camera.AddTranslateOp().Set((5, 5, 5))
+E                 sublayer = Sdf.Layer.CreateAnonymous()
+E                 stage.GetSessionLayer().subLayerPaths.append(sublayer.identifier)
+E                 layers = tuple(stage.GetLayerStack())
+E                 target = {"root": stage.GetRootLayer(), "session": stage.GetSessionLayer(),
+E                           "sublayer": sublayer, "blocked": stage.GetSessionLayer()}.get(location)
+E                 name = "omni:kit:centerOfInterest"
+E                 if target is not None:
+E                     with Usd.EditContext(stage, target):
+E                         attr = camera.GetPrim().CreateAttribute(name, Sdf.ValueTypeNames.Vector3d,
+E                                                                 custom=True, variability=Sdf.VariabilityUniform)
+E                         attr.Set((0, 0, -8.660254037844386))
+E                         attr.SetDocumentation("original orbit center")
+E                         attr.SetCustomDataByKey("origin", "baseline")
+E                         if location == "blocked":
+E                             attr.Block()
+E                 before = [layer.ExportToString() for layer in layers]
+E                 checkpoint = probe.CameraPoseCheckpoint(stage, "/Parent/Camera")
+E                 for layer in (stage.GetRootLayer(), stage.GetSessionLayer()):
+E                     with Usd.EditContext(stage, layer):
+E                         attr = camera.GetPrim().CreateAttribute(name, Sdf.ValueTypeNames.Vector3d)
+E                         attr.Set((0, 0, -6.075514495149586))
+E                         attr.SetDocumentation("temporary framing center")
+E                 edit_target = stage.GetEditTarget()
+E                 checkpoint.restore(stage)
+E         >       assert [layer.ExportToString() for layer in layers] == before
+E         E       assert ['#usda 1.0/n...    }/n}/n/n'] == ['#usda 1.0/n...    }/n}/n/n']
+E         E         
+E         E         At index 0 diff: '#usda 1.0/n(/n    subLayers = [/n        @anon:00000175FB3D2B30@/n    ]/n)/n/nover "Parent"/n{/n    over "Camera"/n    {/n        custom vector3d omni:kit:centerOfInterest = (0, 0, -6.075514495149586) (/n            doc = "temporary framing center"/n        )/n    }/n}/n/n' != '#usda 1.0/n(/n    subLayers = [/n        @anon:00000175FB3D2B30@/n    ]/n)/n/n'
+E         E         Use -v to get more diff
+E         
+E         test_probe_cases.py:44: AssertionError
+E         ____ test_camera_center_of_interest_restores_exact_original_opinions[root] ____
+E         
+E         location = 'root'
+E         
+E             @pytest.mark.parametrize("location", ["absent", "root", "session", "sublayer", "blocked"])
+E             def test_camera_center_of_interest_restores_exact_original_opinions(location):
+E                 stage = Usd.Stage.CreateInMemory()
+E                 camera = UsdGeom.Camera.Define(stage, "/Parent/Camera")
+E                 camera.AddTranslateOp().Set((5, 5, 5))
+E                 sublayer = Sdf.Layer.CreateAnonymous()
+E                 stage.GetSessionLayer().subLayerPaths.append(sublayer.identifier)
+E                 layers = tuple(stage.GetLayerStack())
+E                 target = {"root": stage.GetRootLayer(), "session": stage.GetSessionLayer(),
+E                           "sublayer": sublayer, "blocked": stage.GetSessionLayer()}.get(location)
+E                 name = "omni:kit:centerOfInterest"
+E                 if target is not None:
+E                     with Usd.EditContext(stage, target):
+E                         attr = camera.GetPrim().CreateAttribute(name, Sdf.ValueTypeNames.Vector3d,
+E                                                                 custom=True, variability=Sdf.VariabilityUniform)
+E                         attr.Set((0, 0, -8.660254037844386))
+E                         attr.SetDocumentation("original orbit center")
+E                         attr.SetCustomDataByKey("origin", "baseline")
+E                         if location == "blocked":
+E                             attr.Block()
+E                 before = [layer.ExportToString() for layer in layers]
+E                 checkpoint = probe.CameraPoseCheckpoint(stage, "/Parent/Camera")
+E                 for layer in (stage.GetRootLayer(), stage.GetSessionLayer()):
+E                     with Usd.EditContext(stage, layer):
+E                         attr = camera.GetPrim().CreateAttribute(name, Sdf.ValueTypeNames.Vector3d)
+E                         attr.Set((0, 0, -6.075514495149586))
+E                         attr.SetDocumentation("temporary framing center")
+E                 edit_target = stage.GetEditTarget()
+E                 checkpoint.restore(stage)
+E         >       assert [layer.ExportToString() for layer in layers] == before
+E         E       assert ['#usda 1.0/n...    }/n}/n/n'] == ['#usda 1.0/n...    }/n}/n/n']
+E         E         
+E         E         At index 0 diff: '#usda 1.0/n(/n    subLayers = [/n        @anon:00000175FB3D3790@/n    ]/n)/n/nover "Parent"/n{/n    over "Camera"/n    {/n        custom uniform vector3d omni:kit:centerOfInterest = (0, 0, -6.075514495149586) (/n            doc = "temporary framing center"/n        )/n    }/n}/n/n' != '#usda 1.0/n(/n    subLayers = [/n        @anon:00000175FB3D3790@/n    ]/n)/n/n'
+E         E         Use -v to get more diff
+E         
+E         test_probe_cases.py:44: AssertionError
+E         __ test_camera_center_of_interest_restores_exact_original_opinions[session] ___
+E         
+E         location = 'session'
+E         
+E             @pytest.mark.parametrize("location", ["absent", "root", "session", "sublayer", "blocked"])
+E             def test_camera_center_of_interest_restores_exact_original_opinions(location):
+E                 stage = Usd.Stage.CreateInMemory()
+E                 camera = UsdGeom.Camera.Define(stage, "/Parent/Camera")
+E                 camera.AddTranslateOp().Set((5, 5, 5))
+E                 sublayer = Sdf.Layer.CreateAnonymous()
+E                 stage.GetSessionLayer().subLayerPaths.append(sublayer.identifier)
+E                 layers = tuple(stage.GetLayerStack())
+E                 target = {"root": stage.GetRootLayer(), "session": stage.GetSessionLayer(),
+E                           "sublayer": sublayer, "blocked": stage.GetSessionLayer()}.get(location)
+E                 name = "omni:kit:centerOfInterest"
+E                 if target is not None:
+E                     with Usd.EditContext(stage, target):
+E                         attr = camera.GetPrim().CreateAttribute(name, Sdf.ValueTypeNames.Vector3d,
+E                                                                 custom=True, variability=Sdf.VariabilityUniform)
+E                         attr.Set((0, 0, -8.660254037844386))
+E                         attr.SetDocumentation("original orbit center")
+E                         attr.SetCustomDataByKey("origin", "baseline")
+E                         if location == "blocked":
+E                             attr.Block()
+E                 before = [layer.ExportToString() for layer in layers]
+E                 checkpoint = probe.CameraPoseCheckpoint(stage, "/Parent/Camera")
+E                 for layer in (stage.GetRootLayer(), stage.GetSessionLayer()):
+E                     with Usd.EditContext(stage, layer):
+E                         attr = camera.GetPrim().CreateAttribute(name, Sdf.ValueTypeNames.Vector3d)
+E                         attr.Set((0, 0, -6.075514495149586))
+E                         attr.SetDocumentation("temporary framing center")
+E                 edit_target = stage.GetEditTarget()
+E                 checkpoint.restore(stage)
+E         >       assert [layer.ExportToString() for layer in layers] == before
+E         E       assert ['#usda 1.0/n...    }/n}/n/n'] == ['#usda 1.0/n...    }/n}/n/n']
+E         E         
+E         E         At index 0 diff: '#usda 1.0/n(/n    subLayers = [/n        @anon:00000175FB546EE0@/n    ]/n)/n/nover "Parent"/n{/n    over "Camera"/n    {/n        custom uniform vector3d omni:kit:centerOfInterest = (0, 0, -6.075514495149586) (/n            customData = {/n                string origin = "baseline"/n            }/n            doc = "temporary framing center"/n        )/n    }/n}/n/n' != '#usda 1.0/n(/n    subLayers = [/n        @anon:00000175FB546EE0@/n    ]/n)/n/nover "Parent"/n{/n    over "Camera"/n    {/n        custom uniform vector3d omni:kit:centerOfInterest = (0...
+E         E         
+E         E         ...Full output truncated (2 lines hidden), use '-vv' to show
+E         
+E         test_probe_cases.py:44: AssertionError
+E         __ test_camera_center_of_interest_restores_exact_original_opinions[sublayer] __
+E         
+E         location = 'sublayer'
+E         
+E             @pytest.mark.parametrize("location", ["absent", "root", "session", "sublayer", "blocked"])
+E             def test_camera_center_of_interest_restores_exact_original_opinions(location):
+E                 stage = Usd.Stage.CreateInMemory()
+E                 camera = UsdGeom.Camera.Define(stage, "/Parent/Camera")
+E                 camera.AddTranslateOp().Set((5, 5, 5))
+E                 sublayer = Sdf.Layer.CreateAnonymous()
+E                 stage.GetSessionLayer().subLayerPaths.append(sublayer.identifier)
+E                 layers = tuple(stage.GetLayerStack())
+E                 target = {"root": stage.GetRootLayer(), "session": stage.GetSessionLayer(),
+E                           "sublayer": sublayer, "blocked": stage.GetSessionLayer()}.get(location)
+E                 name = "omni:kit:centerOfInterest"
+E                 if target is not None:
+E                     with Usd.EditContext(stage, target):
+E                         attr = camera.GetPrim().CreateAttribute(name, Sdf.ValueTypeNames.Vector3d,
+E                                                                 custom=True, variability=Sdf.VariabilityUniform)
+E                         attr.Set((0, 0, -8.660254037844386))
+E                         attr.SetDocumentation("original orbit center")
+E                         attr.SetCustomDataByKey("origin", "baseline")
+E                         if location == "blocked":
+E                             attr.Block()
+E                 before = [layer.ExportToString() for layer in layers]
+E                 checkpoint = probe.CameraPoseCheckpoint(stage, "/Parent/Camera")
+E                 for layer in (stage.GetRootLayer(), stage.GetSessionLayer()):
+E                     with Usd.EditContext(stage, layer):
+E                         attr = camera.GetPrim().CreateAttribute(name, Sdf.ValueTypeNames.Vector3d)
+E                         attr.Set((0, 0, -6.075514495149586))
+E                         attr.SetDocumentation("temporary framing center")
+E                 edit_target = stage.GetEditTarget()
+E                 checkpoint.restore(stage)
+E         >       assert [layer.ExportToString() for layer in layers] == before
+E         E       assert ['#usda 1.0/n...    }/n}/n/n'] == ['#usda 1.0/n...    }/n}/n/n']
+E         E         
+E         E         At index 0 diff: '#usda 1.0/n(/n    subLayers = [/n        @anon:00000175FB548BC0@/n    ]/n)/n/nover "Parent"/n{/n    over "Camera"/n    {/n        custom uniform vector3d omni:kit:centerOfInterest = (0, 0, -6.075514495149586) (/n            doc = "temporary framing center"/n        )/n    }/n}/n/n' != '#usda 1.0/n(/n    subLayers = [/n        @anon:00000175FB548BC0@/n    ]/n)/n/n'
+E         E         Use -v to get more diff
+E         
+E         test_probe_cases.py:44: AssertionError
+E         __ test_camera_center_of_interest_restores_exact_original_opinions[blocked] ___
+E         
+E         location = 'blocked'
+E         
+E             @pytest.mark.parametrize("location", ["absent", "root", "session", "sublayer", "blocked"])
+E             def test_camera_center_of_interest_restores_exact_original_opinions(location):
+E                 stage = Usd.Stage.CreateInMemory()
+E                 camera = UsdGeom.Camera.Define(stage, "/Parent/Camera")
+E                 camera.AddTranslateOp().Set((5, 5, 5))
+E                 sublayer = Sdf.Layer.CreateAnonymous()
+E                 stage.GetSessionLayer().subLayerPaths.append(sublayer.identifier)
+E                 layers = tuple(stage.GetLayerStack())
+E                 target = {"root": stage.GetRootLayer(), "session": stage.GetSessionLayer(),
+E                           "sublayer": sublayer, "blocked": stage.GetSessionLayer()}.get(location)
+E                 name = "omni:kit:centerOfInterest"
+E                 if target is not None:
+E                     with Usd.EditContext(stage, target):
+E                         attr = camera.GetPrim().CreateAttribute(name, Sdf.ValueTypeNames.Vector3d,
+E                                                                 custom=True, variability=Sdf.VariabilityUniform)
+E                         attr.Set((0, 0, -8.660254037844386))
+E                         attr.SetDocumentation("original orbit center")
+E                         attr.SetCustomDataByKey("origin", "baseline")
+E                         if location == "blocked":
+E                             attr.Block()
+E                 before = [layer.ExportToString() for layer in layers]
+E                 checkpoint = probe.CameraPoseCheckpoint(stage, "/Parent/Camera")
+E                 for layer in (stage.GetRootLayer(), stage.GetSessionLayer()):
+E                     with Usd.EditContext(stage, layer):
+E                         attr = camera.GetPrim().CreateAttribute(name, Sdf.ValueTypeNames.Vector3d)
+E                         attr.Set((0, 0, -6.075514495149586))
+E                         attr.SetDocumentation("temporary framing center")
+E                 edit_target = stage.GetEditTarget()
+E                 checkpoint.restore(stage)
+E         >       assert [layer.ExportToString() for layer in layers] == before
+E         E       assert ['#usda 1.0/n...    }/n}/n/n'] == ['#usda 1.0/n...    }/n}/n/n']
+E         E         
+E         E         At index 0 diff: '#usda 1.0/n(/n    subLayers = [/n        @anon:00000175FB5489B0@/n    ]/n)/n/nover "Parent"/n{/n    over "Camera"/n    {/n        custom uniform vector3d omni:kit:centerOfInterest = (0, 0, -6.075514495149586) (/n            customData = {/n                string origin = "baseline"/n            }/n            doc = "temporary framing center"/n        )/n    }/n}/n/n' != '#usda 1.0/n(/n    subLayers = [/n        @anon:00000175FB5489B0@/n    ]/n)/n/nover "Parent"/n{/n    over "Camera"/n    {/n        custom uniform vector3d omni:kit:centerOfInterest = No...
+E         E         
+E         E         ...Full output truncated (2 lines hidden), use '-vv' to show
+E         
+E         test_probe_cases.py:44: AssertionError
+E         _______ test_camera_center_readonly_layer_prevents_partial_restoration ________
+E         
+E             def test_camera_center_readonly_layer_prevents_partial_restoration():
+E                 stage = Usd.Stage.CreateInMemory()
+E                 camera = UsdGeom.Camera.Define(stage, "/Camera")
+E                 move = camera.AddTranslateOp()
+E                 move.Set((5, 5, 5))
+E                 checkpoint = probe.CameraPoseCheckpoint(stage, "/Camera")
+E                 move.Set((9, 9, 9))
+E                 session = stage.GetSessionLayer()
+E                 with Usd.EditContext(stage, session):
+E                     camera.GetPrim().CreateAttribute("omni:kit:centerOfInterest", Sdf.ValueTypeNames.Vector3d).Set((0, 0, -6))
+E                 session.SetPermissionToEdit(False)
+E                 before = [layer.ExportToString() for layer in stage.GetLayerStack()]
+E         >       with pytest.raises(RuntimeError, match="not editable"):
+E                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E         E       Failed: DID NOT RAISE <class 'RuntimeError'>
+E         
+E         test_probe_cases.py:61: Failed
+E         =========================== short test summary info ===========================
+E         FAILED test_probe_cases.py::test_camera_center_of_interest_restores_exact_original_opinions[absent]
+E         FAILED test_probe_cases.py::test_camera_center_of_interest_restores_exact_original_opinions[root]
+E         FAILED test_probe_cases.py::test_camera_center_of_interest_restores_exact_original_opinions[session]
+E         FAILED test_probe_cases.py::test_camera_center_of_interest_restores_exact_original_opinions[sublayer]
+E         FAILED test_probe_cases.py::test_camera_center_of_interest_restores_exact_original_opinions[blocked]
+E         FAILED test_probe_cases.py::test_camera_center_readonly_layer_prevents_partial_restoration
+E         6 failed, 17 passed in 0.36s
+E         
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['<user-home>//workspace//omniverse-kit-mcp//.venv//Scripts//python.exe', '-m', 'pytest', 'C...e_cases.py::test_camera_center_readonly_layer_prevents_partial_restoration/n6 failed, 17 passed in 0.36s/n', stderr='').returncode
+
+tests/unit/test_asset_layout_runner.py:55: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/unit/test_asset_layout_runner.py::test_probe_with_real_usd - Ass...
+1 failed in 1.00s

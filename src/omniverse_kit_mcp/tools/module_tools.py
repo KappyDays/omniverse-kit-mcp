@@ -7,6 +7,8 @@ Source of truth for the tool name set is
 
 from __future__ import annotations
 
+from omniverse_kit_mcp.types.simulation import StagePlaceOnSupportRequest
+
 import json
 import sys
 import time
@@ -121,6 +123,7 @@ from omniverse_kit_mcp.types.sensor import (
     SensorAttachRtxLidarRequest,
     SensorLidarGetPointCloudRequest,
     SensorSetAnnotatorRequest,
+    SensorReleaseAnnotatorsRequest,
     SensorSetVisualizationRequest,
 )
 from omniverse_kit_mcp.types.simulation import (
@@ -131,6 +134,8 @@ from omniverse_kit_mcp.types.simulation import (
     SimulationWaitUntilRequest,
 )
 from omniverse_kit_mcp.types.physics import (
+    PhysicsObserveInteractionRequest,
+    PhysicsOverlapReportRequest,
     PhysicsApplyColliderRequest,
     PhysicsApplyMaterialRequest,
     PhysicsApplyRigidBodyRequest,
@@ -171,6 +176,8 @@ from omniverse_kit_mcp.types.window import WindowCaptureRequest
 
 _MCP_SERVER_IMPORT_EPOCH_MS = int(time.time() * 1000)
 _MCP_FRESHNESS_MODULES = (
+    "omniverse_kit_mcp.workflow",
+    "omniverse_kit_mcp.modules.extension_module",
     "omniverse_kit_mcp.tools.module_tools",
     "omniverse_kit_mcp.modules.asset_module",
     "omniverse_kit_mcp.modules.stage_module",
@@ -315,7 +322,7 @@ def register_module_tools(
         prim_path: str,
         include_purposes: list[str] | None = None,
     ) -> str:
-        """Compute a prim's world-space aligned bbox via USD BBoxCache. Returns min/max/center/size plus world translate/orientation; use before camera framing or layout checks."""
+        """Measure geometry-derived world AABBs, ignoring stale extent/hints without editing assets. Includes bounded subtree/prototype traversal and reports extent mismatches. Legacy coordinates are Stage units; bounds_m is metres. Default-time geometry, not live PhysX pose or contact proof. Use before placement/framing; incomplete geometry fails."""
         meta = make_meta(ModuleName.STAGE)
         request = StageWorldBboxRequest(
             prim_path=prim_path,
@@ -332,7 +339,7 @@ def register_module_tools(
         max_center_delta_m: float = 0.05,
         include_purposes: list[str] | None = None,
     ) -> str:
-        """Compare candidate prim world bboxes against a reference bbox. Reports XY IoU and center deltas to catch visual/physics/acceptance-volume misalignment."""
+        """Compare default-time USD world bboxes using XY IoU and center_delta_m in metres. Raw center_delta stays in Stage units. Requires current bridge unit metadata; not live PhysX pose or contact evidence."""
         meta = make_meta(ModuleName.STAGE)
         request = StageVisualAlignmentRequest(
             reference_prim_path=reference_prim_path,
@@ -357,8 +364,9 @@ def register_module_tools(
         floor_tolerance_m: float = 0.01,
         floor_axis: str = "z",
         include_purposes: list[str] | None = None,
+        reference_include_purposes: list[str] | None = None,
     ) -> str:
-        """Validate asset placement with world-AABB containment, clearance, and on-floor checks. Use explicit PlacementZone/AcceptanceVolume prims as containers; this is broad-phase evidence, not final visual acceptance."""
+        """World-AABB checks in metres: containment needs container_prim_path; clearance needs obstacle_prim_paths; on_floor needs support_prim_path. Default: containment. reference_include_purposes selects reference geometry. Missing/empty references fail. Raw bboxes use Stage units; bounds_m uses metres. Default-time geometry only; inspect the final image."""
         meta = make_meta(ModuleName.STAGE)
         request = StagePlacementValidationRequest(
             subject_prim_paths=tuple(subject_prim_paths),
@@ -372,6 +380,8 @@ def register_module_tools(
             min_clearance_m=min_clearance_m,
             floor_tolerance_m=floor_tolerance_m,
             floor_axis=floor_axis,
+            reference_include_purposes=(tuple(reference_include_purposes)
+                                        if reference_include_purposes is not None else None),
         )
         result = await stage.placement_validation_report(meta, request)
         return _serialize(result)
@@ -433,8 +443,10 @@ def register_module_tools(
         output_format: str = "png",
         warmup_frames: int = 0,
         return_stats: bool = False,
+        output_path: str | None = None,
+        overwrite: bool = False,
     ) -> str:
-        """Capture the 3D RTX render only (no Kit chrome) to PNG; use window_capture for menus and panels. warmup_frames ticks extra frames before grab; return_stats adds pixel_mean/pixel_variance so callers can detect blank frames without reading the PNG."""
+        """Capture a 3D view without Kit chrome. 'Viewport' pins the active view; other names must match a window. camera_prim_path must match its camera. Preserves focus/native resolution; width/height resize output pixels. output_path selects an absolute PNG/JPG matching output_format; existing files require overwrite=True. Omit for a generated path. return_stats adds statistics; diagnostics identify selection. HTTP failures are not retried."""
         meta = make_meta(ModuleName.VIEWPORT)
         request = ViewportCaptureRequest(
             viewport_name=viewport_name,
@@ -445,6 +457,8 @@ def register_module_tools(
             output_format=output_format,  # type: ignore[arg-type]
             warmup_frames=warmup_frames,
             return_stats=return_stats,
+            output_path=output_path,
+            overwrite=overwrite,
         )
         result = await viewport.capture(meta, request)
         return _serialize(result)
@@ -568,6 +582,44 @@ def register_module_tools(
         }
         result = await simulation.stage_create_prim(meta, request)
         return _serialize(result)
+
+    @tool()
+    async def stage_place_on_support(
+        prim_path: str,
+        support_prim_path: str,
+        horizontal_position_m: list[float],
+        obstacle_prim_paths: list[str] | None = None,
+        search_radius_m: float = 0.0,
+        grid_step_m: float = 0.1,
+        min_clearance_m: float = 0.05,
+        support_margin_m: float = 0.02,
+        support_gap_m: float = 0.0,
+        include_purposes: list[str] | None = None,
+        reference_include_purposes: list[str] | None = None,
+        dry_run: bool = True,
+        expected_fingerprint: str | None = None,
+        obstacle_scope_prim_path: str | None = None,
+        obstacle_exclude_prim_paths: list[str] | None = None,
+        max_obstacle_points: int = 2000000,
+    ) -> str:
+        """Preview/apply support placement with explicit or automatically discovered obstacles. Scans fail closed; max_obstacle_points sets capacity (default 2000000, max 8000000), not clearance. Apply needs identical options and a fresh fingerprint, stopped timeline and idle assets/jobs. Preserves ops and verifies or rolls back the edit layer. AABBs are not mesh/contact proof; no file save."""
+        if len(horizontal_position_m) != 2:
+            raise ValueError("horizontal_position_m requires exactly two coordinates")
+        request = StagePlaceOnSupportRequest(
+            prim_path=prim_path, support_prim_path=support_prim_path,
+            obstacle_prim_paths=tuple(obstacle_prim_paths or []),
+            horizontal_position_m=(horizontal_position_m[0], horizontal_position_m[1]),
+            search_radius_m=search_radius_m, grid_step_m=grid_step_m,
+            min_clearance_m=min_clearance_m, support_margin_m=support_margin_m,
+            support_gap_m=support_gap_m,
+            include_purposes=tuple(include_purposes if include_purposes is not None else ["default", "render"]),
+            reference_include_purposes=tuple(reference_include_purposes if reference_include_purposes is not None else ["default", "render"]),
+            dry_run=dry_run, expected_fingerprint=expected_fingerprint,
+            obstacle_scope_prim_path=obstacle_scope_prim_path,
+            obstacle_exclude_prim_paths=tuple(obstacle_exclude_prim_paths or []),
+            max_obstacle_points=max_obstacle_points,
+        )
+        return _serialize(await simulation.stage_place_on_support(make_meta(ModuleName.STAGE), request))
 
     @tool()
     async def stage_delete_prim(
@@ -878,8 +930,9 @@ def register_module_tools(
         end_effector_offset: list[float] | None = None,
         end_effector_orientation: list[float] | None = None,
         events_dt: list[float] | None = None,
+        robot_description: str = "Franka",
     ) -> str:
-        """Run Isaac Sim's official Franka PickPlaceController/RMPflow/ParallelGripper against an object; success requires lift plus final bbox/position validation."""
+        """Run the official Franka controller on a prepared object; use robot_description='FR3' for FR3. Requires metre/Z-up scene and measured geometry. Success requires lift and final-position validation, not controller completion alone."""
         meta = make_meta(ModuleName.ROBOT)
         if len(target_position) != 3:
             raise ValueError("target_position must be [x,y,z]")
@@ -892,6 +945,7 @@ def register_module_tools(
         request = RobotFrankaPickPlaceRequest(
             robot_prim_path=robot_prim_path,
             object_prim_path=object_prim_path,
+            robot_description=robot_description,
             target_position=_vec3(target_position, field_name="target_position"),
             picking_position=(
                 _vec3(picking_position, field_name="picking_position")
@@ -1481,6 +1535,61 @@ def register_module_tools(
     # ------------------------------------------------------------------
 
     @tool()
+    async def workflow_extension_create(
+        name: str, title: str, output_dir: str, config_path: str | None = None,
+        template: str = "layout", dry_run: bool = True,
+        configuration: dict[str, Any] | None = None,
+        scene_path: str | None = None,
+    ) -> str:
+        """Create from configuration (JSON, max 256 KiB) or config_path. Templates: layout, assembly, workcell, manipulation (FR3), navigation (Jetbot); robot templates require a prepared Isaac Stage. scene_path bundles USDA only for workcell (16 MiB). Absolute host paths; existing output_dir. Default previews; dry_run=false creates without overwrite. No app start/activation or live proof. See workflow-extension-creation.md."""
+        result = await extension.workflow_create(
+            make_meta(ModuleName.EXTENSION), name, title, config_path, output_dir,
+            template=template, dry_run=dry_run, configuration=configuration, scene_path=scene_path,
+        )
+        return _serialize(result)
+
+    @tool()
+    async def workflow_extension_dependency(
+        source_dir: str, output_dir: str, dry_run: bool = True,
+    ) -> str:
+        """Export the bundled Workcell provider exactly pinned by a generated workflow. Absolute MCP-host paths only; output_dir must exist. Default previews; false creates a separate provider folder, refusing existing destinations or version mismatch. No download, installation, activation or live validation. Layout/assembly need no exported provider."""
+        result = await extension.workflow_dependency(
+            make_meta(ModuleName.EXTENSION), source_dir, output_dir, dry_run=dry_run,
+        )
+        return _serialize(result)
+
+    @tool()
+    async def workflow_extension_package(
+        source_dir: str, archive_path: str, dry_run: bool = True,
+    ) -> str:
+        """Package an explicit Python extension tree into a reproducible ZIP on the MCP host. Absolute paths only; archive parent must exist and be outside the source. Default previews; false writes a new ZIP exclusively and checks source identity. Refuses links and existing ZIPs. Failed new output is retained for inspection. No installation or native compatibility claim."""
+        result = await extension.workflow_package(
+            make_meta(ModuleName.EXTENSION), source_dir, archive_path, dry_run=dry_run,
+        )
+        return _serialize(result)
+
+    @tool()
+    async def workflow_extension_verify(
+        source_dir: str, archive_path: str | None = None,
+        archive_root: str | None = None, runtime_source: str | None = None,
+        result_paths: list[str] | None = None,
+    ) -> str:
+        """Read-only extension syntax/source/ZIP/export identity check; never imports supplied code. Use absolute MCP-host filesystem paths. archive_root optionally names a ZIP enclosing folder; runtime_source is release-relative and required with result_paths (existing Export JSONs). Identity passing does not establish UI, asset availability or physical acceptance."""
+        result = await extension.workflow_verify(
+            make_meta(ModuleName.EXTENSION), source_dir, archive_path=archive_path,
+            archive_root=archive_root, runtime_source=runtime_source, result_paths=result_paths,
+        )
+        return _serialize(result)
+
+    @tool()
+    async def extension_path_update(
+        extension_path: str, remove: bool = False, dry_run: bool = True,
+    ) -> str:
+        """Preview or register one trusted extension directory in running Kit (absolute Kit-host path, bare dotted id). dry_run=false applies. Does not enable it or persist settings. Refuses conflicting discovery. remove=true only removes inactive paths owned by this bridge session. Inspect ok, registered, owned and cleanup_error; activation remains a separate explicit step."""
+        meta = make_meta(ModuleName.EXTENSION)
+        return _serialize(await extension.path_update(meta, extension_path, remove, dry_run))
+
+    @tool()
     async def extension_activate(
         ext_id: str,
         reload: bool = False,
@@ -1503,7 +1612,7 @@ def register_module_tools(
         window: str | None = None,
         widget_types: list[str] | None = None,
     ) -> str:
-        """Return widget tree under an omni.ui.Window (omit to list all windows). widget.path → extension_ui_invoke. widget_types overrides default allow-list."""
+        """Inspect widgets by window title (exact or substring). Omit window to list windows only, without widgets; ext_id is metadata, not a window selector. Use widgets[].path with extension_ui_invoke. widget_types overrides the default allow-list."""
         meta = make_meta(ModuleName.EXTENSION)
         result = await extension.get_ui_tree(
             meta,
@@ -1995,12 +2104,21 @@ def register_module_tools(
         return _serialize(result)
 
     @tool()
+    async def sensor_release_annotators(sensor_prim: str, resource_kind: str = "camera_annotators") -> str:
+        """Release service-owned sensor render resources before Stage save/change/deletion. resource_kind: camera_annotators (default, sensor_set_annotator resources) or rtx_lidar (cached runtime and pending readback resources). Preserves sensor prims and shared products; excludes external resources/writers. Repeated calls are safe; busy reads, changed ownership/Stage or incomplete cleanup fail with diagnostics."""
+        result = await sensor.release_annotators(
+            make_meta(ModuleName.SENSOR),
+            SensorReleaseAnnotatorsRequest(sensor_prim=sensor_prim, resource_kind=resource_kind),
+        )
+        return _serialize(result)
+
+    @tool()
     async def sensor_set_annotator(
         sensor_prim: str,
         annotators: list[str],
         resolution: list[int] | None = None,
     ) -> str:
-        """Attach Replicator annotators to camera prim. Valid: rgb, depth, normals, motion_vectors, semantic/instance segmentation, distance_to_camera/image_plane."""
+        """Replace managed camera annotators on a new owned RenderProduct; partial attachment fails. Valid: rgb, depth (radial distance_to_camera alias), normals, motion_vectors, semantic/instance segmentation, distance_to_camera/image_plane. Release with sensor_release_annotators before saving/changing Stage or deleting the camera. Diagnostics map requested to actual names."""
         meta = make_meta(ModuleName.SENSOR)
         resolution_tuple = (int(resolution[0]), int(resolution[1])) if resolution else (1280, 720)
         request = SensorSetAnnotatorRequest(
@@ -2064,6 +2182,39 @@ def register_module_tools(
         return _serialize(result)
 
     @tool()
+    async def physics_overlap_report(
+        prim_path: str,
+        against_prim_paths: list[str],
+        max_hits: int = 256,
+    ) -> str:
+        """Inspect selected colliders against native PhysX after Play initialization (Pause allowed). Read-only; missing/disabled shapes, pose mismatch, truncated or unready queries fail incomplete. Inspect complete, overlap_detected and report. Input is default-time USD geometry; Mesh subjects are refused; target AABBs verify presence only. No contact-force, clearance-distance or exact cooked-shape proof."""
+        request = PhysicsOverlapReportRequest(prim_path, tuple(against_prim_paths), max_hits)
+        return _serialize(await physics.overlap_report(make_meta(ModuleName.PHYSICS), request))
+
+    @tool()
+    async def physics_observe_interaction(
+        body_prim_path: str,
+        actor_root_prim_path: str,
+        duration_s: float = 5.0,
+        timeout_s: float = 30.0,
+        direction: list[float] | None = None,
+        min_displacement_m: float = 0.0,
+        max_lateral_drift_m: float | None = None,
+        min_contact_force_n: float = 0.01,
+        max_contact_force_n: float | None = None,
+        max_final_speed_mps: float | None = None,
+        max_samples: int = 600,
+    ) -> str:
+        """Start a read-only PhysX contact/motion job. Requires Play, metre/kg units and target PhysxContactReportAPI threshold=0. Wait for job running/progress>=0.01 before motion; inspect result.passed/failure_codes. No USD fallback or motion control. Finish/cancel before Stop/Stage replacement. Limits: 30 sim seconds, 120 wall seconds."""
+        request = PhysicsObserveInteractionRequest(
+            body_prim_path, actor_root_prim_path, duration_s, timeout_s,
+            tuple(direction if direction is not None else [1.0, 0.0, 0.0]),  # type: ignore[arg-type]
+            min_displacement_m, max_lateral_drift_m, min_contact_force_n,
+            max_contact_force_n, max_final_speed_mps, max_samples,
+        )
+        return _serialize(await physics.observe_interaction(make_meta(ModuleName.PHYSICS), request))
+
+    @tool()
     async def physics_get_rigid_body_state(prim_path: str) -> str:
         """Read PhysX runtime state — linear/angular velocity, mass, COM, kinematic/enabled flags. Symmetric readback for physics_apply_rigid_body. source='physx_runtime' (live PhysX via SingleRigidPrim, requires simulation.play to have ticked) or 'usd_initial' (USD authored values, velocities reflect pre-play state but mass/COM always accurate)."""
         meta = make_meta(ModuleName.PHYSICS)
@@ -2075,7 +2226,7 @@ def register_module_tools(
         prim_path: str,
         approximation: str = "convexHull",
     ) -> str:
-        """Apply UsdPhysics.CollisionAPI to prim_path; also MeshCollisionAPI with approximation ∈ {convexHull, triangleMesh, sdf, box, sphere, none}."""
+        """Enable one geometry collider with Stop/idle assets/jobs. Aliases: triangleMesh→none, box→boundingCube, sphere→boundingSphere. Rejects Xform parents/proxies and dynamic triangle meshes. Inspect effective_approximation/enabled readback; usd_schema_only is not cooking/contact proof. See collider preparation recipe for modes."""
         meta = make_meta(ModuleName.PHYSICS)
         request = PhysicsApplyColliderRequest(
             prim_path=prim_path,
@@ -2355,7 +2506,7 @@ def register_module_tools(
         overlay: str = "gridlines",
         visible: bool = True,
     ) -> str:
-        """Toggle viewport overlay. overlay in {gridlines, axis, stats}; stats toggles RTX FPS overlay."""
+        """Show or hide gridlines, axis, or RTX FPS stats. Axis targets the named viewport; stats and grids with Kit legacy gizmos affect all viewports."""
         meta = make_meta(ModuleName.VIEWPORT)
         request = ViewportToggleOverlayRequest(
             viewport_name=viewport_name,
@@ -2453,7 +2604,14 @@ def register_module_tools(
         up: list[float] | None = None,
         set_camera: bool = True,
     ) -> str:
-        """Compute a camera eye/target/up that frames given prim bboxes and optionally author it to the active camera before viewport_capture."""
+        """Fit non-empty prim bounds to a perspective camera and the named viewport aspect.
+
+        fov_deg is horizontal FOV. set_camera=True authors world pose and lens;
+        False returns a plan without changing the camera. An explicit camera_path
+        is not activated: use viewport_set_active_camera before capturing it.
+        Preserves aperture, clipping range, viewport resolution and other cameras;
+        rejects a fit outside the existing far clip or an unsupported projection.
+        """
         meta = make_meta(ModuleName.VIEWPORT)
         request = ViewportFramePrimsRequest(
             prim_paths=tuple(prim_paths),
@@ -2480,8 +2638,10 @@ def register_module_tools(
         warmup_frames: int = 0,
         min_mean: float = 8.0,
         min_variance: float = 1.0,
+        output_path: str | None = None,
+        overwrite: bool = False,
     ) -> str:
-        """Capture the 3D viewport with return_stats=True and fail fast on likely black/blank frames using pixel mean/variance thresholds. Includes diagnostics for capture errors and assertion failures before visual Read."""
+        """Capture using viewport_capture selection and fail on pixel mean/variance thresholds. 'Viewport' pins the active view; other names must match a window, and camera_prim_path must match its camera. output_path selects an absolute PNG/JPG matching output_format; existing files require overwrite=True. Omit for a generated path. Failed pixel assertions retain the image and selection diagnostics. HTTP failures are not retried."""
         meta = make_meta(ModuleName.VIEWPORT)
         request = ViewportCaptureAssertRequest(
             viewport_name=viewport_name,
@@ -2493,6 +2653,8 @@ def register_module_tools(
             warmup_frames=warmup_frames,
             min_mean=min_mean,
             min_variance=min_variance,
+            output_path=output_path,
+            overwrite=overwrite,
         )
         result = await viewport.capture_assert(meta, request)
         return _serialize(result)

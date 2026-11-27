@@ -27,6 +27,8 @@ spec:
     lidar_target_right: "/World/LidarTargets/TargetRight"
     lidar_max_points: 512
     lidar_min_points: 1
+    capture_path: null
+    capture_detail_path: null
 
   arrange:
     - id: reset_stage
@@ -218,6 +220,30 @@ spec:
       module: viewport
       action: capture_assert
       args:
+        output_path: ${variables.capture_path}
+        width: 1280
+        height: 720
+        warmup_frames: 8
+        min_mean: 8.0
+        min_variance: 1.0
+
+    - id: frame_robot_detail
+      module: viewport
+      action: frame_prims
+      args:
+        prim_paths:
+          - ${variables.robot_prim}
+          - ${variables.camera_prim}
+          - ${variables.lidar_prim}
+        margin: 0.25
+        view_direction: [1.0, -1.0, 0.55]
+        set_camera: true
+
+    - id: capture_robot_detail
+      module: viewport
+      action: capture_assert
+      args:
+        output_path: ${variables.capture_detail_path}
         width: 1280
         height: 720
         warmup_frames: 8
@@ -238,6 +264,20 @@ spec:
       action: stop
       args: {}
       continueOnFailure: true
+
+    - id: release_camera_resources
+      module: sensor
+      action: release_annotators
+      args:
+        sensor_prim: ${variables.camera_prim}
+        resource_kind: camera_annotators
+
+    - id: release_lidar_resources
+      module: sensor
+      action: release_annotators
+      args:
+        sensor_prim: ${variables.lidar_prim}
+        resource_kind: rtx_lidar
 
     - id: remove_robot
       module: simulation

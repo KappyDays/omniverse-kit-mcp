@@ -125,6 +125,27 @@ async def test_get_ui_tree_no_window_lists_windows(ext_module, mock_client, meta
 # --- extension_ui_invoke -------------------------------------------------
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("bridge_ok", [True, False])
+async def test_ui_tree_legacy_walk_errors_never_pass(ext_module, mock_client, meta, bridge_ok):
+    mock_client.responses["extension_ui_tree"] = {
+        "ok": bridge_ok, "window": "UI Demo", "matched_windows": ["UI Demo"],
+        "widgets": [], "walk_errors": [{"window": "UI Demo", "error": "missing dependency"}],
+    }
+    result = await ext_module.get_ui_tree(meta, window="UI Demo")
+    assert not result.ok and result.error_code == "UI_TREE_WALK_ERROR"
+    assert result.data.walk_errors[0]["error"] == "missing dependency"
+
+
+@pytest.mark.asyncio
+async def test_ui_tree_explicit_bridge_failure_is_preserved(ext_module, mock_client, meta):
+    mock_client.responses["extension_ui_tree"] = {
+        "ok": False, "error_code": "UI_TREE_BACKEND_FAILURE", "message": "backend unavailable",
+    }
+    result = await ext_module.get_ui_tree(meta)
+    assert not result.ok and result.error_code == "UI_TREE_BACKEND_FAILURE"
+    assert result.message == "backend unavailable"
+
+@pytest.mark.asyncio
 async def test_ui_invoke_click(ext_module, mock_client, meta):
     result = await ext_module.ui_invoke(
         meta,

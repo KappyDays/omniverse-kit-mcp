@@ -1,0 +1,22 @@
+--- baseline
++++ absent-framing
+@@ -20,7 +20,7 @@
+     float focusDistance = 400
+     float3 xformOp:rotateXYZ = (63.202744, -9.541664e-15, 135)
+     float3 xformOp:scale = (1, 1, 1)
+-    double3 xformOp:translate = (7.000000000000001, 7.000000000000001, 6.000000000000002)
++    double3 xformOp:translate = (6.575443507266532, 6.57544350726653, 5.696745134610816)
+     uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+ }
+ 
+
+--- baseline
++++ absent-framing
+@@ -82,6 +82,7 @@
+     float exposure:fStop = 5
+     float exposure:responsivity = 1.1026709
+     float exposure:time = 0.02
++    custom uniform vector3d omni:kit:centerOfInterest = (0, 0, -10.417885077787984)
+ }
+ 
+ def Xform "World"

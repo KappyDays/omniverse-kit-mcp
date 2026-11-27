@@ -5,7 +5,7 @@ description = "Omniverse Kit app workflow MCP server"
 requires-python = ">=3.12"
 license = "MIT"
 dependencies = [
-    "mcp[cli]>=1.28.1,<2.0",
+    "mcp[cli]>=1.30.0,<2.0",
     "httpx>=0.27.0",
     "pydantic>=2.7.0",
     "pydantic-settings>=2.14.2",
@@ -16,6 +16,7 @@ dependencies = [
 
 [project.scripts]
 omniverse-kit-mcp = "omniverse_kit_mcp.main:main"
+omniverse-kit-workflow = "omniverse_kit_mcp.workflow:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -26,20 +27,143 @@ packages = ["src/omniverse_kit_mcp"]
 exclude = ["src/omniverse_kit_mcp/**/*.md"]
 
 [tool.hatch.build.targets.wheel.force-include]
+"scripts/templates/navigation_config.py" = "omniverse_kit_mcp/data/workflow/scripts/templates/navigation_config.py"
+"scripts/templates/navigation_clearance.py" = "omniverse_kit_mcp/data/workflow/scripts/templates/navigation_clearance.py"
+"scripts/templates/navigation_environment.py" = "omniverse_kit_mcp/data/workflow/scripts/templates/navigation_environment.py"
+"scripts/templates/navigation_runtime.py" = "omniverse_kit_mcp/data/workflow/scripts/templates/navigation_runtime.py"
+"scripts/templates/navigation_extension.py" = "omniverse_kit_mcp/data/workflow/scripts/templates/navigation_extension.py"
+"kkr-extensions/omni.mycompany.validation_api/omni/mycompany/validation_api/services/robot_service.py" = "omniverse_kit_mcp/data/workflow/kkr-extensions/omni.mycompany.validation_api/omni/mycompany/validation_api/services/robot_service.py"
+"kkr-extensions/omni.mycompany.validation_api/omni/mycompany/validation_api/services/navigation_service.py" = "omniverse_kit_mcp/data/workflow/kkr-extensions/omni.mycompany.validation_api/omni/mycompany/validation_api/services/navigation_service.py"
+"scripts/templates/manipulation_clearance.py" = "omniverse_kit_mcp/data/workflow/scripts/templates/manipulation_clearance.py"
+"scripts/templates/manipulation_environment.py" = "omniverse_kit_mcp/data/workflow/scripts/templates/manipulation_environment.py"
+"scripts/templates/manipulation_config.py" = "omniverse_kit_mcp/data/workflow/scripts/templates/manipulation_config.py"
+"scripts/templates/manipulation_runtime.py" = "omniverse_kit_mcp/data/workflow/scripts/templates/manipulation_runtime.py"
+"scripts/templates/manipulation_extension.py" = "omniverse_kit_mcp/data/workflow/scripts/templates/manipulation_extension.py"
+"kkr-extensions/omni.mycompany.validation_api/omni/mycompany/validation_api/services/geometry_bounds.py" = "omniverse_kit_mcp/data/workflow/kkr-extensions/omni.mycompany.validation_api/omni/mycompany/validation_api/services/geometry_bounds.py"
+"kkr-extensions/omni.mycompany.validation_api/omni/mycompany/validation_api/services/usd_measurements.py" = "omniverse_kit_mcp/data/workflow/kkr-extensions/omni.mycompany.validation_api/omni/mycompany/validation_api/services/usd_measurements.py"
+"kkr-extensions/omni.mycompany.validation_api/omni/mycompany/validation_api/services/placement_core.py" = "omniverse_kit_mcp/data/workflow/kkr-extensions/omni.mycompany.validation_api/omni/mycompany/validation_api/services/placement_core.py"
+"kkr-extensions/omni.mycompany.validation_api/omni/mycompany/validation_api/services/placement_obstacles.py" = "omniverse_kit_mcp/data/workflow/kkr-extensions/omni.mycompany.validation_api/omni/mycompany/validation_api/services/placement_obstacles.py"
+"kkr-extensions/omni.mycompany.validation_api/omni/mycompany/validation_api/services/grasp_clearance.py" = "omniverse_kit_mcp/data/workflow/kkr-extensions/omni.mycompany.validation_api/omni/mycompany/validation_api/services/grasp_clearance.py"
+"kkr-extensions/omni.mycompany.validation_api/omni/mycompany/validation_api/services/interaction_core.py" = "omniverse_kit_mcp/data/workflow/kkr-extensions/omni.mycompany.validation_api/omni/mycompany/validation_api/services/interaction_core.py"
+"scripts/templates/workcell_scene.py" = "omniverse_kit_mcp/data/workflow/scripts/templates/workcell_scene.py"
 "docs/mcp-usage-guide.md" = "omniverse_kit_mcp/data/mcp-usage-guide.md"
 "docs/references/robot-controller-workflows.md" = "omniverse_kit_mcp/data/robot-controller-workflows.md"
+
+# Explicit source files only: no native binaries, caches, local evidence or assets.
+"LICENSE" = "omniverse_kit_mcp/data/workflow/LICENSE"
+"scripts/create_workflow_extension.py" = "omniverse_kit_mcp/data/workflow/scripts/create_workflow_extension.py"
+"scripts/package_extension.py" = "omniverse_kit_mcp/data/workflow/scripts/package_extension.py"
+"scripts/verify_extension_release.py" = "omniverse_kit_mcp/data/workflow/scripts/verify_extension_release.py"
+"kkr-extensions/omni.mycompany.asset_layout/config/extension.toml" = "omniverse_kit_mcp/data/workflow/kkr-extensions/omni.mycompany.asset_layout/config/extension.toml"
+"kkr-extensions/omni.mycompany.conveyor_loop/config/extension.toml" = "omniverse_kit_mcp/data/workflow/kkr-extensions/omni.mycompany.conveyor_loop/config/extension.toml"
+"kkr-extensions/omni.mycompany.navmesh_playground/config/extension.toml" = "omniverse_kit_mcp/data/workflow/kkr-extensions/omni.mycompany.navmesh_playground/config/extension.toml"
+"kkr-extensions/omni.mycompany.twin_foundations/config/extension.toml" = "omniverse_kit_mcp/data/workflow/kkr-extensions/omni.mycompany.twin_foundations/config/extension.toml"
+"kkr-extensions/omni.mycompany.usd_mouse_interact/config/extension.toml" = "omniverse_kit_mcp/data/workflow/kkr-extensions/omni.mycompany.usd_mouse_interact/config/extension.toml"
+"kkr-extensions/omni.mycompany.usd_mouse_interact_demo/config/extension.toml" = "omniverse_kit_mcp/data/workflow/kkr-extensions/omni.mycompany.usd_mouse_interact_demo/config/extension.toml"
+"kkr-extensions/omni.mycompany.validation_api/config/extension.toml" = "omniverse_kit_mcp/data/workflow/kkr-extensions/omni.mycompany.validation_api/config/extension.toml"
+"kkr-extensions/omni.mycompany.workcell_tasks/config/extension.toml" = "omniverse_kit_mcp/data/workflow/kkr-extensions/omni.mycompany.workcell_tasks/config/extension.toml"
+"kkr-extensions/omni.mycompany.asset_layout/omni/mycompany/asset_layout/__init__.py" = "omniverse_kit_mcp/data/workflow/kkr-extensions/omni.mycompany.asset_layout/omni/mycompany/asset_layout/__init__.py"
+"kkr-extensions/omni.mycompany.asset_layout/omni/mycompany/asset_layout/assembly.py" = "omniverse_kit_mcp/data/workflow/kkr-extensions/omni.mycompany.asset_layout/omni/mycompany/asset_layout/assembly.py"
+"kkr-extensions/omni.mycompany.asset_layout/omni/mycompany/asset_layout/assembly_extension.py" = "omniverse_kit_mcp/data/workflow/kkr-extensions/omni.mycompany.asset_layout/omni/mycompany/asset_layout/assembly_extension.py"
+"kkr-extensions/omni.mycompany.asset_layout/omni/mycompany/asset_layout/config.py" = "omniverse_kit_mcp/data/workflow/kkr-extensions/omni.mycompany.asset_layout/omni/mycompany/asset_layout/config.py"
+"kkr-extensions/omni.mycompany.asset_layout/omni/mycompany/asset_layout/defaults.py" = "omniverse_kit_mcp/data/workflow/kkr-extensions/omni.mycompany.asset_layout/omni/mycompany/asset_layout/defaults.py"
+"kkr-extensions/omni.mycompany.asset_layout/omni/mycompany/asset_layout/extension.py" = "omniverse_kit_mcp/data/workflow/kkr-extensions/omni.mycompany.asset_layout/omni/mycompany/asset_layout/extension.py"
+"kkr-extensions/omni.mycompany.asset_layout/omni/mycompany/asset_layout/layout.py" = "omniverse_kit_mcp/data/workflow/kkr-extensions/omni.mycompany.asset_layout/omni/mycompany/asset_layout/layout.py"
+"kkr-extensions/omni.mycompany.asset_layout/omni/mycompany/asset_layout/runtime.py" = "omniverse_kit_mcp/data/workflow/kkr-extensions/omni.mycompany.asset_layout/omni/mycompany/asset_layout/runtime.py"
+"kkr-extensions/omni.mycompany.asset_layout/omni/mycompany/asset_layout/selection.py" = "omniverse_kit_mcp/data/workflow/kkr-extensions/omni.mycompany.asset_layout/omni/mycompany/asset_layout/selection.py"
+"kkr-extensions/omni.mycompany.workcell_tasks/omni/mycompany/workcell_tasks/__init__.py" = "omniverse_kit_mcp/data/workflow/kkr-extensions/omni.mycompany.workcell_tasks/omni/mycompany/workcell_tasks/__init__.py"
+"kkr-extensions/omni.mycompany.workcell_tasks/omni/mycompany/workcell_tasks/catalog.py" = "omniverse_kit_mcp/data/workflow/kkr-extensions/omni.mycompany.workcell_tasks/omni/mycompany/workcell_tasks/catalog.py"
+"kkr-extensions/omni.mycompany.workcell_tasks/omni/mycompany/workcell_tasks/compat.py" = "omniverse_kit_mcp/data/workflow/kkr-extensions/omni.mycompany.workcell_tasks/omni/mycompany/workcell_tasks/compat.py"
+"kkr-extensions/omni.mycompany.workcell_tasks/omni/mycompany/workcell_tasks/engine.py" = "omniverse_kit_mcp/data/workflow/kkr-extensions/omni.mycompany.workcell_tasks/omni/mycompany/workcell_tasks/engine.py"
+"kkr-extensions/omni.mycompany.workcell_tasks/omni/mycompany/workcell_tasks/extension.py" = "omniverse_kit_mcp/data/workflow/kkr-extensions/omni.mycompany.workcell_tasks/omni/mycompany/workcell_tasks/extension.py"
+"kkr-extensions/omni.mycompany.workcell_tasks/omni/mycompany/workcell_tasks/panel.py" = "omniverse_kit_mcp/data/workflow/kkr-extensions/omni.mycompany.workcell_tasks/omni/mycompany/workcell_tasks/panel.py"
+"kkr-extensions/omni.mycompany.workcell_tasks/omni/mycompany/workcell_tasks/runtime.py" = "omniverse_kit_mcp/data/workflow/kkr-extensions/omni.mycompany.workcell_tasks/omni/mycompany/workcell_tasks/runtime.py"
+"kkr-extensions/omni.mycompany.workcell_tasks/omni/mycompany/workcell_tasks/scene.py" = "omniverse_kit_mcp/data/workflow/kkr-extensions/omni.mycompany.workcell_tasks/omni/mycompany/workcell_tasks/scene.py"
+"kkr-extensions/omni.mycompany.workcell_tasks/omni/mycompany/workcell_tasks/settling.py" = "omniverse_kit_mcp/data/workflow/kkr-extensions/omni.mycompany.workcell_tasks/omni/mycompany/workcell_tasks/settling.py"
+"kkr-extensions/omni.mycompany.workcell_tasks/omni/mycompany/workcell_tasks/setup_file.py" = "omniverse_kit_mcp/data/workflow/kkr-extensions/omni.mycompany.workcell_tasks/omni/mycompany/workcell_tasks/setup_file.py"
+"scripts/export_workflow_dependency.py" = "omniverse_kit_mcp/data/workflow/scripts/export_workflow_dependency.py"
+"kkr-extensions/omni.mycompany.workcell_tasks/DISTRIBUTION.md" = "omniverse_kit_mcp/data/workflow/kkr-extensions/omni.mycompany.workcell_tasks/DISTRIBUTION.md"
+
+[tool.hatch.build.targets.sdist]
+# Rebuildable source distribution, excluding local runtime/evidence trees.
+only-include = [
+    "scripts/templates/navigation_config.py",
+    "scripts/templates/navigation_clearance.py",
+    "scripts/templates/navigation_environment.py",
+    "scripts/templates/navigation_runtime.py",
+    "scripts/templates/navigation_extension.py",
+    "kkr-extensions/omni.mycompany.validation_api/omni/mycompany/validation_api/services/robot_service.py",
+    "kkr-extensions/omni.mycompany.validation_api/omni/mycompany/validation_api/services/navigation_service.py",
+    "scripts/templates/manipulation_clearance.py",
+    "scripts/templates/manipulation_environment.py",
+    "scripts/templates/manipulation_config.py",
+    "scripts/templates/manipulation_runtime.py",
+    "scripts/templates/manipulation_extension.py",
+    "kkr-extensions/omni.mycompany.validation_api/omni/mycompany/validation_api/services/geometry_bounds.py",
+    "kkr-extensions/omni.mycompany.validation_api/omni/mycompany/validation_api/services/usd_measurements.py",
+    "kkr-extensions/omni.mycompany.validation_api/omni/mycompany/validation_api/services/placement_core.py",
+    "kkr-extensions/omni.mycompany.validation_api/omni/mycompany/validation_api/services/placement_obstacles.py",
+    "kkr-extensions/omni.mycompany.validation_api/omni/mycompany/validation_api/services/grasp_clearance.py",
+    "kkr-extensions/omni.mycompany.validation_api/omni/mycompany/validation_api/services/interaction_core.py",
+    "scripts/templates/workcell_scene.py",
+    "kkr-extensions/omni.mycompany.workcell_tasks/DISTRIBUTION.md",
+    "scripts/export_workflow_dependency.py",
+    "pyproject.toml",
+    "README.md",
+    "uv.lock",
+    "src/omniverse_kit_mcp",
+    "docs/mcp-usage-guide.md",
+    "docs/references/robot-controller-workflows.md",
+    "LICENSE",
+    "scripts/create_workflow_extension.py",
+    "scripts/package_extension.py",
+    "scripts/verify_extension_release.py",
+    "kkr-extensions/omni.mycompany.asset_layout/config/extension.toml",
+    "kkr-extensions/omni.mycompany.conveyor_loop/config/extension.toml",
+    "kkr-extensions/omni.mycompany.navmesh_playground/config/extension.toml",
+    "kkr-extensions/omni.mycompany.twin_foundations/config/extension.toml",
+    "kkr-extensions/omni.mycompany.usd_mouse_interact/config/extension.toml",
+    "kkr-extensions/omni.mycompany.usd_mouse_interact_demo/config/extension.toml",
+    "kkr-extensions/omni.mycompany.validation_api/config/extension.toml",
+    "kkr-extensions/omni.mycompany.workcell_tasks/config/extension.toml",
+    "kkr-extensions/omni.mycompany.asset_layout/omni/mycompany/asset_layout/__init__.py",
+    "kkr-extensions/omni.mycompany.asset_layout/omni/mycompany/asset_layout/assembly.py",
+    "kkr-extensions/omni.mycompany.asset_layout/omni/mycompany/asset_layout/assembly_extension.py",
+    "kkr-extensions/omni.mycompany.asset_layout/omni/mycompany/asset_layout/config.py",
+    "kkr-extensions/omni.mycompany.asset_layout/omni/mycompany/asset_layout/defaults.py",
+    "kkr-extensions/omni.mycompany.asset_layout/omni/mycompany/asset_layout/extension.py",
+    "kkr-extensions/omni.mycompany.asset_layout/omni/mycompany/asset_layout/layout.py",
+    "kkr-extensions/omni.mycompany.asset_layout/omni/mycompany/asset_layout/runtime.py",
+    "kkr-extensions/omni.mycompany.asset_layout/omni/mycompany/asset_layout/selection.py",
+    "kkr-extensions/omni.mycompany.workcell_tasks/omni/mycompany/workcell_tasks/__init__.py",
+    "kkr-extensions/omni.mycompany.workcell_tasks/omni/mycompany/workcell_tasks/catalog.py",
+    "kkr-extensions/omni.mycompany.workcell_tasks/omni/mycompany/workcell_tasks/compat.py",
+    "kkr-extensions/omni.mycompany.workcell_tasks/omni/mycompany/workcell_tasks/engine.py",
+    "kkr-extensions/omni.mycompany.workcell_tasks/omni/mycompany/workcell_tasks/extension.py",
+    "kkr-extensions/omni.mycompany.workcell_tasks/omni/mycompany/workcell_tasks/panel.py",
+    "kkr-extensions/omni.mycompany.workcell_tasks/omni/mycompany/workcell_tasks/runtime.py",
+    "kkr-extensions/omni.mycompany.workcell_tasks/omni/mycompany/workcell_tasks/scene.py",
+    "kkr-extensions/omni.mycompany.workcell_tasks/omni/mycompany/workcell_tasks/settling.py",
+    "kkr-extensions/omni.mycompany.workcell_tasks/omni/mycompany/workcell_tasks/setup_file.py",
+]
+exclude = ["**/__pycache__", "**/*.pyc", "src/omniverse_kit_mcp/**/*.md"]
 
 [tool.uv]
 # Security floors for transitive packages. These do not add dependencies; they
 # prevent a future lock refresh from selecting versions below audited fixes.
 constraint-dependencies = [
+    "anyio>=4.16.0",
+    "certifi>=2026.10.23",
     "click>=8.3.3",
     "cryptography>=50.0.0",
+    "filelock>=4.2.9",
     "idna>=3.15",
-    "pillow>=12.3.0",
-    "pyjwt>=2.13.0",
+    "msgpack>=1.2.4",
+    "pillow>=13.0.0",
+    "pyjwt>=2.15.1",
     "python-multipart>=0.0.31",
     "starlette>=1.3.1",
+    "urllib3>=2.8.0",
 ]
 
 [dependency-groups]
@@ -64,3 +188,8 @@ markers = [
 [tool.ruff]
 target-version = "py312"
 line-length = 100
+
+[tool.ruff.lint.per-file-ignores]
+# Retained generated Kit entrypoints expose IExt classes by import. Preserve
+# their validated bytes; this is not an unused application import.
+"docs/artifacts/**/omni/mycompany/*/__init__.py" = ["F401"]

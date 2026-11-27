@@ -1,0 +1,34 @@
+apiVersion: isaacsim.validation/v1
+kind: Scenario
+metadata:
+  id: logistics_auto_placement
+  name: Preview Bin placement against discovered scene geometry
+  tags: [placement, logistics, preview]
+spec:
+  defaults:
+    stepTimeoutSeconds: 60
+    scenarioTimeoutSeconds: 90
+    failFast: true
+  # Open an owned copy of the delivered logistics scene and STOP first.
+  # This preview does not load assets, apply a placement or save the Stage.
+  # Composer camera visualization must be present and provenance-checked first:
+  # Kit resources/models/camera/camera.usd in the anonymous session layer,
+  # hidden/no-delete display metadata, with no CollisionAPI/RigidBodyAPI.
+  # This explicit exclusion is a display helper, never the robot/camera body.
+  assert:
+    - id: preview_bin
+      module: simulation
+      action: stage_place_on_support
+      args:
+        prim_path: /World/LogisticsPreflight/Bin
+        support_prim_path: /World/LogisticsPreflight/Ground/Environment/Geometry
+        obstacle_scope_prim_path: /World/LogisticsPreflight
+        obstacle_exclude_prim_paths:
+          - /World/LogisticsPreflight/Jetbot/chassis/rgb_camera/jetbot_camera/OmniverseKitViewportCameraMesh
+        horizontal_position_m: [0.5, 1.2]
+        search_radius_m: 1.5
+        grid_step_m: 0.1
+        min_clearance_m: 0.25
+        support_margin_m: 0.02
+        support_gap_m: 0.002
+        dry_run: true

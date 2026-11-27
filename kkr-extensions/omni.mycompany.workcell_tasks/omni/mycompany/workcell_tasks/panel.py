@@ -13,8 +13,9 @@ import omni.kit.app
 import omni.kit.async_engine
 import omni.ui as ui
 
-from .catalog import TASKS
-from .runtime import TaskSession
+from .catalog import TASKS, TaskConfig
+from .runtime import TaskSession, preflight_setup
+from .setup_file import load_setup, save_setup
 
 
 WINDOW_TITLE = "Robot Workcell Tasks"
@@ -45,7 +46,18 @@ def close_window(window) -> None:
 class WorkcellTasksPanel:
     """Retain one independently selectable station for each catalog task."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, title=WINDOW_TITLE, task_ids=None, startup_configs=None) -> None:
+        selected = tuple(TASKS) if task_ids is None else tuple(task_ids)
+        if not selected or len(set(selected)) != len(selected) or any(key not in TASKS for key in selected):
+            raise ValueError("Choose unique catalog task IDs for this workflow")
+        if not isinstance(title, str) or not title.strip():
+            raise ValueError("Workflow window title must not be empty")
+        presets = {} if startup_configs is None else dict(startup_configs)
+        if any(key not in selected for key in presets):
+            raise ValueError("Startup configuration must belong to this workflow")
+        configs = {key: json.dumps(TaskConfig.from_dict(key, value).to_dict(), indent=2, allow_nan=False)
+                   for key, value in presets.items()}
+        self._title = title
         self._window = None
         self._update_sub = None
         self._selection_callback = None
@@ -54,23 +66,27 @@ class WorkcellTasksPanel:
         self._pending_task_id = None
         self._closing = False
         self._busy = False
-        self._task_ids = tuple(TASKS)
+        self._task_ids = selected
         self._selected_id = self._task_ids[0]
         self._sessions: dict[str, TaskSession] = {}
-        self._configs: dict[str, str] = {}
+        self._configs: dict[str, str] = configs
         self._notices: dict[str, str] = {}
+        self._setup_checks = {}
+        self._sections = {}
+        self._result_heading = None
         self._buttons = []
         self._stop_button = None
         self._config = None
         self._config_field = None
         self._export_dir = None
+        self._setup_path = None
         self._description = self._criterion = self._robot = None
         self._status = self._evidence = self._stations = self._notice = None
         self._last_refresh = 0.0
 
     def build(self) -> None:
-        close_window(ui.Workspace.get_window(WINDOW_TITLE))
-        self._window = ui.Window(WINDOW_TITLE, width=490, height=800, style=_STYLE)
+        close_window(ui.Workspace.get_window(self._title))
+        self._window = ui.Window(self._title, width=490, height=800, style=_STYLE)
         with self._window.frame:
             # Use explicit outer spacers. A style-level margin is inherited by
             # descendant widgets in Kit and multiplies every row's whitespace.
@@ -83,13 +99,13 @@ class WorkcellTasksPanel:
                         # to a scrolling region. Only measured details scroll.
                         with ui.VStack(spacing=4, height=0):
                             ui.Label(
-                                "ROBOT WORKCELL TASKS",
+                                self._title.upper(),
                                 name="heading",
                                 height=26,
                                 style={"font_size": 19, "color": 0xFFF7DFBB},
                             )
                             ui.Label(
-                                f"{len(TASKS)} stations / manufacturing, logistics and indoor service",
+                                f"{len(self._task_ids)} stations / manufacturing, logistics and indoor service",
                                 name="caption",
                                 height=18,
                             )
@@ -118,7 +134,7 @@ class WorkcellTasksPanel:
                                 name="section",
                                 height=18,
                             )
-                            self._config = ui.SimpleStringModel("{}")
+                            self._config = ui.SimpleStringModel(self._configs.get(self._selected_id, "{}"))
                             self._config_field = ui.StringField(
                                 self._config,
                                 multiline=True,
@@ -140,6 +156,7 @@ class WorkcellTasksPanel:
                                 self._button("Start", self._on_start, "start_task", primary=True)
                                 self._button("Stop Task", self._on_stop, "stop_task")
                             with ui.HStack(height=32, spacing=6):
+                                self._button("Check Setup", self._on_check_setup, "check_setup")
                                 self._button("Cleanup", self._on_cleanup, "cleanup_task")
                                 self._button("Frame Scene", self._on_frame, "frame_scene")
                             self._status = ui.Label("NOT SPAWNED", name="task_status", height=24)
@@ -156,7 +173,7 @@ class WorkcellTasksPanel:
                             name="station_status",
                             height=20,
                         )
-                        ui.Label("MEASURED RESULT", name="section", height=20)
+                        self._result_heading = ui.Label("MEASURED RESULT", name="section", height=20)
                         with ui.Frame(name="result_section", height=ui.Fraction(1)):
                             with ui.ScrollingFrame(
                                 horizontal_scrollbar_policy=ui.ScrollBarPolicy.SCROLLBAR_ALWAYS_OFF,
@@ -177,12 +194,33 @@ class WorkcellTasksPanel:
                             word_wrap=True,
                             height=32,
                         )
-                        with ui.CollapsableFrame(
-                            "Export result",
-                            collapsed=True,
-                            name="export_section",
-                            height=0,
-                        ):
+                        with self._section("Stage binding", "binding_section"):
+                            with ui.VStack(spacing=4, height=0):
+                                ui.Label("Select one robot subtree, then each rigid-body fixture in task order. "
+                                         "Draft only; use Check Setup before Bind.", word_wrap=True, height=36)
+                                with ui.HStack(height=32, spacing=6):
+                                    self._button("Use Selected Robot", lambda: self._on_binding_draft("robot"),
+                                                 "binding_robot")
+                                    self._button("Append Fixture", lambda: self._on_binding_draft("append_fixture"),
+                                                 "binding_append")
+                                with ui.HStack(height=32, spacing=6):
+                                    self._button("Remove Last Fixture", lambda: self._on_binding_draft("remove_fixture"),
+                                                 "binding_remove")
+                                    self._button("Clear Binding", lambda: self._on_binding_draft("clear"),
+                                                 "binding_clear")
+                        with self._section("Task setup", "setup_section"):
+                            with ui.VStack(spacing=4, height=0):
+                                self._setup_path = ui.SimpleStringModel("")
+                                ui.StringField(
+                                    self._setup_path, name="setup_file", height=26,
+                                    tooltip="Absolute .json path in an existing folder. Save creates a new file.",
+                                )
+                                with ui.HStack(height=32, spacing=6):
+                                    self._button("Save Setup", self._on_save_setup, "save_setup")
+                                    self._button("Load Setup", self._on_load_setup, "load_setup")
+                                ui.Label("Settings only. Review, then Spawn / Bind and Start explicitly.",
+                                         word_wrap=True, height=32)
+                        with self._section("Export result", "export_section"):
                             with ui.VStack(spacing=4, height=0):
                                 self._export_dir = ui.SimpleStringModel(
                                     str(
@@ -210,6 +248,23 @@ class WorkcellTasksPanel:
         )
         self._describe_task()
         self._refresh()
+
+    def _section(self, title, identifier):
+        # One open settings section keeps the fixed actions and result viewport
+        # accessible at the default window size; all models retain their values.
+        frame = ui.CollapsableFrame(
+            title, collapsed=True, name=identifier, height=0,
+            collapsed_changed_fn=lambda collapsed: self._on_section_changed(identifier, collapsed),
+        )
+        self._sections[identifier] = frame
+        return frame
+
+    def _on_section_changed(self, identifier, collapsed) -> None:
+        if self._closing or collapsed:
+            return
+        for name, frame in self._sections.items():
+            if name != identifier:
+                frame.collapsed = True
 
     def _button(self, title, callback, identifier, primary=False) -> None:
         button = ui.Button(
@@ -252,10 +307,56 @@ class WorkcellTasksPanel:
             raise RuntimeError("Spawn / Bind the selected task first.")
         return session
 
+    def _on_binding_draft(self, action) -> None:
+        if self._closing or self._busy:
+            return
+        task_id = self._selected_id
+        try:
+            session = self._sessions.get(task_id)
+            if session is not None and (session.state != "empty" or session.stage is not None):
+                raise RuntimeError("Cleanup the retained station before changing its binding draft.")
+            import omni.usd
+
+            from .scene import binding_draft
+
+            context = omni.usd.get_context()
+            selection = list(context.get_selection().get_selected_prim_paths() or []) if action in {
+                "robot", "append_fixture"
+            } else []
+            draft = binding_draft(context.get_stage(), task_id, json.loads(self._config.as_string), selection, action)
+            text = json.dumps(draft, indent=2, allow_nan=False)
+            self._config.set_value(text)
+            self._configs[task_id] = text
+            # Keep an earlier setup snapshot so _refresh visibly marks it stale.
+            self._set_notice(task_id, "Binding draft updated. Review fixture order and Check Setup; no scene changed.")
+        except Exception as exc:
+            self._set_notice(task_id, f"Binding draft unchanged: {exc}")
+
+    def _on_check_setup(self) -> None:
+        if self._closing or self._busy:
+            return
+        task_id = self._selected_id
+        raw = self._config.as_string
+        try:
+            config = json.loads(raw)
+            if not isinstance(config, dict):
+                raise ValueError("Configuration must be a JSON object.")
+            report = preflight_setup(task_id, config, session=self._sessions.get(task_id))
+        except Exception as exc:
+            report = {"task": task_id, "status": "blocked", "passed_checks": [],
+                      "first_blocker": {"check": "setup_input", "message": str(exc)}}
+        self._setup_checks[task_id] = (raw, report)
+        blocker = report.get("first_blocker")
+        success = ("Setup checks passed. Bind and Start will recheck placement." if report.get("placement") else
+                   "Setup checks passed. Snapshot only; Spawn / Bind rechecks.")
+        self._set_notice(task_id, (f"Setup blocked: {blocker['message']}" if blocker else
+                                   success))
+
     def _on_spawn(self) -> None:
         if self._closing or self._busy:
             return
         task_id = self._selected_id
+        self._setup_checks.pop(task_id, None)
         try:
             config = json.loads(self._config.as_string)
             if not isinstance(config, dict):
@@ -272,6 +373,7 @@ class WorkcellTasksPanel:
     def _on_start(self) -> None:
         if self._closing or self._busy:
             return
+        self._setup_checks.pop(self._selected_id, None)
         try:
             session = self._session()
             self._launch(self._selected_id, "Start", session.start)
@@ -366,6 +468,39 @@ class WorkcellTasksPanel:
             return
         self._sync_action("Export Result", lambda session: session.export(directory))
 
+    def _on_save_setup(self) -> None:
+        if self._closing or self._busy:
+            return
+        try:
+            path = save_setup(self._setup_path.as_string.strip(), self._selected_id,
+                              json.loads(self._config.as_string))
+            self._set_notice(self._selected_id, f"Setup saved: {path}. Editable settings only; no results.")
+        except Exception as exc:
+            self._set_notice(self._selected_id, f"Save Setup failed: {exc}")
+
+    def _on_load_setup(self) -> None:
+        if self._closing or self._busy:
+            return
+        try:
+            if any(session.state in {"running", "spawning"} for session in self._sessions.values()):
+                raise RuntimeError("Stop the running task before loading a setup.")
+            task_id, config = load_setup(self._setup_path.as_string.strip())
+            if task_id not in self._task_ids:
+                raise ValueError("Saved task is not included in this workflow")
+            session = self._sessions.get(task_id)
+            if session is not None and (session.state != "empty" or session.stage is not None):
+                raise RuntimeError("Cleanup the saved setup's retained station before loading it.")
+            text = json.dumps(config, indent=2, allow_nan=False)
+            self._configs[self._selected_id] = self._config.as_string
+            self._choice.model.get_item_value_model().set_value(self._task_ids.index(task_id))
+            self._selected_id = task_id
+            self._configs[task_id] = text
+            self._config.set_value(text)
+            self._describe_task()
+            self._set_notice(task_id, "Setup loaded. Review settings, then Spawn / Bind. No scene or result restored.")
+        except Exception as exc:
+            self._set_notice(self._selected_id, f"Load Setup failed: {exc}")
+
     def _report_error(self, task_id: str, action: str, exc: Exception) -> None:
         self._set_notice(task_id, f"{action} failed: {exc}")
         carb.log_error(f"[workcell_tasks] {task_id} {action}: {exc}")
@@ -387,6 +522,8 @@ class WorkcellTasksPanel:
             self._selected_id, "Choose a task, review its success evidence, then Spawn / Bind."
         )
         session = self._sessions.get(self._selected_id)
+        if self._result_heading is not None:
+            self._result_heading.text = "MEASURED RESULT"
         if session is None:
             self._status.text = "NOT SPAWNED"
             self._evidence.text = "Spawn a task to see its measured state."
@@ -398,6 +535,12 @@ class WorkcellTasksPanel:
                 self._evidence.text = json.dumps(result, indent=2, ensure_ascii=True, default=str)
             except Exception as exc:
                 self._status.text = f"Status unavailable: {exc}"
+        if self._selected_id in self._setup_checks:
+            raw, report = self._setup_checks[self._selected_id]
+            stale = raw != self._config.as_string
+            self._result_heading.text = "SETUP CHECK - SETTINGS CHANGED" if stale else "SETUP CHECK - NOT EXECUTION"
+            self._evidence.text = (("Settings changed; check again.\n" if stale else "Snapshot only; check after Stage changes.\n")
+                                   + json.dumps(report, indent=2, ensure_ascii=True))
         self._stations.text = (
             f"Retained tasks ({len(self._sessions)}): " + ", ".join(self._sessions)
             if self._sessions
@@ -420,6 +563,9 @@ class WorkcellTasksPanel:
             except Exception as exc:
                 carb.log_warn(f"[workcell_tasks] {task_id} shutdown: {exc}")
         self._sessions.clear()
+        self._setup_checks.clear()
+        self._sections.clear()
+        self._result_heading = None
         close_window(self._window)
         self._window = None
         self._buttons.clear()
@@ -427,5 +573,6 @@ class WorkcellTasksPanel:
         self._choice = None
         self._config_field = None
         self._config = self._export_dir = None
+        self._setup_path = None
         self._description = self._criterion = self._robot = None
         self._status = self._evidence = self._stations = self._notice = None

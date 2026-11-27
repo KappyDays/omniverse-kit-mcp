@@ -51,6 +51,7 @@ EXPECTED_MODULE_TOOLS: frozenset[str] = frozenset(
         "stage_set_property",
         "stage_set_semantic_label",
         "stage_create_prim",
+        "stage_place_on_support",
         "stage_delete_prim",
         # Simulation
         "simulation_play",
@@ -109,6 +110,11 @@ EXPECTED_MODULE_TOOLS: frozenset[str] = frozenset(
         "character_get_state",
         # Phase D — Extension UI automation + carb log capture
         "extension_activate",
+        "extension_path_update",
+        "workflow_extension_create",
+        "workflow_extension_dependency",
+        "workflow_extension_package",
+        "workflow_extension_verify",
         "extension_reload",
         "extension_get_ui_tree",
         "extension_ui_invoke",
@@ -141,7 +147,9 @@ EXPECTED_MODULE_TOOLS: frozenset[str] = frozenset(
         "navigation_set_visualization",
         # Phase F — Physics (rigid body / collider / material / joint / scene / viz)
         "physics_apply_rigid_body",
-        "physics_get_rigid_body_state",
+    "physics_get_rigid_body_state",
+    "physics_observe_interaction",
+    "physics_overlap_report",
         "physics_apply_collider",
         "physics_apply_material",
         "physics_create_joint",
@@ -184,6 +192,7 @@ EXPECTED_MODULE_TOOLS: frozenset[str] = frozenset(
         "sensor_attach_contact",
         "sensor_attach_imu",
         "sensor_set_annotator",
+        "sensor_release_annotators",
         # Phase G — Simulation timeline extensions (step / set_time)
         "simulation_step",
         "simulation_step_observe",
@@ -231,8 +240,8 @@ EXPECTED_SCENARIO_TOOLS: frozenset[str] = frozenset(
 )
 
 EXPECTED_ALL_TOOLS: frozenset[str] = EXPECTED_MODULE_TOOLS | EXPECTED_SCENARIO_TOOLS
-FULL_PROFILE_CONTRACT_TOOL_COUNT = 151
-APP_PROFILE_CONTRACT_TOOL_COUNT = 144
+FULL_PROFILE_CONTRACT_TOOL_COUNT = 160
+APP_PROFILE_CONTRACT_TOOL_COUNT = 153
 
 
 @pytest.fixture(autouse=True)
@@ -562,6 +571,7 @@ async def test_scenario_validate_dry_run_uses_plan_step_counts(tmp_path):
     assert payload["evidence_steps"] == []
     assert payload["retry_steps"] == []
     assert payload["preflight_requirements"] == {
+        "extensions": {"required": False, "items": []},
         "runtime_info": {
             "required": True,
             "checks": [

@@ -71,7 +71,7 @@ spec:
       module: navigation
       action: set_visualization
       args:
-        mode: off
+        mode: "off"
 
   assert:
     - id: capture_after_off
@@ -86,7 +86,7 @@ spec:
       module: navigation
       action: set_visualization
       args:
-        mode: off
+        mode: "off"
       continueOnFailure: true
 
     - id: final_sim_stop

@@ -1,18 +1,23 @@
 ---
 name: omniverse-asset-inventory-sync
-description: Invoke after Isaac Sim 5.x or NVIDIA SimReady asset bucket update, or when an asset path in docs/assets/isaac/assets/*.md or docs/assets/composer/*.md is reported as 404 / missing. Validates every USD URL in both inventories against NVIDIA Omniverse public S3 (HTTP HEAD) and walks the human through fixing invalid entries. Not for adding brand-new assets to the inventory, and not for Kit Extension code packages (use omniverse-kit-extension-catalog-sync for those).
+description: Invoke after Isaac Sim 6.x or NVIDIA SimReady asset bucket update, or when an asset path in docs/assets/isaac/assets/*.md or docs/assets/composer/*.md is reported as 404 / missing. Validates every USD URL in both inventories against NVIDIA Omniverse public S3 (HTTP HEAD) and walks the human through fixing invalid entries. Not for adding brand-new assets to the inventory, and not for Kit Extension code packages (use omniverse-kit-extension-catalog-sync for those).
 metadata:
   version: "1.1.0"
 ---
 
 # omniverse-asset-inventory-sync: NVIDIA Omniverse USD Asset URL Validation
 
+Follow root AGENTS.md and applicable pull-docs. Stage, commit, push, or create
+PRs only when the user explicitly requests that Git action; skill invocation
+alone does not authorize it. Preserve unrelated work and report failed checks.
+
+
 Prefix your first line with 🗂️ inline.
 
-**Goal**: Verify that all USD URLs in both inventory directories are still valid in NVIDIA S3 and fix invalid entries. Prevent stale paths from accumulating after Isaac Sim 5.x patch/SimReady release.
+**Goal**: Verify that all USD URLs in both inventory directories are still valid in NVIDIA S3 and fix invalid entries. Prevents stale paths from accumulating after Isaac Sim 6.x patch/SimReady release.
 
 **Watched scopes** (both same `omniverse-content-production` S3 bucket):
-- `docs/assets/isaac/assets/*.md` — Isaac Sim 5.1 bundle only (strict: only accepts `Isaac/5.1` or `simready_content` prefix)
+- `docs/assets/isaac/assets/*.md` — Isaac Sim 6.0 bundle only (strict: only accepts `Isaac/6.0` or `simready_content` prefix)
 - `docs/assets/composer/*.md` — USD Composer / cross-app sample library (DigitalTwin / ArchVis / Vegetation, etc. `$VAR` free declaration, bucket-level verification only)
 - README.md (catalog index) is not subject to URL verification — only sub-md meta information is listed.
 
@@ -33,7 +38,7 @@ User says one of:
 | I1 | Use full HTTPS S3 URLs only — `file://` prohibited (stage load failure). |
 | I2 | All sub-md must declare at least one `$VAR` prefix at the top (e.g. `$ISAAC` / `$SIM` for `docs/assets/isaac/`, `$DT` / `$ARCHVIS` for `docs/assets/composer/`). Every prefix URL must point to `omniverse-content-production` or `omniverse-content-staging` bucket. Do not hard-code full URLs in tables. |
 | I3 | The `Root:` declaration is the main category root of the file. The path column in the table is based on the main root (e.g. `Root: $ISAAC/People/` + `Characters/Foo.usd` → `$ISAAC/People/Characters/Foo.usd`). The same applies to composer's `Root: $DT/Datacenter/` + `Liquid_Cooling/...usd`. |
-| I4 | Pre-commit: `pytest tests/unit/test_asset_inventory_integrity.py -q` green, `verify_mcp_sync.py` OK, root `AGENTS.md` ≤ 100 lines. |
+| I4 | Pre-commit: `pytest tests/unit/test_asset_inventory_integrity.py -q` green, `verify_mcp_sync.py` OK, root `AGENTS.md` ≤ 150 lines. |
 
 Breaking any → STOP and report.
 
@@ -63,7 +68,7 @@ Network HEAD requests against `omniverse-content-production.s3` and `omniverse-c
 
 If many invalid URLs share the same `Isaac/5.X/Isaac` prefix (e.g. NVIDIA released `Isaac/5.2/Isaac`), ask:
 
-> "It appears that NVIDIA has moved to a new Isaac Sim asset bucket (e.g. `5.1` → `5.2`). Shall we update the `$ISAAC` prefix of all sub-mds to `Isaac/5.2/Isaac` at once?"
+> "It appears that NVIDIA has moved to a new Isaac Sim asset bucket (e.g. `6.0` → `6.1`). Shall we update the `$ISAAC` prefix of all sub-mds to `Isaac/6.1/Isaac` at once?"
 
 Use `Edit` with `replace_all: true` for the prefix declaration line in each sub-md.
 
@@ -90,25 +95,15 @@ When a row's `model` column abbreviates two SKUs (e.g. `Humanoid/28` for both `H
 
 Expect exit 0. If still invalid, return to Step 4 for unresolved items. STOP if 3 rounds fail to converge — escalate to user.
 
-### Step 6 — Final verify + commit + push
+### Step 6 — Final verification
 
 ```bash
 .venv/Scripts/python.exe -m pytest tests/unit/test_asset_inventory_integrity.py -q
 .venv/Scripts/python.exe scripts/verify_mcp_sync.py
 ```
 
-I4 must hold. Then:
-
-```bash
-git add docs/assets/isaac/assets/ docs/assets/isaac/asset_inventory.md docs/assets/composer/
-git commit -m "fix(asset_inventory): <summary> — <N entries fixed>"
-git push origin main
-```
-
-Commit message examples:
-- `fix(asset_inventory): NTNU vendor 6 entries → NVIDIA + path rename`
-- `fix(asset_inventory): Isaac Sim 5.1 → 5.2 prefix bump`
-- `fix(asset_inventory): FrankaFR3 path → fr3.usd (NVIDIA renamed)`
+I4 must hold. Summarize the verified changes. Run Git staging, commit and push
+only on an explicit request, with the public hygiene gate from root AGENTS.md.
 
 ## Stop Conditions
 
@@ -134,7 +129,7 @@ STOP and report on any:
 🗂️ omniverse-asset-inventory-sync complete
 Validated: <N> URLs across <M> files
 Fixed: <K invalid entries> (<categorize: rename / vendor-move / prefix-bump>)
-Commit: <hash> (origin/main synced)
+Git: <not requested, or actual explicitly requested result>
 Integrity: pytest 7 passed, verify_mcp_sync OK, AGENTS.md <N> lines
 ```
 

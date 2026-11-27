@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import logging
 import time
+from dataclasses import asdict
 
 from omniverse_kit_mcp.clients.isaac_rest_client import IsaacRestClient
+from omniverse_kit_mcp.exceptions import TransportError
 from omniverse_kit_mcp.modules.base import error_result, ok_result
 from omniverse_kit_mcp.types.common import ModuleResult, OperationMeta
 from omniverse_kit_mcp.types.simulation import (
@@ -22,6 +24,8 @@ from omniverse_kit_mcp.types.simulation import (
     SimulationWaitUntilRequest,
     SimulationWaitUntilResult,
     StageWriteResult,
+    StagePlaceOnSupportRequest,
+    StagePlaceOnSupportResult,
 )
 from omniverse_kit_mcp.types.stage import StageFileResult
 
@@ -90,6 +94,41 @@ _STAGE_FILE_FALLBACK_TOOL_ORDER = (
 class SimulationModule:
     def __init__(self, client: IsaacRestClient) -> None:
         self._client = client
+
+    async def stage_place_on_support(
+        self, meta: OperationMeta, request: StagePlaceOnSupportRequest,
+    ) -> ModuleResult[StagePlaceOnSupportResult]:
+        started = int(time.time() * 1000)
+        try:
+            raw = await self._client.stage_place_on_support(asdict(request))
+            data = StagePlaceOnSupportResult(
+                applied=raw.get("applied") is True,
+                fingerprint=raw.get("fingerprint"), report=raw,
+            )
+            if raw.get("ok") is not True or (not request.dry_run and not data.applied):
+                return error_result(str(raw.get("detail", "Placement was not accepted")),
+                                    started_ms=started, error_code=str(raw.get("error", "PLACEMENT_REJECTED")),
+                                    data=data)
+            return ok_result(data, started_ms=started)
+        except (TransportError, TimeoutError) as exc:
+            uncertain = not request.dry_run
+            message = ("Placement acknowledgement was lost; the Stage may already be changed. "
+                       "Do not replay apply. Inspect the Stage and obtain a fresh preview after it is idle."
+                       if uncertain else "Placement preview response was lost; no apply was requested.")
+            data = StagePlaceOnSupportResult(applied=False, fingerprint=None, report={
+                "ok": False, "applied": None if uncertain else False,
+                "state_uncertain": uncertain, "retryable": False,
+                "error_type": type(exc).__name__, "detail": str(exc) or message,
+                "prim_path": request.prim_path,
+                "fallback_tool_order": ["mcp_runtime_info", "simulation_get_status",
+                                        "stage_capture_snapshot", "stage_compute_world_bbox"],
+            })
+            return error_result(message, started_ms=started,
+                                error_code="PLACEMENT_OUTCOME_UNKNOWN" if uncertain else "PLACEMENT_PREVIEW_UNAVAILABLE",
+                                data=data)
+        except Exception as exc:
+            return error_result(str(exc), started_ms=started,
+                                error_code="STAGE_PLACEMENT_ERROR", exc=exc)
 
     async def play(self, meta: OperationMeta) -> ModuleResult[SimulationStatus]:
         return await self._control("play", meta)
@@ -887,6 +926,8 @@ def _stage_tool_fallback_order(tool_name: str) -> list[str]:
 
 
 def _stage_file_fallback_order(tool_name: str) -> list[str]:
+    if tool_name == "stage_open":
+        return ["mcp_runtime_info", "simulation_get_status", "stage_capture_snapshot", "extension_capture_logs"]
     return [
         tool_name if item == "{tool_name}" else item
         for item in _STAGE_FILE_FALLBACK_TOOL_ORDER
@@ -905,9 +946,9 @@ def _stage_operation_suggested_next(
         ]
     if reason == "stage_open_error":
         return [
-            "Run simulation_get_status to confirm the Kit worker is responsive before retrying the stage open.",
-            "Verify the scene URL or path before retrying stage_open.",
-            "Capture WARN/ERROR logs if stage_open keeps failing or timing out.",
+            "Opening may already have changed the Stage; no automatic open retry was performed.",
+            "Inspect simulation_get_status and stage_capture_snapshot, then confirm loading has finished before another stage_open.",
+            "Verify the requested scene path and inspect native WARN/ERROR logs; do not start a log hook during USD loading.",
         ]
     return [
         "Run stage_capture_snapshot and simulation_get_status to confirm the target prim and timeline state.",

@@ -59,17 +59,100 @@ def validate_stage(stage):
         raise RuntimeError("Multiple physics scenes are unsupported; select a compatible stage")
 
 
-def _bounds(prim):
+def _bounds(prim, *, cache=None):
     from pxr import Usd, UsdGeom
 
-    bounds = UsdGeom.BBoxCache(
-        Usd.TimeCode.Default(), [UsdGeom.Tokens.default_, UsdGeom.Tokens.render]
-    ).ComputeWorldBound(prim).ComputeAlignedRange()
+    if not prim:
+        raise ValueError("Missing prim geometry")
+    if cache is None:
+        cache = UsdGeom.BBoxCache(
+            Usd.TimeCode.Default(), [UsdGeom.Tokens.default_, UsdGeom.Tokens.render]
+        )
+    bounds = cache.ComputeWorldBound(prim).ComputeAlignedRange()
     if bounds.IsEmpty() or not all(math.isfinite(v) for v in (*bounds.GetMin(), *bounds.GetMax())):
         raise ValueError(f"No finite geometry at {prim.GetPath()}")
     if max(bounds.GetSize()) <= 0:
         raise ValueError(f"Zero-sized geometry at {prim.GetPath()}")
     return bounds
+
+
+def placement_report(stage, checks):
+    """Read current USD bounds only; never reuse a previous pass or repair geometry."""
+    from pxr import Usd, UsdGeom
+
+    report = {"required": bool(checks), "passed": True, "approximation": "usd_world_aabb", "checks": []}
+    if not checks:
+        return report
+    units = float(UsdGeom.GetStageMetersPerUnit(stage))
+    if not math.isfinite(units) or units <= 0:
+        raise ValueError("Placement requires finite positive stage units")
+
+    for index, check in enumerate(checks):
+        check.validate()
+        subject_cache = UsdGeom.BBoxCache(Usd.TimeCode.Default(), list(check.include_purposes))
+        reference_cache = UsdGeom.BBoxCache(Usd.TimeCode.Default(), list(check.reference_include_purposes))
+
+        def bounds(path, cache):
+            prim = stage.GetPrimAtPath(path)
+            if not prim:
+                raise ValueError(f"Missing placement prim: {path}")
+            box = _bounds(prim, cache=cache)
+            lower = tuple(float(value) * units for value in box.GetMin())
+            upper = tuple(float(value) * units for value in box.GetMax())
+            if not all(math.isfinite(value) for value in (*lower, *upper)):
+                raise ValueError(f"Non-finite metre bounds at {path}")
+            return lower, upper
+
+        references = {}
+        reference_error = None
+        paths = (check.obstacle_prim_paths if check.check == "clearance" else
+                 (check.container_prim_path if check.check == "containment" else check.support_prim_path,))
+        try:
+            for path in paths:
+                references[path] = bounds(path, reference_cache)
+        except (ValueError, RuntimeError) as exc:
+            reference_error = str(exc)
+
+        for subject in check.subject_prim_paths:
+            row = {"index": index, "check": check.check, "subject_prim_path": subject, "passed": False}
+            report["checks"].append(row)
+            try:
+                if reference_error:
+                    raise ValueError(reference_error)
+                lower, upper = bounds(subject, subject_cache)
+                row["subject_bbox_m"] = {"min": lower, "max": upper}
+                if check.check == "clearance":
+                    distances = {
+                        path: math.hypot(*(max(other_min[axis] - upper[axis], lower[axis] - other_max[axis], 0.0)
+                                          for axis in range(3)))
+                        for path, (other_min, other_max) in references.items()
+                    }
+                    distance = min(distances.values())
+                    if not all(math.isfinite(value) for value in distances.values()):
+                        raise ValueError("Non-finite placement distance")
+                    row.update(distances_m=distances, min_distance_m=distance,
+                               min_clearance_m=check.min_clearance_m, passed=distance >= check.min_clearance_m)
+                elif check.check == "containment":
+                    other_min, other_max = references[check.container_prim_path]
+                    axes = ["xyz".index(axis) for axis in check.containment_axes]
+                    row.update(container_prim_path=check.container_prim_path, margin_m=check.margin_m,
+                               containment_axes=check.containment_axes,
+                               passed=all(lower[axis] >= other_min[axis] + check.margin_m and
+                                          upper[axis] <= other_max[axis] - check.margin_m for axis in axes))
+                else:
+                    _, other_max = references[check.support_prim_path]
+                    axis = "xyz".index(check.floor_axis)
+                    gap = lower[axis] - other_max[axis]
+                    row.update(support_prim_path=check.support_prim_path, gap_m=gap,
+                               floor_axis=check.floor_axis, floor_tolerance_m=check.floor_tolerance_m,
+                               passed=abs(gap) <= check.floor_tolerance_m)
+                if not row["passed"]:
+                    row["reason"] = f"{check.check} requirement not satisfied for {subject}"
+            except (ValueError, RuntimeError) as exc:
+                row["reason"] = str(exc)
+            if not row["passed"]:
+                report["passed"] = False
+    return report
 
 
 async def load_payload(stage, url, path, position, *, instanceable=False):
@@ -648,6 +731,19 @@ def _initialize_owned_franka(stage, root, robot, owner):
 
 
 
+def validate_demo_placement(stage, task_id, cfg):
+    """Read-only footprint/reach checks shared by Check Setup and actual Spawn."""
+    validate_stage(stage)
+    if task_id not in TASKS:
+        raise ValueError(f"Unknown task: {task_id}")
+    cfg.validate()
+    if TASKS[task_id].robot == "franka" and math.dist((0, 0, 0), cfg.contact_point) > 0.80:
+        raise ValueError("Contact point exceeds conservative Franka reach")
+    radius = _station_radius(task_id, cfg)
+    _validate_spacing(stage, cfg.origin, radius)
+    return radius
+
+
 async def spawn_demo(stage, root, task_id, cfg, owner):
     from pxr import Gf, Sdf, Usd, UsdGeom, UsdLux, UsdPhysics
 
@@ -666,11 +762,7 @@ async def spawn_demo(stage, root, task_id, cfg, owner):
         raise ValueError("Spawn requires an explicit owner token")
     if stage.GetPrimAtPath(root):
         raise ValueError("Spawn root already exists; existing prims are preserved")
-    if TASKS[task_id].robot == "franka":
-        if math.dist((0, 0, 0), cfg.contact_point) > 0.80:
-            raise ValueError("Contact point exceeds conservative Franka reach")
-    radius = _station_radius(task_id, cfg)
-    _validate_spacing(stage, cfg.origin, radius)
+    radius = validate_demo_placement(stage, task_id, cfg)
     await _shared_support(stage, cfg.origin[2])
     compat.require_safe()
     parent = UsdGeom.Xform.Define(stage, root).GetPrim()
@@ -705,11 +797,67 @@ async def spawn_demo(stage, root, task_id, cfg, owner):
     return robot_path, paths
 
 
+def binding_fixture_count(task_id):
+    if task_id not in TASKS:
+        raise ValueError(f"Unknown task: {task_id}")
+    return 2 if task_id in ("insert_peg", "inspect_clearance") else 1
+
+
+def binding_draft(stage, task_id, configuration, selected_paths, action):
+    """Return an edited draft; never author USD, load assets or create a session.
+
+    Selection is deliberately exact: no ancestor guessing or multi-select ordering.
+    Full binding/ownership/physical prerequisites still belong to Check Setup/Bind.
+    """
+    from pxr import Sdf, Usd, UsdPhysics
+
+    from .catalog import TaskConfig
+
+    cfg = TaskConfig.from_dict(task_id, configuration)
+    draft = dict(configuration)
+    if action == "clear":
+        draft.pop("robot_path", None)
+        draft.pop("fixture_paths", None)
+    elif action == "remove_fixture":
+        if not cfg.fixture_paths:
+            raise ValueError("No fixture in this draft to remove")
+        draft["fixture_paths"] = list(cfg.fixture_paths[:-1])
+    elif action in {"robot", "append_fixture"}:
+        if len(selected_paths) != 1:
+            raise ValueError("Select exactly one prim in the Stage tree")
+        if stage is None:
+            raise ValueError("Open a Stage before using its selection")
+        path = Sdf.Path(selected_paths[0])
+        if not path.IsAbsolutePath() or not path.IsPrimPath() or not str(path).startswith("/World/"):
+            raise ValueError("Select an absolute prim path below /World")
+        prim = stage.GetPrimAtPath(path)
+        if not prim or not prim.IsActive() or not prim.IsDefined() or not prim.IsLoaded():
+            raise ValueError("Selected prim must exist, be active, defined and loaded")
+        if action == "robot":
+            roots = [p for p in Usd.PrimRange(prim) if p.HasAPI(UsdPhysics.ArticulationRootAPI)]
+            if len(roots) != 1:
+                raise ValueError("Select a robot subtree containing exactly one articulation root")
+            draft["robot_path"] = str(path)
+        else:
+            if not cfg.robot_path:
+                raise ValueError("Use Selected Robot before appending fixtures")
+            if len(cfg.fixture_paths) >= binding_fixture_count(task_id):
+                raise ValueError("All fixture slots are filled; remove the last fixture before replacing it")
+            if not prim.HasAPI(UsdPhysics.RigidBodyAPI):
+                raise ValueError("Select the fixture's rigid-body root, not its mesh or parent")
+            draft["fixture_paths"] = [*cfg.fixture_paths, str(path)]
+    else:
+        raise ValueError(f"Unknown binding draft action: {action}")
+    # Validate before the caller updates any UI state; preserve unrelated values.
+    TaskConfig.from_dict(task_id, draft)
+    return draft
+
+
 def validate_binding(stage, robot_path, fixture_paths, task_id, cfg=None):
     from pxr import Sdf, Usd, UsdPhysics
 
     validate_stage(stage)
-    expected = 2 if task_id in ("insert_peg", "inspect_clearance") else 1
+    expected = binding_fixture_count(task_id)
     if task_id not in TASKS or len(fixture_paths) != expected:
         raise ValueError(f"{task_id} requires {expected} ordered fixture paths")
     paths = [Sdf.Path(p) for p in (robot_path, *fixture_paths)]
@@ -774,8 +922,39 @@ def validate_binding(stage, robot_path, fixture_paths, task_id, cfg=None):
                 raise ValueError("Slider spring stiffness must match configuration")
 
 
+def _camera_session_residue(stage, spec):
+    """Recognize, but never edit, the metadata left by hiding Kit camera guides.
+
+    Kit 110 removes the guide reference/geometry but keeps empty ancestor overs
+    and Camera kind=component in the session layer. Only that exact shape is
+    harmless after removing our defining layer. User attributes, composition
+    arcs, typed/defined children and all other metadata still block cleanup.
+    """
+    from pxr import Sdf, UsdGeom
+
+    if spec.layer != stage.GetSessionLayer():
+        return False
+    pending, ancestors, cameras = [spec], [], []
+    while pending:
+        node = pending.pop()
+        if node.specifier != Sdf.SpecifierOver or node.properties:
+            return False
+        keys = set(node.ListInfoKeys())
+        if keys == {"specifier", "kind"}:
+            prim = stage.GetPrimAtPath(node.path)
+            if node.GetInfo("kind") != "component" or not prim or not prim.IsA(UsdGeom.Camera):
+                return False
+            cameras.append(node.path)
+        elif keys != {"specifier"}:
+            return False
+        ancestors.append(node.path)
+        pending.extend(node.nameChildren.values())
+    return bool(cameras) and all(any(camera.HasPrefix(path) for camera in cameras)
+                                for path in ancestors)
+
+
 def delete_owned(stage, root, owner):
-    """Remove exactly one owned station; retain other stations and shared assets."""
+    """Remove one owned station; return True only if session residue is retained."""
     require_stopped()
     if current_stage() != stage:
         return
@@ -794,8 +973,13 @@ def delete_owned(stage, root, owner):
     if len(owners) != 1:
         raise ValueError("Cleanup requires exactly one local defining owner spec")
     owned = owners[0]
-    if len(specs) != 1:
-        raise ValueError("Cleanup refuses foreign or referenced root opinions")
+    residue = [spec for spec in specs if spec != owned]
+    if residue and (len(residue) != 1 or not _camera_session_residue(stage, residue[0])):
+        raise ValueError(
+            "Cleanup refuses foreign or referenced root opinions. "
+            "If camera guides are visible, turn off viewport Show > Cameras and retry; "
+            "other authored opinions require review."
+        )
     if not owned.layer.permissionToEdit:
         raise ValueError("Cleanup owner layer is read-only")
     compat.require_safe()
@@ -807,5 +991,9 @@ def delete_owned(stage, root, owner):
         result = stage.RemovePrim(root)
     if not result:
         raise RuntimeError(f"RemovePrim failed: {root}")
-    if stage.GetPrimAtPath(root):
+    remaining = stage.GetPrimAtPath(root)
+    # Preserved session overs may still compose an undefined prim. They contain
+    # no geometry or attributes and must not be erased as if we authored them.
+    if remaining and (not residue or remaining.IsDefined()):
         raise RuntimeError(f"Owned root remains after RemovePrim: {root}")
+    return bool(residue)

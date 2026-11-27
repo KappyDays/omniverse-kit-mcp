@@ -1,0 +1,123 @@
+apiVersion: isaacsim.validation/v1
+kind: Scenario
+metadata:
+  id: fr3_real_asset_pick_place
+  name: Place and physically transfer a real catalog prop with FR3
+  tags: [manipulation, placement, physics, interaction, isaac]
+spec:
+  defaults: {stepTimeoutSeconds: 120, scenarioTimeoutSeconds: 300, failFast: true}
+  # Caller opens an owned metre/Z-up scene with the actual FR3 and Rubik asset.
+  # Object must already be one dynamic body with valid convex collision and
+  # PhysxContactReportAPI threshold 0. This scenario never substitutes a cube.
+  # Static placement is an AABB gate; native Mesh overlap and swept-path safety
+  # are not certified. Caller owns loading, camera restoration and scene saving.
+  variables:
+    object: /World/Manipulation/Object
+    robot: /World/Manipulation/FR3
+    support: /World/LogisticsPreflight/Ground/Environment/Geometry
+    obstacle_exclusions: []
+    target_position: [2.4, -0.2, 0.03804898558447541]
+    capture_path: null
+  arrange:
+    - id: stop_for_placement
+      module: simulation
+      action: stop
+      args: {}
+    - id: preview_object
+      module: simulation
+      action: stage_place_on_support
+      args: &placement
+        prim_path: ${variables.object}
+        support_prim_path: ${variables.support}
+        obstacle_scope_prim_path: /World
+        obstacle_exclude_prim_paths: ${variables.obstacle_exclusions}
+        horizontal_position_m: [2.4, 0.2]
+        max_obstacle_points: 4000000
+        min_clearance_m: 0.05
+        support_margin_m: 0.02
+        support_gap_m: 0.002
+        dry_run: true
+    - id: apply_object
+      module: simulation
+      action: stage_place_on_support
+      args:
+        <<: *placement
+        dry_run: false
+        preview_step_id: preview_object
+    - id: initialize_physics
+      module: simulation
+      action: play
+      args: {}
+    - id: settle_object
+      module: simulation
+      action: step
+      args: {frames: 30}
+  act:
+    - id: observe_transfer
+      module: physics
+      action: observe_interaction
+      args:
+        body_prim_path: ${variables.object}
+        actor_root_prim_path: ${variables.robot}
+        duration_s: 60
+        timeout_s: 120
+        direction: [0, -1, 0]
+        min_displacement_m: 0.2
+        # Direction-orthogonal drift includes the intended vertical lift.
+        max_lateral_drift_m: 0.4
+        min_contact_force_n: 0.01
+        max_contact_force_n: 50
+        max_final_speed_mps: 0.03
+        max_samples: 6000
+    - id: observation_ready
+      module: job
+      action: status
+      args:
+        source_step_id: observe_transfer
+        expected_status: running
+        min_progress: 0.01
+        poll_interval_s: 0.05
+        max_polls: 100
+    - id: grasp_lift_place
+      module: robot
+      action: run_franka_pick_place
+      args:
+        robot_prim_path: ${variables.robot}
+        object_prim_path: ${variables.object}
+        robot_description: FR3
+        target_position: ${variables.target_position}
+        max_steps: 3000
+        events_dt: [0.008, 0.005, 0.1, 0.1, 0.0025, 0.001, 0.0025, 1, 0.008, 0.08]
+        position_tolerance: 0.05
+        lift_height_tolerance: 0.03
+  assert:
+    - id: physical_transfer_passed
+      module: job
+      action: status
+      args:
+        source_step_id: observe_transfer
+        expected_status: done
+        expected_result: {passed: true, subscriptions_released: true, cleanup_errors: []}
+        poll_interval_s: 0.1
+        max_polls: 600
+    - id: pause_for_capture
+      module: simulation
+      action: pause
+      args: {}
+    - id: frame_result
+      module: viewport
+      action: frame_prims
+      args: {prim_paths: ['${variables.robot}', '${variables.object}']}
+    - id: capture_result
+      module: viewport
+      action: capture_assert
+      args: {output_path: '${variables.capture_path}', overwrite: false}
+  cleanup:
+    - id: cancel_owned_observer
+      module: job
+      action: cancel
+      args: {source_step_id: observe_transfer, allow_missing: true}
+    - id: stop_owned_run
+      module: simulation
+      action: stop
+      args: {}
