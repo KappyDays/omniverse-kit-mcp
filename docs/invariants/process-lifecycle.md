@@ -4,15 +4,15 @@
 For launch differences by profile, see `docs/invariants/multi-app.md`. -->
 # Process Lifecycle — Invariants
 
-All stage / viewport / character / robot / sensor / scenario tools on this MCP server are not actionable until `kit.exe` is started and `GET /validation/v1/health` responds with 200.
-Read this file before calling ProcessModule.
+Before calling ProcessModule, note that Kit can serve HTTP during native initialization.
+Startup waits for HTTP 200 and `app_ready=true` before scene operations. Legacy or custom HTTP 200 responses without the field remain compatible.
 
 ## Tool operation summary
 
 | Tool | movement | normal time |
 |------|------|----------|
 | `kit_app_start` | Launch kit.exe (or attach alive process) + health polling (2 s interval, up to `startup_timeout`) | warm boot 15-30 s cold boot 13-30 s (after stdin DEVNULL fix) |
-| `kit_app_stop` | PID-scoped `taskkill /F /PID <pid> /T` for this instance; hub cleanup only when no other kit.exe remains | ≤10 s |
+| `kit_app_stop` | Windows uses PID-scoped `taskkill /F /PID <pid> /T`; Linux sends SIGTERM to the owned Kit process. | Poll up to 10 s |
 | `kit_app_restart` | stop → `kkr-extensions/.../__pycache__` clear → start | stop + start sum |
 
 ## Restart minimization principle
@@ -72,17 +72,15 @@ Response branch / log_tail interpretation pattern: `docs/runbooks/cold-boot-time
 
 ## startup_timeout default
 
-- Default 120 s (confirmed by user 2026-04-23). Intent: Return quick diagnostic information
-- Even if cold boot (GPU shader cache rebuild) takes 5-10 minutes, after timeout `still_loading` +
-Returns `process_alive=true` → When called again, Branch 2 polling continues.
-- Cold boot after stdin fix is ​​usually 13-30 seconds — 5-10 minute cases are transient.
-(hub orphan/pycache corruption) suspected
+- Default 120 s (confirmed 2026-04-23) gives the caller early diagnostics. On `still_loading` with `process_alive=true`, call start again to continue polling.
+- Cold boot after the stdin fix usually takes 13–30 s. A 5–10 minute boot can reflect a GPU shader cache rebuild, an orphan Hub, or bytecode cache corruption.
 
 ## ROS env automatic setup (prevents silent fail)
 
-`src/omniverse_kit_mcp/modules/process_module.py::_prepare_launch_env` supplies ROS variables and an absolute
-library PATH: ROS2 checks DLLs from its own `bin` directory. Preserve explicit
-ROS/RMW settings; health alone does not prove that ROS2 core/bridge started.
+`_prepare_launch_env` preserves explicit ROS/RMW settings. Windows uses an absolute library PATH because ROS2 checks DLLs from its own `bin` directory.
+On Linux, set `ISAAC_SIM_KIT_EXE`, `ISAAC_SIM_KIT_FILE` and the installed `ROS_DISTRO` (e.g. `jazzy`). The launcher appends the ROS library directory to `LD_LIBRARY_PATH`. Check the bridge separately from health.
+
+Linux recovery matches the native `kit` executable, experience argument and HTTP port in `/proc`. It pins the PID and rechecks the identity before SIGTERM. The service owner manages shared Linux Hub processes.
 
 ## OmniHub orphan warning
 

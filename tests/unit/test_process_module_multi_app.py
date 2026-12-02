@@ -8,12 +8,18 @@ scripts/verify_multi_app.py (Phase 7).
 from __future__ import annotations
 
 import os
+import shutil
+import subprocess
+import sys
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import httpx
 import pytest
 
 from omniverse_kit_mcp.config import AppConfig
+from omniverse_kit_mcp.modules import process_module
 from omniverse_kit_mcp.modules.process_module import ProcessModule, _prepare_launch_env
 
 
@@ -26,6 +32,8 @@ def _isolate_env(monkeypatch, tmp_path):
     would leak into usd-composer cmd).
     """
     monkeypatch.chdir(tmp_path)
+    # The original cases exercise Windows CIM/taskkill and DLL lookup.
+    monkeypatch.setattr(process_module, "sys", SimpleNamespace(platform="win32"))
     for key in (
         "ISAAC_SIM_EXTRA_EXT_IDS",
         "ISAAC_SIM_BASE_URL",
@@ -460,3 +468,103 @@ async def test_start_response_includes_profile_and_instance(monkeypatch):
     assert result["instance_id"] == 2
     assert result["ext_port"] == 8115
     assert result["pid"] == 77777
+
+
+
+def test_linux_ros_keeps_existing_loader_path_and_does_not_change_path(monkeypatch, tmp_path):
+    monkeypatch.setattr(process_module.sys, "platform", "linux")
+    monkeypatch.setenv("ROS_DISTRO", "jazzy")
+    monkeypatch.setenv("RMW_IMPLEMENTATION", "rmw_custom")
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/test/preinstalled")
+    monkeypatch.setenv("PATH", "/test/bin")
+    kit_exe = tmp_path / "kit" / "kit"
+    ros_dir = tmp_path / "exts" / "isaacsim.ros2.core" / "jazzy" / "lib"
+    ros_dir.mkdir(parents=True)
+    monkeypatch.setenv("ISAAC_SIM_KIT_EXE", str(kit_exe))
+    config = AppConfig().isaac_sim_process
+
+    env = _prepare_launch_env(config)
+
+    assert env["PATH"] == "/test/bin"
+    assert env["LD_LIBRARY_PATH"].split(os.pathsep) == ["/test/preinstalled", str(ros_dir)]
+    assert env["RMW_IMPLEMENTATION"] == "rmw_custom"
+    monkeypatch.setenv("LD_LIBRARY_PATH", env["LD_LIBRARY_PATH"])
+    assert _prepare_launch_env(config)["LD_LIBRARY_PATH"] == env["LD_LIBRARY_PATH"]
+
+
+@pytest.mark.asyncio
+async def test_linux_recovers_only_matching_kit_identity_and_stops_owned_process(monkeypatch):
+    monkeypatch.setattr(process_module.sys, "platform", "linux")
+    module = _module_for("isaac-sim", 2)
+    port_flag = "--/exts/omni.services.transport.server.http/port=8112"
+    expected = module._expected_kit_file_name()
+    wrong_arg = {"ProcessId": 301, "Argv": ["kit", expected, "--other-port=8112"]}
+    right = {"ProcessId": 302, "Argv": ["kit", "/path with spaces/" + expected, port_flag]}
+    other_profile = {"ProcessId": 303, "Argv": ["kit", "another.kit", port_flag]}
+    rows = [wrong_arg, right]
+    monkeypatch.setattr(module, "_query_kit_process_rows", lambda **kwargs: rows)
+
+    assert await module._resolve_instance_pid() == 302
+    rows[:] = [wrong_arg, other_profile]
+    assert await module._resolve_instance_pid() is None
+    rows[:] = [{"ProcessId": 304, "Argv": ["kit", "--load", expected, port_flag]}]
+    assert await module._resolve_instance_pid() is None
+    rows[:] = [{"ProcessId": 305, "Argv": ["kit", expected, port_flag, port_flag + "0"]}]
+    assert await module._resolve_instance_pid() is None
+
+    proc = MagicMock()
+    proc.pid = right["ProcessId"]
+    proc.poll.side_effect = [None, 0]
+    module._process = proc
+    monkeypatch.setattr(process_module.asyncio, "sleep", lambda *_: _async_none())
+    result = await module.stop()
+    assert result["ok"] and result["pid"] == 302 and result["status"] == "stopped"
+    proc.terminate.assert_called_once_with()
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="requires procfs and Linux pidfds")
+def test_linux_recovered_stop_rechecks_identity_before_signalling(monkeypatch, tmp_path):
+    monkeypatch.setattr(process_module.sys, "platform", "linux")
+    executable = tmp_path / "kit"
+    shutil.copy2(sys.executable, executable)
+    experience = tmp_path / "scratch experience.kit"
+    experience.write_text("import time\ntime.sleep(60)\n", encoding="utf-8")
+    with subprocess.Popen([
+        executable, experience, "--/exts/omni.services.transport.server.http/port=8112",
+    ]) as child:
+        try:
+            with pytest.raises(ProcessLookupError):
+                process_module._terminate_linux_kit(child.pid, "other.kit", 8112)
+            with pytest.raises(ProcessLookupError):
+                process_module._terminate_linux_kit(child.pid, experience.name, 8111)
+            assert child.poll() is None
+            process_module._terminate_linux_kit(child.pid, experience.name, 8112)
+            assert child.wait(timeout=5) == -process_module.signal.SIGTERM
+        finally:
+            child.kill()
+
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("http_status", "body", "expected"),
+    [
+        (200, '{"app_ready": false}', False),
+        (200, '{"app_ready": null}', False),
+        (200, '{"app_ready": 1}', False),
+        (200, '{"app_ready": true}', True),
+        (200, '{"ok": true}', True),
+        (200, "legacy health check", True),
+        (503, '{"app_ready": true}', False),
+    ],
+)
+async def test_health_waits_for_native_app_when_reported(monkeypatch, http_status, body, expected):
+    module = _module_for("isaac-sim", 2)
+    real_client = httpx.AsyncClient
+    transport = httpx.MockTransport(lambda request: httpx.Response(http_status, text=body))
+    monkeypatch.setattr(
+        process_module.httpx,
+        "AsyncClient",
+        lambda **kwargs: real_client(transport=transport, **kwargs),
+    )
+    assert await module._check_health() is expected

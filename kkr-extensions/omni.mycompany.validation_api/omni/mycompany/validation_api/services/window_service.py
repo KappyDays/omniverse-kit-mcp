@@ -26,95 +26,96 @@ _OUTPUT_DIR = os.path.join(tempfile.gettempdir(), "validation_api_captures")
 # ---------------------------------------------------------------------------
 # Win32 bindings
 # ---------------------------------------------------------------------------
-_user32 = ctypes.WinDLL("user32", use_last_error=True)
-_gdi32 = ctypes.WinDLL("gdi32", use_last_error=True)
-_kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+if os.name == "nt":
+    _user32 = ctypes.WinDLL("user32", use_last_error=True)
+    _gdi32 = ctypes.WinDLL("gdi32", use_last_error=True)
+    _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 
-# Explicit signatures — Windows expects correct LONG_PTR widths on x64
-_ENUM_WINDOWS_PROC = ctypes.WINFUNCTYPE(ctypes.c_bool, wt.HWND, wt.LPARAM)
+    # Explicit signatures — Windows expects correct LONG_PTR widths on x64
+    _ENUM_WINDOWS_PROC = ctypes.WINFUNCTYPE(ctypes.c_bool, wt.HWND, wt.LPARAM)
 
-_user32.EnumWindows.argtypes = [_ENUM_WINDOWS_PROC, wt.LPARAM]
-_user32.EnumWindows.restype = ctypes.c_bool
-_user32.IsWindowVisible.argtypes = [wt.HWND]
-_user32.IsWindowVisible.restype = ctypes.c_bool
-_user32.GetWindowTextLengthW.argtypes = [wt.HWND]
-_user32.GetWindowTextLengthW.restype = ctypes.c_int
-_user32.GetWindowTextW.argtypes = [wt.HWND, wt.LPWSTR, ctypes.c_int]
-_user32.GetWindowTextW.restype = ctypes.c_int
-_user32.GetClassNameW.argtypes = [wt.HWND, wt.LPWSTR, ctypes.c_int]
-_user32.GetClassNameW.restype = ctypes.c_int
-_user32.GetWindowThreadProcessId.argtypes = [wt.HWND, ctypes.POINTER(wt.DWORD)]
-_user32.GetWindowThreadProcessId.restype = wt.DWORD
-_user32.GetWindowRect.argtypes = [wt.HWND, ctypes.POINTER(wt.RECT)]
-_user32.GetWindowRect.restype = ctypes.c_bool
-_user32.GetClientRect.argtypes = [wt.HWND, ctypes.POINTER(wt.RECT)]
-_user32.GetClientRect.restype = ctypes.c_bool
-_user32.GetWindowDC.argtypes = [wt.HWND]
-_user32.GetWindowDC.restype = wt.HDC
-_user32.GetDC.argtypes = [wt.HWND]
-_user32.GetDC.restype = wt.HDC
-_user32.ReleaseDC.argtypes = [wt.HWND, wt.HDC]
-_user32.ReleaseDC.restype = ctypes.c_int
-_user32.PrintWindow.argtypes = [wt.HWND, wt.HDC, ctypes.c_uint]
-_user32.PrintWindow.restype = ctypes.c_bool
-_user32.GetForegroundWindow.restype = wt.HWND
-_user32.SetForegroundWindow.argtypes = [wt.HWND]
-_user32.SetForegroundWindow.restype = ctypes.c_bool
-_user32.BringWindowToTop.argtypes = [wt.HWND]
-_user32.BringWindowToTop.restype = ctypes.c_bool
-_user32.ShowWindow.argtypes = [wt.HWND, ctypes.c_int]
-_user32.ShowWindow.restype = ctypes.c_bool
-_user32.IsIconic.argtypes = [wt.HWND]
-_user32.IsIconic.restype = ctypes.c_bool
-
-
-# WINDOWPLACEMENT — needed to detect whether a minimized window should be
-# restored to its prior MAXIMIZED state vs the smaller "normal" windowed size.
-# SW_RESTORE alone always returns a maximized-then-minimized window to "normal",
-# which surprised the user (their full-screen Kit shrank after auto-restore).
-class _POINT(ctypes.Structure):
-    _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
+    _user32.EnumWindows.argtypes = [_ENUM_WINDOWS_PROC, wt.LPARAM]
+    _user32.EnumWindows.restype = ctypes.c_bool
+    _user32.IsWindowVisible.argtypes = [wt.HWND]
+    _user32.IsWindowVisible.restype = ctypes.c_bool
+    _user32.GetWindowTextLengthW.argtypes = [wt.HWND]
+    _user32.GetWindowTextLengthW.restype = ctypes.c_int
+    _user32.GetWindowTextW.argtypes = [wt.HWND, wt.LPWSTR, ctypes.c_int]
+    _user32.GetWindowTextW.restype = ctypes.c_int
+    _user32.GetClassNameW.argtypes = [wt.HWND, wt.LPWSTR, ctypes.c_int]
+    _user32.GetClassNameW.restype = ctypes.c_int
+    _user32.GetWindowThreadProcessId.argtypes = [wt.HWND, ctypes.POINTER(wt.DWORD)]
+    _user32.GetWindowThreadProcessId.restype = wt.DWORD
+    _user32.GetWindowRect.argtypes = [wt.HWND, ctypes.POINTER(wt.RECT)]
+    _user32.GetWindowRect.restype = ctypes.c_bool
+    _user32.GetClientRect.argtypes = [wt.HWND, ctypes.POINTER(wt.RECT)]
+    _user32.GetClientRect.restype = ctypes.c_bool
+    _user32.GetWindowDC.argtypes = [wt.HWND]
+    _user32.GetWindowDC.restype = wt.HDC
+    _user32.GetDC.argtypes = [wt.HWND]
+    _user32.GetDC.restype = wt.HDC
+    _user32.ReleaseDC.argtypes = [wt.HWND, wt.HDC]
+    _user32.ReleaseDC.restype = ctypes.c_int
+    _user32.PrintWindow.argtypes = [wt.HWND, wt.HDC, ctypes.c_uint]
+    _user32.PrintWindow.restype = ctypes.c_bool
+    _user32.GetForegroundWindow.restype = wt.HWND
+    _user32.SetForegroundWindow.argtypes = [wt.HWND]
+    _user32.SetForegroundWindow.restype = ctypes.c_bool
+    _user32.BringWindowToTop.argtypes = [wt.HWND]
+    _user32.BringWindowToTop.restype = ctypes.c_bool
+    _user32.ShowWindow.argtypes = [wt.HWND, ctypes.c_int]
+    _user32.ShowWindow.restype = ctypes.c_bool
+    _user32.IsIconic.argtypes = [wt.HWND]
+    _user32.IsIconic.restype = ctypes.c_bool
 
 
-class _WINDOWPLACEMENT(ctypes.Structure):
-    _fields_ = [
-        ("length", ctypes.c_uint),
-        ("flags", ctypes.c_uint),
-        ("showCmd", ctypes.c_uint),
-        ("ptMinPosition", _POINT),
-        ("ptMaxPosition", _POINT),
-        ("rcNormalPosition", wt.RECT),
+    # WINDOWPLACEMENT — needed to detect whether a minimized window should be
+    # restored to its prior MAXIMIZED state vs the smaller "normal" windowed size.
+    # SW_RESTORE alone always returns a maximized-then-minimized window to "normal",
+    # which surprised the user (their full-screen Kit shrank after auto-restore).
+    class _POINT(ctypes.Structure):
+        _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
+
+
+    class _WINDOWPLACEMENT(ctypes.Structure):
+        _fields_ = [
+            ("length", ctypes.c_uint),
+            ("flags", ctypes.c_uint),
+            ("showCmd", ctypes.c_uint),
+            ("ptMinPosition", _POINT),
+            ("ptMaxPosition", _POINT),
+            ("rcNormalPosition", wt.RECT),
+        ]
+
+
+    _user32.GetWindowPlacement.argtypes = [wt.HWND, ctypes.POINTER(_WINDOWPLACEMENT)]
+    _user32.GetWindowPlacement.restype = ctypes.c_bool
+
+    _WPF_RESTORETOMAXIMIZED = 0x0002
+    _SW_SHOWMAXIMIZED = 3
+
+    _gdi32.CreateCompatibleDC.argtypes = [wt.HDC]
+    _gdi32.CreateCompatibleDC.restype = wt.HDC
+    _gdi32.CreateCompatibleBitmap.argtypes = [wt.HDC, ctypes.c_int, ctypes.c_int]
+    _gdi32.CreateCompatibleBitmap.restype = wt.HBITMAP
+    _gdi32.SelectObject.argtypes = [wt.HDC, wt.HGDIOBJ]
+    _gdi32.SelectObject.restype = wt.HGDIOBJ
+    _gdi32.DeleteObject.argtypes = [wt.HGDIOBJ]
+    _gdi32.DeleteObject.restype = ctypes.c_bool
+    _gdi32.DeleteDC.argtypes = [wt.HDC]
+    _gdi32.DeleteDC.restype = ctypes.c_bool
+    _gdi32.BitBlt.argtypes = [
+        wt.HDC, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+        wt.HDC, ctypes.c_int, ctypes.c_int, wt.DWORD,
     ]
+    _gdi32.BitBlt.restype = ctypes.c_bool
+    _gdi32.GetDIBits.argtypes = [
+        wt.HDC, wt.HBITMAP, ctypes.c_uint, ctypes.c_uint,
+        ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint,
+    ]
+    _gdi32.GetDIBits.restype = ctypes.c_int
 
-
-_user32.GetWindowPlacement.argtypes = [wt.HWND, ctypes.POINTER(_WINDOWPLACEMENT)]
-_user32.GetWindowPlacement.restype = ctypes.c_bool
-
-_WPF_RESTORETOMAXIMIZED = 0x0002
-_SW_SHOWMAXIMIZED = 3
-
-_gdi32.CreateCompatibleDC.argtypes = [wt.HDC]
-_gdi32.CreateCompatibleDC.restype = wt.HDC
-_gdi32.CreateCompatibleBitmap.argtypes = [wt.HDC, ctypes.c_int, ctypes.c_int]
-_gdi32.CreateCompatibleBitmap.restype = wt.HBITMAP
-_gdi32.SelectObject.argtypes = [wt.HDC, wt.HGDIOBJ]
-_gdi32.SelectObject.restype = wt.HGDIOBJ
-_gdi32.DeleteObject.argtypes = [wt.HGDIOBJ]
-_gdi32.DeleteObject.restype = ctypes.c_bool
-_gdi32.DeleteDC.argtypes = [wt.HDC]
-_gdi32.DeleteDC.restype = ctypes.c_bool
-_gdi32.BitBlt.argtypes = [
-    wt.HDC, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
-    wt.HDC, ctypes.c_int, ctypes.c_int, wt.DWORD,
-]
-_gdi32.BitBlt.restype = ctypes.c_bool
-_gdi32.GetDIBits.argtypes = [
-    wt.HDC, wt.HBITMAP, ctypes.c_uint, ctypes.c_uint,
-    ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint,
-]
-_gdi32.GetDIBits.restype = ctypes.c_int
-
-_kernel32.GetCurrentProcessId.restype = wt.DWORD
+    _kernel32.GetCurrentProcessId.restype = wt.DWORD
 
 
 class _BITMAPINFOHEADER(ctypes.Structure):
@@ -665,6 +666,8 @@ class WindowService:
 
     async def list_windows(self) -> dict[str, Any]:
         """Enumerate visible top-level windows owned by kit.exe. Useful for debugging."""
+        if os.name != "nt":
+            raise NotImplementedError("Native Kit window enumeration is only available on Windows.")
         my_pid = _kernel32.GetCurrentProcessId()
         found: list[dict] = []
 
@@ -695,6 +698,8 @@ class WindowService:
 
     async def capture(self, request: dict[str, Any]) -> dict[str, Any]:
         """Capture the full Kit application window."""
+        if os.name != "nt":
+            raise NotImplementedError("Native Kit window capture is only available on Windows. Use viewport_capture for renders.")
         import asyncio
         import omni.kit.app  # lazy
 

@@ -73,6 +73,38 @@ Follow the existing live-worker and process-lifecycle invariants.
 Preview/RC installation, GPU driver or OS changes, paid services, new account
 or license consent, and Git staging/commit/push/PR remain outside this approval.
 
+### Spark ARM64 integration review — 2026-12-02
+
+The Spark and Windows checkouts shared base `5b0cd669`. The review branch
+`codex/spark-arm64-review` selected changes from 9 modified and 66 untracked
+non-ignored files in the Spark checkout.
+
+- Accepted Linux Kit discovery, owned shutdown and recovery, and the ROS loader
+  path. Recovery checks the executable, experience and a single HTTP port
+  argument before signalling a pinned process. See [process lifecycle](docs/invariants/process-lifecycle.md).
+- Accepted native Kit readiness with legacy endpoint compatibility, and Windows
+  binding isolation so Linux can load the validation bridge. Native window
+  list/capture use the existing MCP capability error on unsupported hosts.
+- Deferred the OpenCode Golden dispatcher, its prior-review test and the
+  related script/workspace guidance. The runner expects instance-local
+  `opencode.jsonc`, a registered OpenCode service and a specific vision model.
+  The required workspace configuration was absent from the reviewed checkout.
+- Left the four model comparison scripts, 59 raw experiment files and the
+  detailed host operations/model notes with the experiment. Those fixtures and
+  timings compare local models; they provide no portable product regression.
+
+The selected source passed 36 focused tests on Spark ARM64, including real
+process recovery, and an offline Kit-bundled FastAPI probe of the health and
+native-window routes. Readiness was simulated in that probe. On Windows the
+native window service also loaded and enumerated successfully.
+The Windows suite passed (2,881 passed, 16 skipped) with the two packaged
+Markdown guides in their committed LF form. A CRLF checkout reproduced a
+wheel-resource text comparison failure. Lock, mypy, catalog, wheel, dependency
+audit and code lint checks passed. Repository-wide Ruff still reported 382
+findings in 40 unchanged historical artifact files.
+The source checkout's earlier Golden recorded 36 steps and 512 LiDAR points.
+A fresh full Kit run on the integrated commit remains a separate live check.
+
 ### Resumed execution objective — 2026-11-09
 
 #### User refinement: measured placement and physical robot interaction

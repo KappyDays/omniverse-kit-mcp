@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from omniverse_kit_mcp.exceptions import CapabilityNotSupportedError
 from omniverse_kit_mcp.modules.window_module import WindowModule
 from omniverse_kit_mcp.types.common import ModuleName, OperationMeta
 from omniverse_kit_mcp.types.window import WindowCaptureRequest
@@ -79,6 +80,17 @@ async def test_list_windows(window_module, meta):
     assert result.data.pid == 1234
     assert result.data.count == 1
     assert result.data.windows[0].class_name == "GLFW30"
+
+
+@pytest.mark.asyncio
+async def test_native_window_unavailable_reaches_mcp(window_module, mock_client, meta):
+    async def unsupported(*args):
+        raise CapabilityNotSupportedError({"message": "Native Kit windows require Windows"})
+
+    mock_client.window_capture = mock_client.window_list = unsupported
+    capture = await window_module.capture(meta, WindowCaptureRequest())
+    listing = await window_module.list_windows(meta)
+    assert capture.error_code == listing.error_code == "CAPABILITY_NOT_SUPPORTED"
 
 
 @pytest.mark.asyncio
