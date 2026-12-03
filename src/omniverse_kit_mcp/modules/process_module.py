@@ -20,8 +20,11 @@ import json
 import logging
 import os
 import re
+import shlex
 import shutil
+import signal
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -37,6 +40,7 @@ logger = logging.getLogger(__name__)
 # Redirect kit.exe stdout/stderr here so the OS pipe buffer never blocks startup.
 _STARTUP_LOG_DIR = Path(tempfile.gettempdir()) / "omniverse_kit_mcp"
 _STARTUP_LOG_TTL_SECONDS = 7 * 24 * 3600  # 7 days
+_KIT_HTTP_PORT_ARG = "--/exts/omni.services.transport.server.http/port="
 _PORT_RE = re.compile(r"port=(\d+)")
 _APP_RE = re.compile(r"apps[\\/]([\w.\-]+)\.kit", re.IGNORECASE)
 
@@ -100,7 +104,7 @@ class ProcessModule:
 
         port_process = await self._resolve_port_process_info()
         if port_process is not None and not self._profile_matches_command_line(
-            port_process["command_line"]
+            port_process["command_line"], port_process["kit_file"]
         ):
             return {
                 "ok": False,
@@ -143,7 +147,7 @@ class ProcessModule:
                 # Force Extension REST port — prevents allow_port_range
                 # fallback (8000-8100 random) that would leave MCP client
                 # talking to the wrong kit.exe instance.
-                f"--/exts/omni.services.transport.server.http/port={cfg.ext_port}",
+                f"{_KIT_HTTP_PORT_ARG}{cfg.ext_port}",
                 # The validation API includes an elevated arbitrary-Python route.
                 # Never expose it on LAN interfaces by default.
                 "--/exts/omni.services.transport.server.http/host=127.0.0.1",
@@ -284,13 +288,24 @@ class ProcessModule:
 
         if was_running and pid_to_kill is not None:
             try:
-                await asyncio.to_thread(
-                    subprocess.run,
-                    ["cmd", "/c", "taskkill", "/F", "/PID", str(pid_to_kill), "/T"],
-                    capture_output=True,
-                    text=True,
-                    timeout=10,
-                )
+                if sys.platform == "linux":
+                    if self._process is not None:
+                        self._process.terminate()
+                    else:
+                        await asyncio.to_thread(
+                            _terminate_linux_kit, pid_to_kill,
+                            self._expected_kit_file_name(), self._config.ext_port,
+                        )
+                else:
+                    await asyncio.to_thread(
+                        subprocess.run,
+                        ["cmd", "/c", "taskkill", "/F", "/PID", str(pid_to_kill), "/T"],
+                        capture_output=True,
+                        text=True,
+                        timeout=10,
+                    )
+            except ProcessLookupError:
+                pass  # Kit exited before the stop signal was delivered.
             except Exception as e:  # noqa: BLE001
                 return {"ok": False, "status": "error", "message": str(e)}
 
@@ -346,21 +361,20 @@ class ProcessModule:
 
         Per-instance fields:
           - ``pid``: int
-          - ``command_line``: str (full Win32 CommandLine)
-          - ``start_time_utc``: ISO8601 string (CIM ``CreationDate``)
+          - ``command_line``: str (Windows command line or quoted Linux argv)
+          - ``start_time_utc``: ISO8601 string on Windows, None on Linux
           - ``ext_port``: int | None — parsed from ``port=<N>`` substring
           - ``app_profile``: str | None — last ``apps/<name>.kit`` segment
-          - ``is_this_mcp_instance``: bool — ``ext_port`` matches
-            ``self._config.ext_port`` (the server processing this call)
+          - ``is_this_mcp_instance``: bool — port and profile both match
 
-        Windows-only (PowerShell + Win32_Process). On non-Windows hosts
-        returns ``{ok: false, status: "unsupported_platform"}``.
+        Uses Win32_Process on Windows and /proc on Linux. Start time is
+        populated by Win32_Process.
         """
-        if os.name != "nt":
+        if sys.platform not in {"win32", "linux"}:
             return {
                 "ok": False,
                 "status": "unsupported_platform",
-                "message": "list_kit_instances requires Windows (PowerShell Win32_Process).",
+                "message": "list_kit_instances requires Windows or Linux.",
                 "instances": [],
             }
 
@@ -380,11 +394,9 @@ class ProcessModule:
         instances: list[dict[str, Any]] = []
         for row in rows:
             cmd = row.get("CommandLine") or ""
-            port_m = _PORT_RE.search(cmd)
-            app_m = _APP_RE.search(cmd)
-            ext_port = int(port_m.group(1)) if port_m else None
-            app_profile = app_m.group(1) if app_m else None
-            profile_matches = self._profile_matches_command_line(cmd)
+            ext_port, kit_file = _kit_process_identity(row)
+            app_profile = Path(kit_file).stem if kit_file else None
+            profile_matches = self._profile_matches_command_line(cmd, kit_file)
             instances.append(
                 {
                     "pid": int(row["ProcessId"]) if row.get("ProcessId") is not None else None,
@@ -392,7 +404,7 @@ class ProcessModule:
                     "start_time_utc": row.get("StartTimeUtc"),
                     "ext_port": ext_port,
                     "app_profile": app_profile,
-                    "kit_file": f"{app_profile}.kit" if app_profile else None,
+                    "kit_file": kit_file,
                     "profile_matches": profile_matches,
                     "is_this_mcp_instance": ext_port == my_port and profile_matches,
                 }
@@ -444,7 +456,9 @@ class ProcessModule:
         port_process = await self._resolve_port_process_info()
         if port_process is None:
             return None
-        if not self._profile_matches_command_line(port_process["command_line"]):
+        if not self._profile_matches_command_line(
+            port_process["command_line"], port_process.get("kit_file")
+        ):
             return None
         return port_process
 
@@ -453,21 +467,24 @@ class ProcessModule:
             rows = await asyncio.to_thread(self._query_kit_process_rows, timeout=5)
             for row in rows:
                 cmd = row.get("CommandLine") or ""
-                port_m = _PORT_RE.search(cmd)
-                if not port_m or int(port_m.group(1)) != self._config.ext_port:
+                port, kit_file = _kit_process_identity(row)
+                if port != self._config.ext_port:
                     continue
-                app_m = _APP_RE.search(cmd)
-                kit_stem = app_m.group(1) if app_m else None
                 return {
                     "pid": int(row["ProcessId"]),
                     "command_line": cmd,
-                    "kit_file": f"{kit_stem}.kit" if kit_stem else None,
+                    "kit_file": kit_file,
                 }
             return None
         except Exception:  # noqa: BLE001 — best-effort probe
             return None
 
     def _query_kit_process_rows(self, *, timeout: float) -> list[dict[str, Any]]:
+        if sys.platform == "linux":
+            return [
+                row for path in Path("/proc").iterdir()
+                if path.name.isdecimal() and (row := _read_linux_kit_process(path)) is not None
+            ]
         ps_script = (
             "Get-CimInstance Win32_Process -Filter \"Name='kit.exe'\" "
             "| Select-Object ProcessId, CommandLine, "
@@ -489,7 +506,11 @@ class ProcessModule:
     def _expected_kit_file_name(self) -> str:
         return Path(self._config.effective_kit_file.replace("\\", "/")).name
 
-    def _profile_matches_command_line(self, command_line: str) -> bool:
+    def _profile_matches_command_line(
+        self, command_line: str, kit_file: str | None = None
+    ) -> bool:
+        if sys.platform == "linux":
+            return kit_file == self._expected_kit_file_name()
         expected = self._expected_kit_file_name().lower()
         return expected in command_line.replace("\\", "/").lower()
 
@@ -501,6 +522,12 @@ class ProcessModule:
         recovery — self._process is None but kit is still running).
         """
         if self._process is not None and self._process.pid is not None:
+            if sys.platform == "linux":
+                if self._process.poll() is None:
+                    return True
+                self._process = None
+                self._close_stdout_handle()
+                return (await self._resolve_instance_pid()) is not None
             try:
                 result = await asyncio.to_thread(
                     subprocess.run,
@@ -529,7 +556,13 @@ class ProcessModule:
                 health_url = f"http://127.0.0.1:{self._config.ext_port}/validation/v1/health"
             async with httpx.AsyncClient(timeout=3.0) as client:
                 resp = await client.get(health_url)
-                return resp.status_code == 200
+                if resp.status_code != 200:
+                    return False
+                try:
+                    payload = resp.json()
+                except ValueError:
+                    return True  # A configured legacy health endpoint can return plain text.
+                return not isinstance(payload, dict) or payload.get("app_ready", True) is True
         except Exception:
             return False
 
@@ -573,6 +606,8 @@ class ProcessModule:
 
     async def _cleanup_orphan_hub(self) -> None:
         """Remove stale Hub files only when both Kit and its shared daemon are absent."""
+        if sys.platform != "win32":
+            return  # The shared Linux Hub is managed by its service owner.
         try:
             result = await asyncio.to_thread(
                 subprocess.run,
@@ -597,6 +632,59 @@ class ProcessModule:
             return
 
         await asyncio.to_thread(_cleanup_hub_temp_files)
+
+
+def _read_linux_kit_process(path: Path) -> dict[str, Any] | None:
+    try:
+        if Path(os.readlink(path / "exe")).name != "kit":
+            return None
+        args = os.fsdecode((path / "cmdline").read_bytes()).rstrip("\0").split("\0")
+    except OSError:  # Process exited or its details are restricted to its owner.
+        return None
+    if not args or not args[0]:
+        return None
+    return {"ProcessId": int(path.name), "CommandLine": shlex.join(args), "Argv": args}
+
+
+def _kit_process_identity(row: dict[str, Any]) -> tuple[int | None, str | None]:
+    args = row.get("Argv")
+    if args is not None:
+        # Managed launches pass the experience as argv[1]. A later .kit option
+        # value or an ambiguous port override cannot establish ownership.
+        ports = [
+            arg.removeprefix(_KIT_HTTP_PORT_ARG) for arg in args
+            if arg.startswith(_KIT_HTTP_PORT_ARG)
+        ]
+        port = int(ports[0]) if len(ports) == 1 and ports[0].isdecimal() else None
+        experience = args[1] if len(args) > 1 else ""
+        kit_file = (
+            Path(experience).name
+            if experience.endswith(".kit") and not experience.startswith("-") else None
+        )
+        return port, kit_file
+
+    command = row.get("CommandLine") or ""
+    port_match = _PORT_RE.search(command)
+    app_match = _APP_RE.search(command)
+    return (
+        int(port_match.group(1)) if port_match else None,
+        f"{app_match.group(1)}.kit" if app_match else None,
+    )
+
+
+def _terminate_linux_kit(pid: int, kit_file: str, port: int) -> None:
+    # A pidfd keeps the signal bound to the inspected process even if the PID
+    # number is reused while recovering an instance after an MCP restart.
+    if sys.platform != "linux":
+        raise NotImplementedError("Kit process recovery with pidfd requires Linux")
+    fd = os.pidfd_open(pid)
+    try:
+        row = _read_linux_kit_process(Path("/proc") / str(pid))
+        if row is None or _kit_process_identity(row) != (port, kit_file):
+            raise ProcessLookupError(pid)
+        signal.pidfd_send_signal(fd, signal.SIGTERM)
+    finally:
+        os.close(fd)
 
 
 def _sweep_old_logs() -> int:
@@ -651,7 +739,7 @@ def _prepare_launch_env(cfg: IsaacSimProcessConfig) -> dict[str, str]:
             env.pop(var, None)
         return env
 
-    bundled_windows_ros = os.name == "nt" and not env.get("ROS_DISTRO")
+    bundled_windows_ros = sys.platform == "win32" and not env.get("ROS_DISTRO")
     env.setdefault("ROS_DISTRO", _DEFAULT_ROS_DISTRO)
     env.setdefault("RMW_IMPLEMENTATION", _DEFAULT_RMW_IMPLEMENTATION)
 
@@ -660,7 +748,8 @@ def _prepare_launch_env(cfg: IsaacSimProcessConfig) -> dict[str, str]:
     isaac_sim_root = Path(cfg.effective_kit_exe).resolve().parent.parent
     ros_lib = _resolve_ros_lib_dir(isaac_sim_root, env["ROS_DISTRO"])
     if ros_lib.is_dir():
-        current_path = env.get("PATH", "")
+        loader_path = "LD_LIBRARY_PATH" if sys.platform == "linux" else "PATH"
+        current_path = env.get(loader_path, "")
         ros_lib_str = str(ros_lib)
         if bundled_windows_ros:
             # Windows searches PATH in order. An unrelated ROS DLL earlier in
@@ -676,7 +765,7 @@ def _prepare_launch_env(cfg: IsaacSimProcessConfig) -> dict[str, str]:
                 prefixes.append(bundled_prefix)
             env["AMENT_PREFIX_PATH"] = os.pathsep.join(prefixes)
         elif ros_lib_str not in current_path.split(os.pathsep):
-            env["PATH"] = (
+            env[loader_path] = (
                 f"{current_path}{os.pathsep}{ros_lib_str}" if current_path else ros_lib_str
             )
     else:

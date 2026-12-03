@@ -15,11 +15,9 @@ and acceptance criteria for switching the default runtime.
 
 ### Active runtime upgrade and improvement queue — 2026-12-02
 
-The user authorized upgrading the Windows MCP runtimes, accepting the NVIDIA
-terms required for the Composer build, and continuing project improvements.
-The active working copy is the project root on `main`. The published Spark
-review is a separate branch. Prioritize the following outcomes in order and
-update each from measured results.
+The December upgrade covers the Windows MCP runtimes and their validated workflows.
+The release on `main` also integrates the reviewed Spark Linux lifecycle changes
+from `07fbc42f`. Windows and Spark validation scopes are recorded separately.
 
 - [x] Boot Isaac 6.2.0 (Kit 110.4.0) and complete the 36-step NovaCarter
   golden workflow. The LiDAR query returned its limit of 512 points. All nine
@@ -124,7 +122,7 @@ update each from measured results.
 
 Host scope: the upgrade above applies to the Windows workstation. The Spark ARM64
 checkout had no existing app manifest at its configured paths during the read-only
-check. The earlier published Spark review remains at `07fbc42f`.
+check. The Spark review and its validation limits are recorded below.
 
 Work stopped after the log-hook milestone at the user's request. The unchecked
 items remain available for a future session.
@@ -145,6 +143,16 @@ facts and the Kit stdin-deadlock, cold-boot timeout and USD-load deadlock guides
 
 [Runtime acceptance and inspected captures](docs/artifacts/kit-upgrade-2026-12-02/acceptance.json)
 · [Phase E–H baseline and retest measurements](docs/artifacts/kit-upgrade-2026-12-02/integration.json)
+
+**Publication verification, 2026-12-03.** The combined Windows and Spark code
+passed 2,941 Windows tests. The two skips cover the Linux pidfd test and an
+optional historical report. On Ubuntu x86_64, 37 lifecycle and window tests
+passed, with the Windows DLL-order test skipped. The real pidfd recovery test
+also passed twice in isolation after the test child signalled startup.
+A fresh Windows workspace exposed 161 tools and started Isaac Sim 6.2.0 Full GUI
+on Kit 110.4.0. Native readiness took 61.175 s, the ROS bridge started, and the
+Kit log recorded 11 warnings and zero errors. Shutdown released the owned port.
+The December 2 measurements above cover the asset, physics and rendering runs.
 
 ### Product direction and goal
 
@@ -205,6 +213,38 @@ work, user Stages, external processes, and shared configuration ownership.
 Follow the existing live-worker and process-lifecycle invariants.
 Preview/RC installation, GPU driver or OS changes, paid services, new account
 or license consent, and Git staging/commit/push/PR remain outside this approval.
+
+### Spark ARM64 integration review — 2026-12-02
+
+The Spark and Windows checkouts shared base `5b0cd669`. The review branch
+`codex/spark-arm64-review` selected changes from 9 modified and 66 untracked
+non-ignored files in the Spark checkout.
+
+- Accepted Linux Kit discovery, owned shutdown and recovery, and the ROS loader
+  path. Recovery checks the executable, experience and a single HTTP port
+  argument before signalling a pinned process. See [process lifecycle](docs/invariants/process-lifecycle.md).
+- Accepted native Kit readiness with legacy endpoint compatibility, and Windows
+  binding isolation so Linux can load the validation bridge. Native window
+  list/capture use the existing MCP capability error on unsupported hosts.
+- Deferred the OpenCode Golden dispatcher, its prior-review test and the
+  related script/workspace guidance. The runner expects instance-local
+  `opencode.jsonc`, a registered OpenCode service and a specific vision model.
+  The required workspace configuration was absent from the reviewed checkout.
+- Left the four model comparison scripts, 59 raw experiment files and the
+  detailed host operations/model notes with the experiment. Those fixtures and
+  timings compare local models; they provide no portable product regression.
+
+The selected source passed 36 focused tests on Spark ARM64, including real
+process recovery, and an offline Kit-bundled FastAPI probe of the health and
+native-window routes. Readiness was simulated in that probe. On Windows the
+native window service also loaded and enumerated successfully.
+The Windows suite passed (2,881 passed, 16 skipped) with the two packaged
+Markdown guides in their committed LF form. A CRLF checkout reproduced a
+wheel-resource text comparison failure. Lock, mypy, catalog, wheel, dependency
+audit and code lint checks passed. Repository-wide Ruff still reported 382
+findings in 40 unchanged historical artifact files.
+The source checkout's earlier Golden recorded 36 steps and 512 LiDAR points.
+A fresh full Kit run on the integrated commit remains a separate live check.
 
 ### Resumed execution objective — 2026-11-09
 

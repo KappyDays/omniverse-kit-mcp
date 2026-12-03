@@ -215,7 +215,15 @@ def get_log_capture_service() -> LogCaptureService:
 
 @router.get("/health")
 async def health() -> dict[str, Any]:
-    return {"ok": True, "extension_enabled": True, "busy": _extension._busy, "version": "1.0.0"}
+    import omni.kit.app
+
+    return {
+        "ok": True,
+        "extension_enabled": True,
+        "app_ready": omni.kit.app.get_app().is_app_ready(),
+        "busy": _extension._busy,
+        "version": "1.0.0",
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -945,10 +953,19 @@ async def viewport_frame_prims(body: ViewportFramePrimsRequestModel) -> Any:
 # Window — full Kit application capture (GUI panels + viewport + menus)
 # ---------------------------------------------------------------------------
 
+def _native_window_unavailable(exc: NotImplementedError) -> HTTPException:
+    return HTTPException(
+        status_code=503,
+        detail={"error": "native_window_stack_unavailable", "message": str(exc)},
+    )
+
+
 @router.post("/window/capture")
 async def window_capture(body: WindowCaptureRequestModel) -> Any:
     try:
         return await _window.capture(body.model_dump())
+    except NotImplementedError as exc:
+        raise _native_window_unavailable(exc) from exc
     except Exception as exc:
         logger.error("window/capture failed: %s", exc, exc_info=True)
         raise HTTPException(status_code=500, detail=str(exc)) from exc
@@ -958,6 +975,8 @@ async def window_capture(body: WindowCaptureRequestModel) -> Any:
 async def window_list() -> Any:
     try:
         return await _window.list_windows()
+    except NotImplementedError as exc:
+        raise _native_window_unavailable(exc) from exc
     except Exception as exc:
         logger.error("window/list failed: %s", exc, exc_info=True)
         raise HTTPException(status_code=500, detail=str(exc)) from exc

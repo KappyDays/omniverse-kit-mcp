@@ -64,7 +64,7 @@ class WindowModule:
             return ok_result(result, started_ms=started, artifacts=artifacts)
         except Exception as exc:  # noqa: BLE001
             return error_result(
-                str(exc), started_ms=started, error_code="WINDOW_CAPTURE_ERROR",
+                str(exc), started_ms=started, error_code="WINDOW_CAPTURE_ERROR", exc=exc,
             )
 
     async def list_windows(self, meta: OperationMeta) -> ModuleResult[WindowListResult]:
@@ -88,7 +88,7 @@ class WindowModule:
             return ok_result(result, started_ms=started)
         except Exception as exc:  # noqa: BLE001
             return error_result(
-                str(exc), started_ms=started, error_code="WINDOW_LIST_ERROR",
+                str(exc), started_ms=started, error_code="WINDOW_LIST_ERROR", exc=exc,
             )
 
     async def list_ui_windows(
