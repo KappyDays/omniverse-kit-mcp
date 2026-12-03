@@ -23,7 +23,7 @@ spec:
         query: pallet
         kind: asset
         app_profile: isaac-sim
-        min_status: load_verified
+        min_status: discovered
         limit: 3
 
     - id: resolve_pallet_asset

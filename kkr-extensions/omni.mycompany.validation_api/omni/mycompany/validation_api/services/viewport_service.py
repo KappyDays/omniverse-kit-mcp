@@ -104,30 +104,28 @@ class ViewportService:
         }
 
     async def destroy(self, request: dict[str, Any]) -> dict[str, Any]:
-        """Destroy a secondary viewport window by name (Phase E). Idempotent."""
+        """Close a named viewport window. Kit manages its USD render-product specs."""
+        import omni.ui as ui
+        from omni.kit.viewport.utility import get_viewport_from_window_name
+
         viewport_name = request["viewport_name"]
-        destroyed = False
-        try:
-            import omni.ui as ui
-            window = ui.Workspace.get_window(viewport_name)
-            if window is not None:
-                try:
-                    window.visible = False
-                except Exception:
-                    pass
-                destroy_fn = getattr(window, "destroy", None)
-                if callable(destroy_fn):
-                    destroy_fn()
-                    destroyed = True
-        except Exception as exc:  # noqa: BLE001
-            logger.warning(
-                "viewport_destroy(%s) failed: %s (non-fatal)", viewport_name, exc,
-            )
-        return {
-            "ok": True,
-            "viewport_name": viewport_name,
-            "destroyed": destroyed,
-        }
+        if not viewport_name.strip():
+            raise ValueError("A named viewport is required")
+        window = ui.Workspace.get_window(viewport_name)
+        product = None
+        if window is not None:
+            viewport = get_viewport_from_window_name(viewport_name)
+            if viewport is None:
+                raise ValueError(f"Window {viewport_name!r} is not a viewport")
+            product = str(viewport.render_product_path) if viewport.render_product_path else None
+            del viewport
+            # Use Kit's existing UI window closure. Direct destruction of an active
+            # ViewportWindow after capture can stall Kit's native render thread.
+            window.visible = False
+            window.destroy()
+        return {"ok": True, "viewport_name": viewport_name, "destroyed": window is not None,
+                "diagnostics": {"scope": "viewport_window", "render_product_path": product}}
+
 
     async def set_active_camera(
         self,

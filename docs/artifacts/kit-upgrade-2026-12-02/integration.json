@@ -1,0 +1,574 @@
+{
+  "date": "2026-12-02",
+  "runtime": {
+    "application": "Isaac Sim",
+    "version": "6.2.0",
+    "kit": "110.4.0",
+    "platform": "Windows x86_64"
+  },
+  "method": "Workspace-local MCP plan, dry-run and execution against fresh stages, followed by independent scene or file checks.",
+  "phases": {
+    "E": {
+      "baseline": {
+        "runner": {
+          "status": "passed",
+          "passed_steps": 26,
+          "failed_steps": 0,
+          "skipped_steps": 0,
+          "cleanup_failed_steps": 0
+        },
+        "color_viewports": [
+          [
+            1280,
+            720
+          ],
+          [
+            960,
+            540
+          ],
+          [
+            960,
+            540
+          ]
+        ],
+        "extra_warehouse_copies": 2,
+        "remaining_meshes": 1564,
+        "orphaned_sensor_render_products": 1,
+        "secondary_viewport_products": 2,
+        "navmesh_volume_remained": true
+      },
+      "first_retest": {
+        "runner": {
+          "status": "passed",
+          "passed_steps": 28,
+          "failed_steps": 0,
+          "skipped_steps": 0,
+          "cleanup_failed_steps": 0
+        },
+        "extra_warehouse_copies": 0,
+        "remaining_lidar_products": 0,
+        "navmesh_volume_remained": false,
+        "remaining_viewport_products_targeting_deleted_cameras": 2,
+        "remaining_empty_containers": [
+          "/World/Robot"
+        ],
+        "retained_product_layers": [
+          "root definition",
+          "session override"
+        ],
+        "incoming_relationship": "/Render/OmniverseGlobalRenderSettings.products",
+        "kit_no_delete_metadata": true
+      },
+      "teardown_retest": {
+        "passed_steps": 32,
+        "cleanup_failed_steps": 0,
+        "world_children_after_cleanup": [],
+        "remaining_viewports": [
+          "Viewport"
+        ],
+        "remaining_render_products": 1,
+        "remaining_camera_targets": [
+          "/OmniverseKit_Persp"
+        ],
+        "remaining_lidar_resources": 0,
+        "native_errors": 0,
+        "main_capture_camera": "/World/Robot/NovaCarter/DepthSide",
+        "owned_process_and_port_returned": true
+      },
+      "depth_panel": "A color viewport using the depth camera viewpoint.",
+      "corrected": {
+        "runner": {
+          "status": "passed",
+          "passed_steps": 33,
+          "failed_steps": 0,
+          "skipped_steps": 0,
+          "cleanup_failed_steps": 0
+        },
+        "remaining_viewports": [
+          "Viewport"
+        ],
+        "remaining_render_products": 1,
+        "remaining_camera_targets": [
+          "/OmniverseKit_Persp"
+        ],
+        "world_children_after_cleanup": [],
+        "remaining_lidar_resources": 0,
+        "owned_process_and_port_returned": true,
+        "captures": [
+          {
+            "file": "phase-e-overview.png",
+            "sha256": "3a5e8d2490c6eee6be58cc82e42cfcd2a5940c81ecc2cb5b7932d0d02a8f1da0",
+            "resolution": [
+              1280,
+              720
+            ],
+            "camera": "/OmniverseKit_Persp",
+            "visual_inspection": true
+          },
+          {
+            "file": "phase-e-rgb.png",
+            "sha256": "40f173dc345ead07fa9ece9ec9d5dedc50f01e68612e8d96aea3d745ecb85bfa",
+            "resolution": [
+              960,
+              540
+            ],
+            "camera": "/World/Robot/NovaCarter/FrontRGB",
+            "visual_inspection": true
+          },
+          {
+            "file": "phase-e-depth-view.png",
+            "sha256": "b39f35fd5094020fc4e56ef98e5a482dee494ba2ed8c96269066202464bfba6e",
+            "resolution": [
+              960,
+              540
+            ],
+            "camera": "/World/Robot/NovaCarter/DepthSide",
+            "visual_inspection": true
+          }
+        ]
+      }
+    },
+    "F": {
+      "baseline": {
+        "runner": {
+          "status": "passed",
+          "passed_steps": 25,
+          "failed_steps": 0,
+          "skipped_steps": 0,
+          "cleanup_failed_steps": 0
+        },
+        "physics_ticks": 0,
+        "visual_binding": "/World/Materials/OmniPBR_Phase_F",
+        "shader_resolved": false,
+        "residual_physics_materials": 1
+      },
+      "corrected": {
+        "runner": {
+          "status": "passed",
+          "passed_steps": 37,
+          "failed_steps": 0,
+          "skipped_steps": 0,
+          "cleanup_failed_steps": 0
+        },
+        "physics_ticks": 126,
+        "physics_seconds": 2.1000001095235348,
+        "initial_height_m": 2.5,
+        "settled_height_m": 0.49999889731407166,
+        "mass_kg": 1.5,
+        "visual_binding": "/World/Materials/OmniPBR",
+        "physics_binding": "/World/PhysicsMaterials/M_PhaseF",
+        "static_friction": 0.6000000238418579,
+        "restitution": 0.30000001192092896,
+        "mdl_shader_resolved": true,
+        "mdl_subidentifier": "OmniPBR",
+        "world_children_after_cleanup": [],
+        "capture": {
+          "file": "phase-f-settled.png",
+          "sha256": "519b467669ff8c54dbe3e94c0c042f6c03c2a541c3edeb03c024b3414c70187b",
+          "width": 1280,
+          "height": 720,
+          "inspected": true
+        },
+        "wrong_material_control": "VALUE_MISMATCH"
+      }
+    },
+    "G": {
+      "baseline": {
+        "runner": {
+          "status": "passed",
+          "passed_steps": 20,
+          "failed_steps": 2,
+          "skipped_steps": 0,
+          "cleanup_failed_steps": 1
+        },
+        "warehouse_loaded": false,
+        "crowd_requested": 3,
+        "crowd_left_after_cleanup": 6,
+        "contact_backend": "fallback_xform:ValueError",
+        "imu_schema_created": true,
+        "waypoints": 4,
+        "path_length_m": 6.0,
+        "final_position_m": [
+          4,
+          2,
+          0
+        ],
+        "optional_failures": [
+          "visitor_sit_optional",
+          "stop_visitor_anim"
+        ]
+      },
+      "corrected": {
+        "runner": {
+          "status": "passed",
+          "passed_steps": 25,
+          "failed_steps": 1,
+          "skipped_steps": 1,
+          "cleanup_failed_steps": 0
+        },
+        "warehouse_loaded": true,
+        "crowd_members": 3,
+        "path_kind": "Waypoint transform job",
+        "waypoints": 4,
+        "path_length_m": 6,
+        "final_position_m": [
+          4,
+          2,
+          0
+        ],
+        "physics_ticks": 392,
+        "physics_seconds": 6.533333674073219,
+        "sensor_types": {
+          "Contact": "IsaacContactSensor",
+          "IMU": "IsaacImuSensor"
+        },
+        "valid_samples_per_sensor": 6,
+        "sampled_contact_force_n": 0,
+        "completed_animation_variant": false,
+        "optional_failure": "SitReading requires an available BehaviorAgent handle",
+        "dependent_stop_skipped": true,
+        "world_children_after_cleanup": [],
+        "existing_character_control": {
+          "runner": {
+            "status": "failed",
+            "passed_steps": 3,
+            "failed_steps": 1,
+            "skipped_steps": 17,
+            "cleanup_failed_steps": 0
+          },
+          "sentinel_remained": true,
+          "stage_checksum_unchanged": true
+        },
+        "remaining_root_physics_scene": "/PhysicsScene",
+        "retained_completed_job_records": 1,
+        "active_jobs": 0
+      },
+      "owned_physics_scene_retest": {
+        "runner": {
+          "status": "passed",
+          "passed_steps": 28,
+          "failed_steps": 1,
+          "skipped_steps": 1,
+          "cleanup_failed_steps": 0
+        },
+        "physics_ticks": 381,
+        "physics_seconds": 6.3500003311783075,
+        "valid_samples_per_sensor": 6,
+        "crowd_members": 3,
+        "waypoints": 4,
+        "path_length_m": 6.0,
+        "final_position_m": [
+          4.0,
+          2.0,
+          0.0
+        ],
+        "baseline_prim_count": 12,
+        "final_prim_count": 12,
+        "remaining_physics_scenes": 0,
+        "world_children_after_cleanup": [],
+        "active_jobs": 0,
+        "retained_completed_job_records": 1,
+        "native_errors": {
+          "missing_behavior_agent": 16
+        },
+        "optional_action_failed": "visitor_sit_optional",
+        "owned_process_and_port_returned": true
+      }
+    },
+    "H": {
+      "baseline": {
+        "runner": {
+          "status": "passed",
+          "passed_steps": 29,
+          "failed_steps": 0,
+          "skipped_steps": 0,
+          "cleanup_failed_steps": 0
+        },
+        "reported_frames": 10,
+        "complete_frame_sets_after_drain": 4,
+        "decoded_channels": [
+          "RGB PNG",
+          "float32 distance_to_camera NPY",
+          "semantic segmentation PNG",
+          "label JSON"
+        ],
+        "resolution": [
+          512,
+          512
+        ],
+        "unreleased_writers": 1,
+        "unreleased_randomizers": 2,
+        "randomizer_failures": [
+          "scatter_3d rejected volume keyword",
+          "incompatible OmniGraph light attribute connection"
+        ],
+        "observed_dome_intensity": 1500
+      },
+      "first_retest": {
+        "runner": {
+          "status": "failed",
+          "passed_steps": 19,
+          "failed_steps": 10,
+          "skipped_steps": 3
+        },
+        "successful_setup": [
+          "position randomizer",
+          "lighting randomizer",
+          "BasicWriter",
+          "OnTick graph evaluation"
+        ],
+        "first_failure": "The explicit frame step timed out after 120 s. The GUI stopped responding after RTX attached three annotators.",
+        "written_files": 0,
+        "carb_log_hook_open": true,
+        "per_frame_observer_read_fabric": true,
+        "owned_process_and_port_returned": true
+      },
+      "isolated_retest": {
+        "writer_only_complete_frame_sets": 2,
+        "writer_plus_randomizers_complete_frame_sets": 2,
+        "canonical_passed_steps": 32,
+        "canonical_complete_frame_sets": 10,
+        "canonical_sdk_frame_id": 10,
+        "writer_counts_in_mcp_response": {},
+        "distinct_positions_among_five_boxes_per_observation": 1,
+        "usd_dome_intensity_at_start_and_end": [
+          1500,
+          1500
+        ],
+        "first_rgb_frame_included_editor_overlays": true,
+        "carb_log_hook_open": false,
+        "per_frame_observer_read_fabric": false,
+        "cause_of_prior_stall": "The log hook and observer changed together. Independent attribution is unavailable."
+      },
+      "corrected": {
+        "runner": {
+          "status": "passed",
+          "passed_steps": 32,
+          "failed_steps": 0,
+          "skipped_steps": 0,
+          "cleanup_failed_steps": 0
+        },
+        "counts_after_writer_io_flush": {
+          "rgb": 10,
+          "distance_to_camera": 10,
+          "semantic_segmentation": 10,
+          "semantic_segmentation_labels": 10
+        },
+        "sdk_num_written": 10,
+        "reported_writer_frames": 10,
+        "frame_ids": "0000–0009",
+        "resolution": [
+          512,
+          512
+        ],
+        "distance_to_camera": {
+          "dtype": "float32",
+          "positive_finite_pixels_per_frame": 262144,
+          "minimum_m": 4.286890029907227,
+          "maximum_m": 23.530467987060547
+        },
+        "semantic_id_maps_resolve": true,
+        "first_rgb_clear_of_editor_overlays": true,
+        "rgb_examples": [
+          {
+            "file": "phase-h-rgb-0000.png",
+            "sha256": "fa1ee5d57fe00f20784d387574cc9e380bc1aad1f1eddae8c9c3ba7b0c941317",
+            "inspected": true
+          },
+          {
+            "file": "phase-h-rgb-0009.png",
+            "sha256": "69ef69152a68d29b08353d737a47f8dc52228a703000ea5db809fbd58141d1ea",
+            "inspected": true
+          }
+        ],
+        "randomizer_samples": [
+          {
+            "after_written_frame": 1,
+            "distinct_positions": 5,
+            "positions_m": [
+              [
+                -1.1570943593978882,
+                -0.12184718996286392,
+                2.1553568840026855
+              ],
+              [
+                0.25715744495391846,
+                -0.5132138133049011,
+                1.5189805030822754
+              ],
+              [
+                -0.03969930112361908,
+                0.656899631023407,
+                1.193086862564087
+              ],
+              [
+                -1.2902939319610596,
+                1.1657742261886597,
+                1.2251912355422974
+              ],
+              [
+                -0.20846375823020935,
+                -1.6992073059082031,
+                1.6826589107513428
+              ]
+            ],
+            "dome_intensity_usd_and_fabric": 1434.0704345703125
+          },
+          {
+            "after_written_frame": 5,
+            "distinct_positions": 5,
+            "positions_m": [
+              [
+                -1.6016606092453003,
+                1.2343668937683105,
+                1.5519697666168213
+              ],
+              [
+                1.3258799314498901,
+                -1.2202588319778442,
+                2.893707752227783
+              ],
+              [
+                0.2957876920700073,
+                -0.8645548820495605,
+                2.483039140701294
+              ],
+              [
+                0.7044119238853455,
+                -0.3667666018009186,
+                1.4589711427688599
+              ],
+              [
+                1.9854564666748047,
+                -0.5066314339637756,
+                2.7222321033477783
+              ]
+            ],
+            "dome_intensity_usd_and_fabric": 1238.5753173828125
+          },
+          {
+            "after_written_frame": 10,
+            "distinct_positions": 5,
+            "positions_m": [
+              [
+                -0.07352907210588455,
+                -0.56900554895401,
+                2.263760566711426
+              ],
+              [
+                -0.9121821522712708,
+                -1.2917487621307373,
+                2.667249917984009
+              ],
+              [
+                -1.2248235940933228,
+                -1.6109013557434082,
+                2.5136735439300537
+              ],
+              [
+                1.4530401229858398,
+                -1.3134938478469849,
+                1.6848454475402832
+              ],
+              [
+                -1.9484295845031738,
+                -0.3122449517250061,
+                2.019989490509033
+              ]
+            ],
+            "dome_intensity_usd_and_fabric": 2195.9892578125
+          }
+        ],
+        "registrations_after_cleanup": {
+          "writers": 0,
+          "randomizers": 0,
+          "sdk_active_writers": 0,
+          "sdk_writer_nodes": 0,
+          "sdk_trigger_nodes": 0
+        },
+        "owned_product_targets_remaining": 0,
+        "remaining_render_products": 1,
+        "world_children_after_cleanup": [],
+        "root_sublayers_after_cleanup": [],
+        "native_errors_during_scenario": 0,
+        "sdk_residue_before_process_shutdown": {
+          "session_layer": [
+            "Orchestrator and Fabric time reader",
+            "PostProcess and RenderVars"
+          ],
+          "root_layer": [
+            "Undefined graph and sampler overrides containing globalSeed and two entropy values"
+          ]
+        },
+        "owned_process_and_port_returned": true
+      }
+    }
+  },
+  "scenario_log_preflight": {
+    "entry": "scripts/probe_mcp_surface.py",
+    "scenario": "integration/phase_h_combined.yaml",
+    "workspace": "workspaces/isaac/instance-2",
+    "tool_count": 161,
+    "source_newer_than_import": false,
+    "plan_mode": "closed",
+    "dry_run_compiled": true,
+    "preflight": {
+      "capture_running": false,
+      "capture_stop_requested": true,
+      "capture_stop_completed": true,
+      "capture_stop_timed_out": false
+    },
+    "after_scenario": {
+      "capture_running": false,
+      "capture_stop_requested": true,
+      "capture_stop_completed": true,
+      "capture_stop_timed_out": false
+    },
+    "cli_exit_code": 0,
+    "live_result": {
+      "status": "passed",
+      "passed_steps": 32,
+      "failed_steps": 0,
+      "skipped_steps": 0,
+      "cleanup_failed_steps": 0
+    },
+    "reported_frames": 10,
+    "decoded_files": {
+      "distance_to_camera": 10,
+      "rgb": 10,
+      "semantic_segmentation": 10,
+      "semantic_segmentation_labels": 10
+    },
+    "writer_metadata_present": true,
+    "dimensions_px": [
+      512,
+      512
+    ],
+    "radial_distance": {
+      "dtype": "float32",
+      "range_m": [
+        4.055508613586426,
+        23.530467987060547
+      ],
+      "all_finite": true
+    },
+    "visual_check_first_and_last_rgb": "Warehouse, shelves and differently arranged white boxes; no editor overlays visible.",
+    "native_kit_log_full_process": {
+      "warning": 14,
+      "error": 0,
+      "fatal": 0
+    },
+    "timeline_stopped": true,
+    "owned_kit_and_listener_released": true,
+    "preexisting_shared_hub_preserved": true,
+    "offline_controls": {
+      "individually_inverted_closure_fields_blocking_live_dispatch": [
+        "capture_running",
+        "capture_stop_requested",
+        "capture_stop_completed",
+        "capture_stop_timed_out"
+      ],
+      "read_only_catalog_diagnostics_plan_mode": "request_window"
+    }
+  }
+}

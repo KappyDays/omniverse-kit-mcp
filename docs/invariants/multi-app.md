@@ -34,9 +34,9 @@ Composer port, and vice versa.
 
 ## Hub.exe shared daemon
 
-`hub.exe` (port 14090) is shared by all kit.exe. `_cleanup_orphan_hub` is
-**Perform cleanup only when there are 0 kit.exes on the host**. If you don't skip the conditional
-When you stop an instance, the asset resolution of other instances is interrupted.
+Kit instances share the Hub on port 14090. A shared Hub can outlive its launching
+instance. Start and stop preserve its process and files. See the
+[lifecycle rule](process-lifecycle.md#omnihub-orphan-warning) for stale file cleanup.
 
 ## Extension REST Bridge Neutrality
 
@@ -100,6 +100,8 @@ rg -n --glob "*.kit" '"<workspace>/' <workspace>
 # 2) check that every matched path exists and is non-empty
 #    (after a rename, the old path often remains as an empty folder)
 ```
+
+The MCP process and project-installed PowerShell launchers supply the repository extension directory at launch. Read the selected executable and experience from the profile configuration. A separate vendor launcher that relies on an embedded extension folder still needs the check above.
 
 ### Target file list (as of 2026-05-04)
 

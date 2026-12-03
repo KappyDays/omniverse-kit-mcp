@@ -21,6 +21,12 @@ files, or verification JSONL logs.
 - `verification/latest-summary.json` — latest generated verification summary.
 - `verification-on-demand.jsonl` — records from `official_asset_verify`.
 
+Discovery reads the selected application's package version and Kit's installed
+build manifest. The stock Composer 110.4.1 template provides the material
+browser. Additional asset browsers are included when installed or declared.
+A failed required-provider check leaves the working latest pointers intact.
+Older verification logs without recorded versions keep those fields unknown.
+
 ## Schema
 
 Catalog root:

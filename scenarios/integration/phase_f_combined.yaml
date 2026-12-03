@@ -15,6 +15,7 @@ spec:
     ground_prim: "/World/PhaseF/Ground"
     dome_path: "/World/PhaseF/Dome"
     distant_path: "/World/PhaseF/Sun"
+    capture_path: null
 
   arrange:
     - id: reset_stage
@@ -27,6 +28,7 @@ spec:
       action: set_scene
       args:
         gravity: [0.0, 0.0, -9.81]
+        scene_prim_path: /World/PhaseF/PhysicsScene
 
     - id: ground
       module: simulation
@@ -35,6 +37,11 @@ spec:
         prim_path: ${variables.ground_prim}
         prim_type: Cube
         position: [0.0, 0.0, -0.5]
+
+    - id: ground_size
+      module: simulation
+      action: stage_set_property
+      args: {prim_path: '${variables.ground_prim}', property_name: size, value: 1.0}
 
     - id: ground_collider
       module: physics
@@ -52,6 +59,11 @@ spec:
         position: [0.0, 0.0, 2.5]
 
   act:
+    - id: box_size
+      module: simulation
+      action: stage_set_property
+      args: {prim_path: '${variables.box_prim}', property_name: size, value: 1.0}
+
     - id: box_rb
       module: physics
       action: apply_rigid_body
@@ -75,6 +87,7 @@ spec:
         friction: 0.6
         restitution: 0.3
         density: 800.0
+        material_name: PhaseF
 
     - id: dome
       module: lighting
@@ -97,7 +110,7 @@ spec:
       args:
         prim_path: ${variables.box_prim}
         mdl_url: OmniPBR.mdl
-        material_name: OmniPBR_Phase_F
+        material_name: OmniPBR
 
     - id: rt_mode
       module: viewport
@@ -120,6 +133,19 @@ spec:
       args:
         mode: collision
 
+    - id: play_gravity
+      module: simulation
+      action: play
+      args: {}
+    - id: settle_box
+      module: simulation
+      action: step
+      args: {frames: 120}
+    - id: pause_at_rest
+      module: simulation
+      action: pause
+      args: {}
+
   assert:
     - id: box_exists
       module: stage
@@ -138,16 +164,46 @@ spec:
 
     - id: material_bound
       module: stage
-      action: assert_prim_exists
+      action: assert_property
       args:
-        prim_path: "/World/Materials/OmniPBR_Phase_F"
-        should_exist: true
+        prim_path: ${variables.box_prim}
+        property_name: material:binding
+        property_kind: relationship
+        expected_value: [/World/Materials/OmniPBR]
+
+    - id: physics_material_bound
+      module: stage
+      action: assert_property
+      args:
+        prim_path: ${variables.box_prim}
+        property_name: material:binding:physics
+        property_kind: relationship
+        expected_value: [/World/PhysicsMaterials/M_PhaseF]
+
+    - id: box_rests_on_ground
+      module: stage
+      action: assert_property
+      args:
+        prim_path: ${variables.box_prim}
+        property_name: xformOp:translate
+        comparator: approx
+        expected_value: [0.0, 0.0, 0.5]
+        tolerance: 0.08
+
+    - id: frame_result
+      module: viewport
+      action: frame_prims
+      args: {prim_paths: ['${variables.ground_prim}', '${variables.box_prim}'], camera_path: /OmniverseKit_Persp}
+    - id: capture_result
+      module: viewport
+      action: capture_assert
+      args: {output_path: '${variables.capture_path}'}
 
   cleanup:
     - id: viz_off
       module: physics
       action: visualize
-      args: { mode: off }
+      args: { mode: "off" }
       continueOnFailure: true
 
     - id: overlay_off
@@ -159,32 +215,46 @@ spec:
         visible: false
       continueOnFailure: true
 
-    - id: remove_material
+    - id: stop_physics
       module: simulation
-      action: stage_delete_prim
-      args: { prim_path: "/World/Materials/OmniPBR_Phase_F" }
-      continueOnFailure: true
+      action: stop
+      args: {}
 
     - id: remove_box
+      ifStepPassed: box
       module: simulation
       action: stage_delete_prim
-      args: { prim_path: "${variables.box_prim}" }
-      continueOnFailure: true
-
+      args: {prim_path: '${variables.box_prim}'}
     - id: remove_ground
+      ifStepPassed: ground
       module: simulation
       action: stage_delete_prim
-      args: { prim_path: "${variables.ground_prim}" }
-      continueOnFailure: true
-
+      args: {prim_path: '${variables.ground_prim}'}
     - id: remove_dome
+      ifStepPassed: dome
       module: simulation
       action: stage_delete_prim
-      args: { prim_path: "${variables.dome_path}" }
-      continueOnFailure: true
-
+      args: {prim_path: '${variables.dome_path}'}
     - id: remove_sun
+      ifStepPassed: sun
       module: simulation
       action: stage_delete_prim
-      args: { prim_path: "${variables.distant_path}" }
-      continueOnFailure: true
+      args: {prim_path: '${variables.distant_path}'}
+
+    - id: remove_fixture
+      ifStepPassed: scene
+      module: simulation
+      action: stage_delete_prim
+      args: {prim_path: /World/PhaseF}
+
+    - id: remove_materials
+      ifStepPassed: box_mdl
+      module: simulation
+      action: stage_delete_prim
+      args: {prim_path: /World/Materials}
+
+    - id: remove_physics_materials
+      ifStepPassed: box_phys_mat
+      module: simulation
+      action: stage_delete_prim
+      args: {prim_path: /World/PhysicsMaterials}

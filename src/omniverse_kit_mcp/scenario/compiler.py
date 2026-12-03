@@ -68,6 +68,7 @@ def compile_scenario(
                     retry_policy=retry,
                     continue_on_failure=step_raw.get("continueOnFailure", False),
                     idempotent=step_raw.get("idempotent", False),
+                    if_step_passed=step_raw.get("ifStepPassed"),
                 )
             )
         return tuple(compiled)
@@ -87,6 +88,8 @@ def compile_scenario(
     for step in (*scenario.arrange_steps, *scenario.act_steps, *scenario.assert_steps, *scenario.cleanup_steps):
         if step.id in seen:
             raise ScenarioCompileError(f"Duplicate step id: {step.id}")
+        if step.if_step_passed is not None and step.if_step_passed not in seen:
+            raise ScenarioCompileError(f"{step.id}: ifStepPassed must name an earlier step")
         for key in ("preview_step_id", "source_step_id", "path_step_id"):
             reference = step.args.get(key)
             if reference is not None and (not isinstance(reference, str) or reference not in seen):

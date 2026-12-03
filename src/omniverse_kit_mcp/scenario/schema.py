@@ -142,6 +142,7 @@ SCENARIO_SCHEMA: dict = {
                 "args": {"type": "object"},
                 "timeoutSeconds": {"type": "number", "minimum": 1},
                 "continueOnFailure": {"type": "boolean"},
+                "ifStepPassed": {"type": "string", "minLength": 1},
                 "idempotent": {"type": "boolean"},
                 "retries": {
                     "type": "object",
@@ -284,6 +285,11 @@ SCENARIO_SCHEMA: dict = {
                         "required": ["module", "action"],
                     },
                     "then": {"properties": {"args": {"$ref": "#/$defs/viewportCaptureAssertArgs"}}},
+                },
+                {
+                    "if": {"properties": {"module": {"const": "replicator"}, "action": {"const": "release"}},
+                           "required": ["module", "action"]},
+                    "then": {"properties": {"args": {"$ref": "#/$defs/replicatorReleaseArgs"}}},
                 },
                 {
                     "if": {
@@ -718,6 +724,12 @@ SCENARIO_SCHEMA: dict = {
                 "output_path": {"type": ["string", "null"], "minLength": 1},
                 "overwrite": {"type": "boolean"},
             },
+        },
+        "replicatorReleaseArgs": {
+            "type": "object", "additionalProperties": False,
+            "properties": {"resource_id": {"type": "string", "minLength": 1},
+                           "source_step_id": {"type": "string", "minLength": 1}},
+            "oneOf": [{"required": ["resource_id"]}, {"required": ["source_step_id"]}],
         },
         "sensorReleaseAnnotatorsArgs": {
             "type": "object", "required": ["sensor_prim"], "additionalProperties": False,

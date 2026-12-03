@@ -74,6 +74,16 @@ spec:
       args: { prim_path: /World/Lighting/Dome, should_exist: true }
 
   cleanup:
+    - id: release_reg_lighting
+      ifStepPassed: reg_lighting
+      module: replicator
+      action: release
+      args: {source_step_id: reg_lighting}
+    - id: release_reg_position
+      ifStepPassed: reg_position
+      module: replicator
+      action: release
+      args: {source_step_id: reg_position}
     - id: cleanup_boxes
       module: simulation
       action: stage_delete_prim

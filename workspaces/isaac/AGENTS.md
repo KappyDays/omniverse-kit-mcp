@@ -2,7 +2,7 @@
 <!-- Scope: Isaac Sim profile workspace — Where the user cds to start Codex -->
 # Isaac Sim Workspace
 
-Workspace for USD scene/scenario/robot demo with Isaac Sim 6.0.0.
+Workspace for USD scene/scenario/robot demo with Isaac Sim 6.2.0.
 Up to instance-1 (port 8111) / instance-2 (port 8112) can be operated simultaneously — Codex starts after `cd instance-{1,2}`.
 
 ## ⚠️ Required pull-doc before work

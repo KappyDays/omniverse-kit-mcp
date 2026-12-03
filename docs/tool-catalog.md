@@ -2,7 +2,7 @@
 
 Auto-generated from the live FastMCP server using the canonical `MCP_SERVER_TOOL_PROFILE=full` compatibility surface. The slim `app` tool profile hides elevated or compatibility-only tools; check `mcp_runtime_info` on a running server, or the profile section in `docs/mcp-usage-guide.md`, before assuming a listed tool is visible in a slim runtime. Regenerate with `.venv/Scripts/python.exe scripts/generate_tool_catalog.py` after any tool addition / removal / signature change. `tests/unit/test_tool_catalog_sync.py` fails if this file drifts out of sync with the `EXPECTED_MODULE_TOOLS` / `EXPECTED_SCENARIO_TOOLS` frozenset SoT.
 
-**Tool count**: 160
+**Tool count**: 161
 
 ## Table of contents
 
@@ -25,7 +25,7 @@ Auto-generated from the live FastMCP server using the canonical `MCP_SERVER_TOOL
 - [Physics - bodies / colliders / joints / scene](#physics---bodies--colliders--joints--scene) — 10 tools
 - [Lighting - UsdLux / exposure](#lighting---usdlux--exposure) — 6 tools
 - [Material - MDL list / assign / bound](#material---mdl-list--assign--bound) — 3 tools
-- [Replicator - writers / randomizers / triggers](#replicator---writers--randomizers--triggers) — 4 tools
+- [Replicator - writers / randomizers / triggers](#replicator---writers--randomizers--triggers) — 5 tools
 - [OmniGraph - nodes / execution / ROS2](#omnigraph---nodes--execution--ros2) — 5 tools
 - [Scenario - YAML validation runner](#scenario---yaml-validation-runner) — 3 tools
 - [Kit commands - command registry / Python runner](#kit-commands---command-registry--python-runner) — 2 tools
@@ -68,9 +68,9 @@ profiles are unaffected.
 mcp_runtime_info() -> 'str'
 ```
 
-Report active MCP tool/app profiles, registered/omitted tools, source freshness, and result-
-shape contract checks without host-local paths or process ids. If sources are stale, restart
-the MCP host before live validation.
+Report active MCP tool/app profiles, configured installation versions, registered/omitted
+tools, source freshness and result-shape checks. The installation versions are read from disk
+and are available while Kit is stopped.
 
 ### `process_list_kit_instances`
 
@@ -463,11 +463,12 @@ state.
 ### `simulation_step_observe`
 
 ```python
-simulation_step_observe(frames: 'int' = 1, observe_prims: 'list[str] | None' = None, observe_joints: 'list[str] | None' = None, observe_ee: 'list[dict[str, Any]] | None' = None) -> 'str'
+simulation_step_observe(frames: 'int' = 1, observe_prims: 'list[str] | None' = None, observe_joints: 'list[str] | None' = None, observe_ee: 'list[dict[str, Any]] | None' = None, observe_sensors: 'list[str] | None' = None) -> 'str'
 ```
 
-Advance N frames, then return synchronized prim/joint/end-effector observations for controller
-validation.
+Advance frames and observe prims, joints and end effectors. While Isaac is playing, pass native
+contact/IMU prim paths in observe_sensors to sample physics readings. IMU acceleration includes
+gravity in stage units/s².
 
 **Parameters**
 
@@ -477,6 +478,7 @@ validation.
 | `observe_prims` | `list[string] \| None` | `None` |  |
 | `observe_joints` | `list[string] \| None` | `None` |  |
 | `observe_ee` | `list[object] \| None` | `None` |  |
+| `observe_sensors` | `list[string] \| None` | `None` |  |
 
 ### `simulation_stop`
 
@@ -2668,6 +2670,20 @@ prim glob. Returns randomizer_id.
 | `target` | `string` | `'—'` | ✓ |
 | `config` | `object \| None` | `None` |  |
 
+### `replicator_release`
+
+```python
+replicator_release(resource_id: 'str') -> 'str'
+```
+
+Release a writer and its render products, or a randomizer layer, using its returned ID.
+
+**Parameters**
+
+| name | type | default | required |
+|------|------|---------|----------|
+| `resource_id` | `string` | `'—'` | ✓ |
+
 ### `replicator_trigger_on_time`
 
 ```python
@@ -2689,8 +2705,7 @@ Returns trigger_id.
 replicator_trigger_once(num_frames: 'int' = 1) -> 'str'
 ```
 
-Run replicator orchestrator for N frames (fires randomizers + writers). Timeline play alone
-does NOT trigger writers.
+Step the Replicator orchestrator for N captures and wait for writer I/O to complete.
 
 **Parameters**
 
@@ -2739,8 +2754,8 @@ Create OmniGraph node inside graph_path (auto-creates graph if absent). node_typ
 omnigraph_create_ros2_publisher(graph_path: 'str', topic: 'str', source_prim: 'str', msg_type: 'str' = 'sensor_msgs/msg/Image') -> 'str'
 ```
 
-Assemble ActionGraph (OnTick→RenderProduct→ROS2PublishImage) for camera publishing. rclpy
-unavailable → graph only (response.ros2_available=false).
+Wire an existing camera to a ROS 2 RGB image topic with OnTick, IsaacCreateRenderProduct and
+ROS2CameraHelper. Play the timeline and use a subscriber to verify image delivery.
 
 **Parameters**
 

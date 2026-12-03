@@ -13,9 +13,7 @@ class OmnigraphService:
 
     The service is stateless; all graph state lives in USD (the Stage)
     and in Kit's global ``og.Controller`` registry. ROS2 publisher
-    assembly is a composed macro — it still returns the exact nodes it
-    created + edges so the MCP caller can assert on the graph shape
-    even when the ROS2 runtime is unavailable.
+    assembly returns the nodes and connections created on the current Stage.
     """
 
     async def create_node(self, request: dict[str, Any]) -> dict[str, Any]:
@@ -107,74 +105,66 @@ class OmnigraphService:
         source_prim = request["source_prim"]
         msg_type = request.get("msg_type", "sensor_msgs/msg/Image")
 
-        # Detect ROS2 runtime availability (rclpy presence)
-        ros2_available = False
-        try:
-            import rclpy  # type: ignore[import-not-found]  # noqa: F401
+        if msg_type != "sensor_msgs/msg/Image":
+            raise ValueError("The camera publisher supports sensor_msgs/msg/Image.")
 
-            ros2_available = True
-        except Exception:  # noqa: BLE001
+        import omni.graph.core as og
+        import omni.usd
+        from pxr import Sdf, UsdGeom
+        import usdrt
+
+        stage = omni.usd.get_context().get_stage()
+        if not stage or not UsdGeom.Camera.Get(stage, source_prim):
+            raise ValueError(f"Camera does not exist: {source_prim}")
+        path = Sdf.Path(graph_path)
+        if not path.IsAbsolutePath() or not path.IsPrimPath():
+            raise ValueError("graph_path must be an absolute USD prim path")
+
+        nodes = [
+            ("OnTick", "omni.graph.action.OnTick"),
+            ("RenderProduct", "isaacsim.core.nodes.IsaacCreateRenderProduct"),
+            ("PublishImage", "isaacsim.ros2.bridge.ROS2CameraHelper"),
+        ]
+        edges = [
+            ("OnTick.outputs:tick", "RenderProduct.inputs:execIn"),
+            ("RenderProduct.outputs:execOut", "PublishImage.inputs:execIn"),
+            ("RenderProduct.outputs:renderProductPath", "PublishImage.inputs:renderProductPath"),
+        ]
+        graph_existed = bool(stage.GetPrimAtPath(path))
+        if graph_existed and not og.get_graph_by_path(graph_path):
+            raise ValueError(f"Existing prim is not an OmniGraph: {graph_path}")
+        if any(stage.GetPrimAtPath(path.AppendChild(name)) for name, _ in nodes):
+            raise ValueError(f"Publisher node paths already exist in {graph_path}")
+
+        try:
+            import rclpy  # noqa: F401
+        except ImportError:
             ros2_available = False
+        else:
+            ros2_available = True
 
-        nodes_created: list[dict[str, str]] = []
-        edges_created: list[dict[str, str]] = []
-        backend = "omni.graph.core"
-
+        keys = og.Controller.Keys
         try:
-            import omni.graph.core as og  # type: ignore[import-not-found]
-
-            graph = og.get_graph_by_path(graph_path)
-            if graph is None:
-                res = og.Controller.edit(
-                    {"graph_path": graph_path, "evaluator_name": "execution"},
-                    {},
-                )
-                graph = res[0] if isinstance(res, tuple) else res
-
-            keys = og.Controller.Keys
-            node_specs = [
-                ("OnTick", "omni.graph.action.OnTick"),
-                (
-                    "RenderProduct",
-                    "isaacsim.core.nodes.IsaacCreateRenderProduct",
-                ),
-                (
-                    "PublishImage",
-                    "isaacsim.ros2.bridge.ROS2PublishImage",
-                ),
-            ]
-            og.Controller.edit(graph, {keys.CREATE_NODES: node_specs})
-            for name, ntype in node_specs:
-                nodes_created.append({"name": name, "type": ntype, "path": f"{graph_path}/{name}"})
-
-            # Attribute connections (execution + data flow)
-            connections = [
-                (f"{graph_path}/OnTick.outputs:tick", f"{graph_path}/RenderProduct.inputs:execIn"),
-                (f"{graph_path}/RenderProduct.outputs:execOut", f"{graph_path}/PublishImage.inputs:execIn"),
-                (f"{graph_path}/RenderProduct.outputs:renderProductPath", f"{graph_path}/PublishImage.inputs:renderProductPath"),
-            ]
-            for src, dst in connections:
-                try:
-                    og.Controller.connect(src, dst)
-                    edges_created.append({"src": src, "dst": dst})
-                except Exception as exc:  # noqa: BLE001
-                    logger.warning("Skipped connection %s -> %s: %s", src, dst, exc)
-
-            # Configure topic + source camera via attribute set
-            try:
-                og.Controller.attribute(
-                    f"{graph_path}/PublishImage.inputs:topicName",
-                ).set(topic)
-            except Exception as exc:  # noqa: BLE001
-                logger.warning("Could not set topic attribute: %s", exc)
-            try:
-                og.Controller.attribute(
-                    f"{graph_path}/RenderProduct.inputs:cameraPrim",
-                ).set([source_prim])
-            except Exception as exc:  # noqa: BLE001
-                logger.warning("Could not set cameraPrim attribute: %s", exc)
-        except Exception as exc:  # noqa: BLE001
-            backend = f"fallback_metadata:{type(exc).__name__}"
+            og.Controller.edit(
+                {"graph_path": graph_path, "evaluator_name": "execution"},
+                {
+                    keys.CREATE_NODES: nodes,
+                    keys.CONNECT: edges,
+                    keys.SET_VALUES: [
+                        ("RenderProduct.inputs:cameraPrim", [usdrt.Sdf.Path(source_prim)]),
+                        ("PublishImage.inputs:type", "rgb"),
+                        ("PublishImage.inputs:topicName", topic),
+                    ],
+                },
+            )
+        except Exception:
+            # Kit may author some prims before rejecting a later graph edit.
+            if graph_existed:
+                for name, _ in reversed(nodes):
+                    stage.RemovePrim(path.AppendChild(name))
+            else:
+                stage.RemovePrim(path)
+            raise
 
         return {
             "ok": True,
@@ -183,9 +173,13 @@ class OmnigraphService:
             "source_prim": source_prim,
             "msg_type": msg_type,
             "ros2_available": ros2_available,
-            "nodes_created": nodes_created,
-            "edges_created": edges_created,
-            "backend": backend,
+            "nodes_created": [
+                {"name": name, "type": kind, "path": f"{graph_path}/{name}"} for name, kind in nodes
+            ],
+            "edges_created": [
+                {"src": f"{graph_path}/{src}", "dst": f"{graph_path}/{dst}"} for src, dst in edges
+            ],
+            "backend": "omni.graph.core",
         }
 
     async def create_script_controller(self, request: dict[str, Any]) -> dict[str, Any]:

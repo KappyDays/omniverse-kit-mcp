@@ -47,6 +47,7 @@ class SimulationStepObserveRequestModel(BaseModel):
     observe_prims: list[str] = Field(default_factory=list)
     observe_joints: list[str] = Field(default_factory=list)
     observe_ee: list[SimulationEESpecModel] = Field(default_factory=list)
+    observe_sensors: list[str] = Field(default_factory=list)
 
 
 class SimulationSetTimeRequestModel(BaseModel):

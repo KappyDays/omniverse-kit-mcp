@@ -349,7 +349,7 @@ class IsaacRestClient:
         return await self._post(f"{BASE_PATH}/viewport/create", json=request)
 
     async def viewport_destroy(self, request: dict[str, Any]) -> dict[str, Any]:
-        return await self._post(f"{BASE_PATH}/viewport/destroy", json=request)
+        return await self._request("POST", f"{BASE_PATH}/viewport/destroy", json=request, retry=False)
 
     # --- Viewport render (Phase F) ---
 
@@ -537,7 +537,7 @@ class IsaacRestClient:
                                    json=request, retry=False)
 
     async def stage_load_usd(self, request: dict[str, Any]) -> dict[str, Any]:
-        return await self._post(f"{BASE_PATH}/stage/load_usd", json=request)
+        return await self._load_once("stage/load_usd", json=request)
 
     async def stage_set_property(self, request: dict[str, Any]) -> dict[str, Any]:
         return await self._post(f"{BASE_PATH}/stage/set_property", json=request)
@@ -565,24 +565,27 @@ class IsaacRestClient:
         )
 
     async def stage_open(self, url: str) -> dict[str, Any]:
-        # Opening replaces the Stage and can outlive an ordinary REST read.
-        # Losing its response must never replay the mutation against busy Kit.
-        timeout = httpx.Timeout(
+        return await self._load_once("stage/open", params={"url": url})
+
+    def _long_read_timeout(self) -> httpx.Timeout:
+        return httpx.Timeout(
             connect=self._config.connect_timeout,
             read=max(120.0, self._config.timeout),
             write=self._config.timeout,
             pool=5.0,
         )
+
+    async def _load_once(self, route: str, **kwargs: Any) -> dict[str, Any]:
+        # A reissued Kit payload command can silently create numbered siblings.
         try:
             return await self._request(
-                "POST", f"{BASE_PATH}/stage/open", params={"url": url},
-                retry=False, timeout=timeout,
+                "POST", f"{BASE_PATH}/{route}", retry=False, timeout=self._long_read_timeout(), **kwargs,
             )
         except TransportError as exc:
             raise type(exc)(
-                "Stage-open response was lost; completion is unknown and loading "
+                f"The {route} response was lost; completion is unknown and loading "
                 "may still be in progress. No automatic retry was performed. "
-                "Inspect the current Stage and loading state before another open. "
+                "Inspect the active Stage and loading state before another request. "
                 f"Transport detail: {exc}",
                 retryable=False,
             ) from exc
@@ -616,7 +619,7 @@ class IsaacRestClient:
     # --- Robot (Phase B) ---
 
     async def robot_load(self, request: dict[str, Any]) -> dict[str, Any]:
-        return await self._post(f"{BASE_PATH}/robot/load", json=request)
+        return await self._load_once("robot/load", json=request)
 
     async def robot_get_joint_positions(self, prim_path: str) -> dict[str, Any]:
         return await self._request(
@@ -714,7 +717,7 @@ class IsaacRestClient:
     # --- Character (Phase C) ---
 
     async def character_load(self, request: dict[str, Any]) -> dict[str, Any]:
-        return await self._post(f"{BASE_PATH}/character/load", json=request)
+        return await self._load_once("character/load", json=request)
 
     async def character_play_animation(self, request: dict[str, Any]) -> dict[str, Any]:
         return await self._post(f"{BASE_PATH}/character/play_animation", json=request)
@@ -748,10 +751,7 @@ class IsaacRestClient:
         self,
         request: dict[str, Any],
     ) -> dict[str, Any]:
-        return await self._post(
-            f"{BASE_PATH}/character/load_crowd",
-            json=request,
-        )
+        return await self._load_once("character/load_crowd", json=request)
 
     # --- Assets (Phase B+) ---
 
@@ -819,28 +819,24 @@ class IsaacRestClient:
         self,
         request: dict[str, Any],
     ) -> dict[str, Any]:
-        return await self._post(
-            f"{BASE_PATH}/replicator/create_writer",
-            json=request,
-        )
+        return await self._request("POST", f"{BASE_PATH}/replicator/create_writer", json=request, retry=False)
 
     async def replicator_register_randomizer(
         self,
         request: dict[str, Any],
     ) -> dict[str, Any]:
-        return await self._post(
-            f"{BASE_PATH}/replicator/register_randomizer",
-            json=request,
-        )
+        return await self._request("POST", f"{BASE_PATH}/replicator/register_randomizer", json=request, retry=False)
+
+    async def replicator_release(self, resource_id: str) -> dict[str, Any]:
+        return await self._request("POST", f"{BASE_PATH}/replicator/release",
+                                   json={"resource_id": resource_id}, retry=False)
 
     async def replicator_trigger_once(
         self,
         request: dict[str, Any],
     ) -> dict[str, Any]:
-        return await self._post(
-            f"{BASE_PATH}/replicator/trigger_once",
-            json=request,
-        )
+        return await self._request("POST", f"{BASE_PATH}/replicator/trigger_once", json=request,
+                                   retry=False, timeout=self._long_read_timeout())
 
     async def replicator_trigger_on_time(
         self,

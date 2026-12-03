@@ -11,7 +11,7 @@ import omni.ui as ui
 
 WAREHOUSE_URL = (
     "https://omniverse-content-production.s3-us-west-2.amazonaws.com/"
-    "Assets/Isaac/6.0/Isaac/Environments/Simple_Warehouse/full_warehouse.usd"
+    "Assets/Isaac/6.2/Isaac/Environments/Simple_Warehouse/full_warehouse.usd"
 )
 
 
@@ -406,9 +406,9 @@ class NavMeshPlaygroundPanel:
             spawned = 0
             if kind == "People":
                 skin_pool = [
-                    "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/People/Characters/F_Business_02/F_Business_02.usd",
-                    "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/People/Characters/F_Medical_01/F_Medical_01.usd",
-                    "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/People/Characters/M_Medical_01/M_Medical_01.usd",
+                    "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.2/Isaac/People/Characters/F_Business_02/F_Business_02.usd",
+                    "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.2/Isaac/People/Characters/F_Medical_01/F_Medical_01.usd",
+                    "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.2/Isaac/People/Characters/M_Medical_01/M_Medical_01.usd",
                 ]
                 for pt in points:
                     agent_id = self._agent_manager.allocate_id("People")
@@ -444,10 +444,10 @@ class NavMeshPlaygroundPanel:
                 #   such a small chassis; 0.3 m/s → 10 rad/s is realistic.
                 robot_pool = [
                     ("NovaCarter",
-                     "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Robots/NVIDIA/NovaCarter/nova_carter.usd",
+                     "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.2/Isaac/Robots/NVIDIA/NovaCarter/nova_carter.usd",
                      0.14, 0.413, 1.0, 1.2),
                     ("Jetbot",
-                     "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Robots/NVIDIA/Jetbot/jetbot.usd",
+                     "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.2/Isaac/Robots/NVIDIA/Jetbot/jetbot.usd",
                      0.03, 0.1, 0.3, 1.5),
                 ]
                 for pt in points:

@@ -65,6 +65,13 @@ cleanup, and evidence against the authorized task and scratch/test Stage.
 Use the same input overrides for planning and execution. Dry-run results prove
 the plan only; acceptance requires the matching live execution and its report.
 
+Read `live_validation_checklist.log_capture_mode` before dispatch. In
+`closed` mode, verify the four [USD-load closure fields](usd-load.md) and
+keep the carb hook closed throughout asset loading, MDL work and Replicator
+capture. Use the instance's native Kit log for that time window. The CLI skips
+live execution if closure fails. Read-only catalog diagnostics can still use
+their request-scoped `request_window`.
+
 Keep per-step and whole-run timeouts bounded. Retries require idempotent steps;
 inspect `retry_failures` and `diagnostic_next_actions` before changing timing or
 thresholds. A continued diagnostic failure does not by itself determine terminal

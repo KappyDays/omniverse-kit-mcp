@@ -2,7 +2,7 @@ apiVersion: isaacsim.validation/v1
 kind: Scenario
 metadata:
   id: sensor_imu
-  name: "IMU sensor smoke: NovaCarter chassis → attach IMUSensor → assert prim exists"
+  name: "IMU sensor smoke: NovaCarter chassis → attach IMUSensor → assert native sensor type"
   tags: [smoke, sensor, imu]
 
 spec:
@@ -11,7 +11,7 @@ spec:
     failFast: true
 
   variables:
-    nova_carter_url: "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Robots/NVIDIA/NovaCarter/nova_carter.usd"
+    nova_carter_url: "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.2/Isaac/Robots/NVIDIA/NovaCarter/nova_carter.usd"
     prim_path: "/World/NovaCarter"
 
   arrange:
@@ -28,7 +28,7 @@ spec:
       module: sensor
       action: attach_imu
       args:
-        prim_path: ${variables.prim_path}
+        prim_path: ${variables.prim_path}/chassis_link
         sensor_name: MainImu
         frequency: 500
         mount_offset: [0.0, 0.0, 0.15]
@@ -39,8 +39,9 @@ spec:
       module: stage
       action: assert_prim_exists
       args:
-        prim_path: /World/NovaCarter/MainImu
+        prim_path: ${variables.prim_path}/chassis_link/MainImu
         should_exist: true
+        expected_type_name: IsaacImuSensor
 
   cleanup:
     - id: stop_timeline
@@ -52,7 +53,7 @@ spec:
       module: simulation
       action: stage_delete_prim
       args:
-        prim_path: /World/NovaCarter/MainImu
+        prim_path: ${variables.prim_path}/chassis_link/MainImu
       continueOnFailure: true
 
     - id: remove_robot

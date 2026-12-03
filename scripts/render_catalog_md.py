@@ -122,7 +122,9 @@ def _render_header_v1(
     meta: dict[str, Any], per_category: dict[str, list[dict[str, Any]]]
 ) -> str:
     lines = []
-    lines.append("# Isaac Sim 6.0.0 Extensions — Full Catalog")
+    version = (meta.get("isaac_sim_version") or "").split("-", 1)[0]
+    title = f"Isaac Sim {version}" if version else "Isaac Sim"
+    lines.append(f"# {title} Extensions — Full Catalog")
     lines.append("")
     lines.append(
         f"> **권위자료**. 대상: {meta['total_extensions']} extensions "

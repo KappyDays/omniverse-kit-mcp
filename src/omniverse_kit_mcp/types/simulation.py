@@ -118,6 +118,7 @@ class SimulationStepObserveRequest:
     observe_prims: tuple[str, ...] = field(default_factory=tuple)
     observe_joints: tuple[str, ...] = field(default_factory=tuple)
     observe_ee: tuple[SimulationEESpec, ...] = field(default_factory=tuple)
+    observe_sensors: tuple[str, ...] = field(default_factory=tuple)
 
 
 @dataclass(slots=True, frozen=True)
@@ -131,6 +132,7 @@ class SimulationStepObserveResult:
     joint_states: tuple[ObservedJointState, ...] = field(default_factory=tuple)
     ee_states: tuple[ObservedEETarget, ...] = field(default_factory=tuple)
     diagnostics: dict[str, object] = field(default_factory=dict)
+    sensor_states: tuple[dict[str, object], ...] = field(default_factory=tuple)
 
 
 @dataclass(slots=True, frozen=True)

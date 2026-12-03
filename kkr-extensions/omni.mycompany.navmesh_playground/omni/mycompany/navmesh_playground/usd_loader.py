@@ -18,7 +18,7 @@ from typing import Any
 
 DEFAULT_CHARACTER_URL = (
     "https://omniverse-content-production.s3-us-west-2.amazonaws.com/"
-    "Assets/Isaac/6.0/Isaac/People/Characters/F_Business_02/F_Business_02.usd"
+    "Assets/Isaac/6.2/Isaac/People/Characters/F_Business_02/F_Business_02.usd"
 )
 
 

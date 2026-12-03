@@ -17,7 +17,7 @@ Prefix your first line with 🗂️ inline.
 **Goal**: Verify that all USD URLs in both inventory directories are still valid in NVIDIA S3 and fix invalid entries. Prevents stale paths from accumulating after Isaac Sim 6.x patch/SimReady release.
 
 **Watched scopes** (both same `omniverse-content-production` S3 bucket):
-- `docs/assets/isaac/assets/*.md` — Isaac Sim 6.0 bundle only (strict: only accepts `Isaac/6.0` or `simready_content` prefix)
+- `docs/assets/isaac/assets/*.md` — Isaac Sim 6.2 bundle only (strict: only accepts `Isaac/6.2` or `simready_content` prefix)
 - `docs/assets/composer/*.md` — USD Composer / cross-app sample library (DigitalTwin / ArchVis / Vegetation, etc. `$VAR` free declaration, bucket-level verification only)
 - README.md (catalog index) is not subject to URL verification — only sub-md meta information is listed.
 

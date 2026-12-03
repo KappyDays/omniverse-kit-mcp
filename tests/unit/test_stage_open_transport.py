@@ -1,4 +1,4 @@
-"""An ambiguous Stage replacement must not be replayed by HTTP retries."""
+"""An ambiguous Stage or asset load must not be replayed by HTTP retries."""
 from __future__ import annotations
 
 import httpx
@@ -10,8 +10,9 @@ from omniverse_kit_mcp.exceptions import RemoteServiceError, RemoteTimeoutError,
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("method", ["stage_open", "stage_load_usd", "robot_load", "character_load", "character_load_crowd"])
 @pytest.mark.parametrize("failure", ["timeout", "disconnect", "server"])
-async def test_stage_open_does_not_replay_after_possible_mutation(failure):
+async def test_load_does_not_replay_after_possible_mutation(method, failure):
     requests = []
 
     def transport(request):
@@ -32,8 +33,10 @@ async def test_stage_open_does_not_replay_after_possible_mutation(failure):
     expected = {"timeout": RemoteTimeoutError, "disconnect": TransportError, "server": RemoteServiceError}[failure]
     try:
         with pytest.raises(expected) as caught:
-            await client.stage_open("https://example.invalid/scene.usd")
+            argument = "scene.usda" if method == "stage_open" else {"prim_path": "/World/Fixture"}
+            await getattr(client, method)(argument)
         assert len(requests) == 1
+        assert requests[0].extensions["timeout"]["read"] >= 120
         assert not caught.value.retryable
         if failure != "server":
             assert "completion is unknown" in str(caught.value)

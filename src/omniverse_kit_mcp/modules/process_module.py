@@ -6,26 +6,11 @@ is the single most fundamental capability of this MCP server: everything else
 is up and ``/validation/v1/health`` responds. The start path has to be
 robust on a cold boot (no residual env, no warm shader cache).
 
-**Isaac-only ROS env mirroring (``ros_env_required=True`` profiles).**
-NVIDIA ships ``isaac-sim.bat`` as the canonical Isaac launcher. That script
-does two things before calling kit.exe:
-
-    1. ``setlocal`` so env changes do not leak into the calling shell.
-    2. ``call setup_ros_env.bat`` which, when ``ROS_DISTRO`` is unset:
-         - sets ``ROS_DISTRO=humble``
-         - sets ``RMW_IMPLEMENTATION=rmw_fastrtps_cpp``
-         - appends ``<ISAAC_SIM_ROOT>/exts/isaacsim.ros2.core/humble/lib`` to PATH
-
-If we skip step (2), a number of Kit extensions that dlopen the ROS2 bridge
-shared libraries fail silently during their ``startup`` hook and the Kit event
-loop stalls. Externally the process looks alive (kit.exe stays resident around
-60 MB) but no HTTP listener ever binds to port 8111 and the 240 s health poll
-times out. See ``modules/AGENTS.md`` (``ProcessModule hang recovery``).
-
-``_prepare_launch_env()`` re-creates the minimum env that makes kit.exe behave
-the same way the .bat does, so ``kit_app_start`` is reliable from a cold boot
-without depending on the operator having sourced ROS beforehand. USD Composer
-and other ``ros_env_required=False`` profiles skip ROS env injection entirely.
+On Windows, the 6.2 vendor batch launcher defaults to Jazzy and Zenoh. The MCP
+launcher keeps its existing Humble/Fast DDS pairing for clients using that
+transport. It selects the matching DLLs from the active installation and keeps
+explicit ROS/RMW settings. Composer skips ROS setup. A healthy HTTP bridge is
+independent of ROS delivery, which requires a subscriber receiving a real message.
 """
 
 from __future__ import annotations
@@ -45,6 +30,7 @@ from typing import Any, TextIO
 import httpx
 
 from omniverse_kit_mcp.config import IsaacSimProcessConfig
+from omniverse_kit_mcp.kit_install import installed_versions
 
 logger = logging.getLogger(__name__)
 
@@ -54,7 +40,7 @@ _STARTUP_LOG_TTL_SECONDS = 7 * 24 * 3600  # 7 days
 _PORT_RE = re.compile(r"port=(\d+)")
 _APP_RE = re.compile(r"apps[\\/]([\w.\-]+)\.kit", re.IGNORECASE)
 
-# Mirrors isaac-sim.bat + setup_ros_env.bat (see module docstring).
+# MCP compatibility defaults for the built-in ROS image workflow.
 _DEFAULT_ROS_DISTRO = "humble"
 _DEFAULT_RMW_IMPLEMENTATION = "rmw_fastrtps_cpp"
 
@@ -67,6 +53,12 @@ class ProcessModule:
         self._process: subprocess.Popen | None = None
         self._stdout_log_path: Path | None = None
         self._stdout_handle: TextIO | None = None
+
+    def configured_install(self) -> dict[str, str | None]:
+        """Identify the selected disk installation even when Kit is stopped."""
+        cfg = self._config
+        root = Path(cfg.effective_kit_exe).absolute().parent.parent
+        return installed_versions(root, Path(cfg.effective_kit_file))
 
     async def start(self) -> dict[str, Any]:
         """Launch the Kit application (or attach to an in-progress one) and wait for health.
@@ -580,18 +572,7 @@ class ProcessModule:
             self._stdout_handle = None
 
     async def _cleanup_orphan_hub(self) -> None:
-        """Best-effort hub.exe cleanup. SKIPPED if any other kit.exe alive.
-
-        hub.exe is a shared --mode=shared daemon (port 14090). All kit.exe
-        instances on this host talk to the same hub. Killing it while any
-        kit is still running breaks that kit's asset resolution. Therefore
-        we only cleanup when no kit.exe is running anywhere on the host —
-        meaning the whole Kit stack is being torn down.
-
-        The "my own PID" is excluded from the alive count (we may still
-        have it registered self._process.pid even though we just issued
-        taskkill for it).
-        """
+        """Remove stale Hub files only when both Kit and its shared daemon are absent."""
         try:
             result = await asyncio.to_thread(
                 subprocess.run,
@@ -599,35 +580,22 @@ class ProcessModule:
                     "powershell.exe",
                     "-NoProfile",
                     "-Command",
-                    "Get-Process -Name kit -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id",
+                    "Get-Process -ErrorAction Stop | "
+                    "Where-Object { $_.ProcessName -in 'kit','hub' } | "
+                    "Select-Object -ExpandProperty Id",
                 ],
                 capture_output=True,
                 text=True,
                 timeout=5,
+                check=True,
             )
-            alive_pids = [line.strip() for line in result.stdout.splitlines() if line.strip()]
-            my_pid = self._process.pid if self._process is not None else None
-            others = [p for p in alive_pids if my_pid is None or p != str(my_pid)]
-            if others:
-                logger.info(
-                    "Skipping hub.exe cleanup — %d other kit.exe instance(s) alive: %s",
-                    len(others),
-                    others,
-                )
-                return
-        except Exception as e:  # noqa: BLE001
-            logger.warning("Failed to enumerate kit.exe — proceeding with hub cleanup: %s", e)
+        except (OSError, subprocess.SubprocessError) as exc:
+            logger.warning("Skipping Hub file cleanup: process list unavailable: %s", exc)
+            return
+        if result.stdout.strip():
+            logger.info("Preserving shared Hub state while a Kit or Hub process is present")
+            return
 
-        try:
-            await asyncio.to_thread(
-                subprocess.run,
-                ["cmd", "/c", "taskkill", "/F", "/IM", "hub.exe", "/T"],
-                capture_output=True,
-                text=True,
-                timeout=10,
-            )
-        except Exception:  # noqa: S110 — best-effort cleanup
-            pass
         await asyncio.to_thread(_cleanup_hub_temp_files)
 
 
@@ -683,6 +651,7 @@ def _prepare_launch_env(cfg: IsaacSimProcessConfig) -> dict[str, str]:
             env.pop(var, None)
         return env
 
+    bundled_windows_ros = os.name == "nt" and not env.get("ROS_DISTRO")
     env.setdefault("ROS_DISTRO", _DEFAULT_ROS_DISTRO)
     env.setdefault("RMW_IMPLEMENTATION", _DEFAULT_RMW_IMPLEMENTATION)
 
@@ -693,7 +662,20 @@ def _prepare_launch_env(cfg: IsaacSimProcessConfig) -> dict[str, str]:
     if ros_lib.is_dir():
         current_path = env.get("PATH", "")
         ros_lib_str = str(ros_lib)
-        if ros_lib_str not in current_path.split(os.pathsep):
+        if bundled_windows_ros:
+            # Windows searches PATH in order. An unrelated ROS DLL earlier in
+            # PATH can break the Kit 6.2 checker even when rcutils.dll is found.
+            entries = [
+                p for p in current_path.split(os.pathsep)
+                if p and os.path.normcase(p) != os.path.normcase(ros_lib_str)
+            ]
+            env["PATH"] = os.pathsep.join([ros_lib_str, *entries])
+            prefixes = [p for p in env.get("AMENT_PREFIX_PATH", "").split(os.pathsep) if p]
+            bundled_prefix = str(ros_lib.parent)
+            if os.path.normcase(bundled_prefix) not in {os.path.normcase(p) for p in prefixes}:
+                prefixes.append(bundled_prefix)
+            env["AMENT_PREFIX_PATH"] = os.pathsep.join(prefixes)
+        elif ros_lib_str not in current_path.split(os.pathsep):
             env["PATH"] = (
                 f"{current_path}{os.pathsep}{ros_lib_str}" if current_path else ros_lib_str
             )

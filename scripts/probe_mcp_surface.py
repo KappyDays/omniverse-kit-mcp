@@ -1003,8 +1003,29 @@ def _log_capture_close_mismatches(summary: dict[str, Any]) -> list[str]:
     return [
         f"{key} expected {expected_value!r}, got {summary.get(key)!r}"
         for key, expected_value in expected.items()
-        if summary.get(key) != expected_value
+        if summary.get(key) is not expected_value
     ]
+
+
+async def _prepare_live_log_capture(call_tool, mode: str) -> bool:
+    if mode == "none":
+        return True
+    if mode == "request_window":
+        tool = "extension_clear_logs"
+        payload = _tool_json_response(await call_tool(tool))
+    else:
+        # Older plans have no mode. Keep the hook closed for their live run.
+        tool = "extension_capture_logs"
+        payload = _tool_json_response(await call_tool(tool, {"level": "WARN", "stop_after_capture": True}))
+    summary = _module_result_probe_summary(payload)
+    print(f"\n=== {tool} before live execution ===")
+    print(json.dumps(summary, indent=2, ensure_ascii=False))
+    if tool == "extension_capture_logs":
+        mismatches = _log_capture_close_mismatches(summary)
+        if mismatches:
+            print("Log hook closure failed: " + ", ".join(mismatches))
+            return False
+    return not _module_result_failed(payload)
 
 
 def _scenario_live_report_summary(payload: dict[str, Any]) -> dict[str, Any]:
@@ -1434,7 +1455,7 @@ async def probe(
         ))
         if _module_result_failed(sim_status_payload):
             exit_status = 1
-        if live_preflight:
+        if live_preflight and not scenario_validate_live:
             clear_logs_payload = _tool_json_response(
                 await call_tool("extension_clear_logs")
             )
@@ -1527,20 +1548,12 @@ async def probe(
             ):
                 exit_status = 1
         if scenario_validate_live:
+            log_mode = plan.get("live_validation_checklist", {}).get("log_capture_mode", "closed")
+            if exit_status == 0 and not await _prepare_live_log_capture(call_tool, log_mode):
+                exit_status = 1
             if exit_status != 0:
                 print("\nskipping live scenario_validate because preflight failed")
             else:
-                clear_logs_payload = _tool_json_response(
-                    await call_tool("extension_clear_logs")
-                )
-                print("\n=== extension_clear_logs ===")
-                print(json.dumps(
-                    _module_result_probe_summary(clear_logs_payload),
-                    indent=2,
-                    ensure_ascii=False,
-                ))
-                if _module_result_failed(clear_logs_payload):
-                    exit_status = 1
                 live_report_payload = _tool_json_response(
                     await call_tool(
                         "scenario_validate",
@@ -1793,7 +1806,7 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help=(
             "Stage-mutating smoke: require a workspace entry, call kit_app_start, "
-            "simulation_get_status, extension_clear_logs, "
+            "simulation_get_status, confirm the scenario's preflight log policy, "
             "scenario_validate(report_format=json, redact_local_paths=true), "
             "scenario_last_report(report_format=markdown, redact_local_paths=true), and "
             "extension_capture_logs(stop_after_capture=true). "

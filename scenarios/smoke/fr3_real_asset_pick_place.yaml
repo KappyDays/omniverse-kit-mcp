@@ -28,23 +28,24 @@ spec:
       module: stage
       action: assert_property
       args:
-        prim_path: /World/Manipulation/FR3/fr3_hand/fr3_finger_joint1
+        prim_path: ${variables.robot}/fr3_hand/fr3_finger_joint1
         property_name: drive:linear:physics:maxForce
         expected_value: 100.0
         comparator: approx
         tolerance: 0.0001
     - id: limit_gripper_force
+      ifStepPassed: verify_stock_gripper_force
       module: simulation
       action: stage_set_property
       args:
-        prim_path: /World/Manipulation/FR3/fr3_hand/fr3_finger_joint1
+        prim_path: ${variables.robot}/fr3_hand/fr3_finger_joint1
         property_name: drive:linear:physics:maxForce
         value: 3.0
     - id: verify_gripper_force_limit
       module: stage
       action: assert_property
       args:
-        prim_path: /World/Manipulation/FR3/fr3_hand/fr3_finger_joint1
+        prim_path: ${variables.robot}/fr3_hand/fr3_finger_joint1
         property_name: drive:linear:physics:maxForce
         expected_value: 3.0
         comparator: approx
@@ -149,3 +150,24 @@ spec:
       module: simulation
       action: stop
       args: {}
+
+    # Once the input value is verified, restore even if the write timed out
+    # after the server applied it. A failed stock preflight leaves the scene alone.
+    - id: restore_stock_gripper_force
+      ifStepPassed: verify_stock_gripper_force
+      module: simulation
+      action: stage_set_property
+      args:
+        prim_path: ${variables.robot}/fr3_hand/fr3_finger_joint1
+        property_name: drive:linear:physics:maxForce
+        value: 100.0
+    - id: assert_restored_gripper_force
+      ifStepPassed: verify_stock_gripper_force
+      module: stage
+      action: assert_property
+      args:
+        prim_path: ${variables.robot}/fr3_hand/fr3_finger_joint1
+        property_name: drive:linear:physics:maxForce
+        expected_value: 100.0
+        comparator: approx
+        tolerance: 0.0001

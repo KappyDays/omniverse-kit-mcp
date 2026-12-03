@@ -192,6 +192,20 @@ async def test_isaac_profile_prefers_ros2_core_lib_for_isaac_6(monkeypatch, tmp_
     assert str(ros_bridge_lib) not in path_parts
 
 
+@pytest.mark.skipif(os.name != "nt", reason="Windows ROS DLL search order")
+def test_bundled_windows_ros_precedes_unrelated_dlls_and_preserves_overlay(monkeypatch, tmp_path):
+    root = tmp_path / "isaac"
+    lib = root / "exts" / "isaacsim.ros2.core" / "humble" / "lib"
+    lib.mkdir(parents=True)
+    monkeypatch.delenv("ROS_DISTRO", raising=False)
+    monkeypatch.setenv("ISAAC_SIM_KIT_EXE", str(root / "kit/kit.exe"))
+    monkeypatch.setenv("PATH", f"other-dlls{os.pathsep}{lib}")
+    monkeypatch.setenv("AMENT_PREFIX_PATH", f"overlay{os.pathsep}")
+    env = _prepare_launch_env(AppConfig().isaac_sim_process)
+    assert env["PATH"].split(os.pathsep) == [str(lib), "other-dlls"]
+    assert env["AMENT_PREFIX_PATH"].split(os.pathsep) == ["overlay", str(lib.parent)]
+
+
 @pytest.mark.parametrize("extension", ["isaacsim.ros2.core", "isaacsim.ros2.bridge"])
 def test_relative_install_ros_path_survives_checker_working_directory(monkeypatch, tmp_path, extension):
     root = tmp_path / "install"
@@ -391,50 +405,36 @@ async def test_stop_uses_pid_not_imagename(monkeypatch):
     )
 
 
-# --- hub cleanup skip when other kit alive -------------------------------
-
-
 @pytest.mark.asyncio
-async def test_hub_cleanup_skipped_when_other_kit_alive(monkeypatch):
-    module = _module_for("isaac-sim", 1)
-    module._process = None
-    captured: list[list[str]] = []
-
-    def fake_run(cmd, **kwargs):
-        captured.append(cmd)
-        r = MagicMock()
-        r.returncode = 0
-        joined = " ".join(cmd)
-        if "Get-Process" in joined and "kit" in joined:
-            r.stdout = "99999\n"
-        else:
-            r.stdout = ""
-        return r
-
-    monkeypatch.setattr("omniverse_kit_mcp.modules.process_module.subprocess.run", fake_run)
-
-    await module._cleanup_orphan_hub()
-    hub_kills = [c for c in captured if "/IM" in c and "hub.exe" in c]
-    assert not hub_kills, f"hub cleanup must skip while other kit alive; got {captured}"
-
-
-@pytest.mark.asyncio
-async def test_hub_cleanup_runs_when_no_kit_alive(monkeypatch):
+@pytest.mark.parametrize("processes", ["kit", "hub", "kit hub", ""])
+async def test_hub_cleanup_preserves_running_processes_and_their_files(monkeypatch, processes):
     module = _module_for("usd-composer", 1)
-    module._process = None
-    captured: list[list[str]] = []
+    cleanup = MagicMock()
 
-    def fake_run(cmd, **kwargs):
-        captured.append(cmd)
-        r = MagicMock()
-        r.returncode = 0
-        r.stdout = ""
-        return r
+    def list_processes(cmd, **kwargs):
+        assert cmd[0] == "powershell.exe"
+        assert "'kit','hub'" in cmd[-1]
+        assert kwargs["check"]
+        return MagicMock(stdout="".join(f"{i}\n" for i, _ in enumerate(processes.split(), 1)))
 
-    monkeypatch.setattr("omniverse_kit_mcp.modules.process_module.subprocess.run", fake_run)
+    monkeypatch.setattr("omniverse_kit_mcp.modules.process_module.subprocess.run", list_processes)
+    monkeypatch.setattr("omniverse_kit_mcp.modules.process_module._cleanup_hub_temp_files", cleanup)
     await module._cleanup_orphan_hub()
-    hub_kills = [c for c in captured if "/IM" in c and "hub.exe" in c]
-    assert hub_kills, f"hub cleanup must run when no kit.exe alive; got {captured}"
+    assert cleanup.call_count == (0 if processes else 1)
+
+
+@pytest.mark.asyncio
+async def test_hub_cleanup_preserves_files_if_process_query_fails(monkeypatch):
+    import subprocess
+
+    module = _module_for("isaac-sim", 1)
+    query = MagicMock(side_effect=subprocess.CalledProcessError(1, "powershell.exe"))
+    cleanup = MagicMock()
+    monkeypatch.setattr("omniverse_kit_mcp.modules.process_module.subprocess.run", query)
+    monkeypatch.setattr("omniverse_kit_mcp.modules.process_module._cleanup_hub_temp_files", cleanup)
+    await module._cleanup_orphan_hub()
+    query.assert_called_once()
+    cleanup.assert_not_called()
 
 
 # --- Response payload includes profile + instance identifiers ------------

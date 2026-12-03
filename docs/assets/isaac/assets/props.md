@@ -1,6 +1,6 @@
-# Props — Isaac Sim 6.0 Asset Catalog
+# Props — Isaac Sim 6.2 Asset Catalog
 
-`$ISAAC` = `https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac`
+`$ISAAC` = `https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.2/Isaac`
 
 Root: `$ISAAC/Props/` — 24 subfolders in total.
 Drill down to: `asset_list(category="props", subpath="{FolderName}")`

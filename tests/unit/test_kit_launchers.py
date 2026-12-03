@@ -51,13 +51,15 @@ def test_ps1_launchers_use_expected_ports_and_disable_port_range():
         assert f"2 = {port2}" in text
         assert kit_file in text
         assert "allow_port_range=false" in text
+        assert "omni.services.transport.server.http/host=127.0.0.1" in text
+        assert '"--ext-folder"' in text and '"omni.mycompany.validation_api"' in text
         assert "Test-PortAvailable" in text
         assert "Global\\" in text
         assert "C:/Users/" not in text
         assert "C:\\Users\\" not in text
 
 
-def test_setup_installs_launcher_templates_to_known_kit_folders():
+def test_setup_installs_launcher_templates_to_configured_kit_folders():
     text = SETUP_PS1.read_text(encoding="utf-8")
     assert "Install-McpLauncher" in text
     assert "setup\\launchers" in text
@@ -65,5 +67,5 @@ def test_setup_installs_launcher_templates_to_known_kit_folders():
     assert "isaac-sim_mcp.ps1" in text
     assert "kkr_usd_composer_mcp.kit.bat" in text
     assert "kkr_usd_composer_mcp.kit.ps1" in text
-    assert "isaac-sim-standalone-6.0.0-windows-x86_64" in text
-    assert "kit-app-template\\_build\\windows-x86_64\\release" in text
+    assert "IsaacSimProcessConfig(ISAAC_MCP_APP_PROFILE=profile)" in text
+    assert "config.effective_kit_exe" in text

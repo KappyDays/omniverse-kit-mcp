@@ -1,0 +1,511 @@
+{
+  "date": "2026-12-02",
+  "platform": "Windows x86_64",
+  "gpu": "GeForce RTX 4070 12 GB",
+  "driver": "610.88",
+  "isaac": {
+    "integration_phases": "integration.json",
+    "app_version": "6.2.0-rc.14+release.52805.02189a84.gl",
+    "kit_version": "110.4.0+feature.386251.187cf21b.gl",
+    "scope": "Headless workspace acceptance with official Isaac 6.2 Grid and NovaCarter",
+    "golden": {
+      "scenario_id": "robot_rtx_sensor_golden_workflow",
+      "phase_counts": {
+        "arrange": 11,
+        "act": 9,
+        "assert": 7,
+        "cleanup": 9
+      },
+      "passed": 36,
+      "failed": 0,
+      "skipped": 0,
+      "cleanup_failed": 0,
+      "duration_s": 25.854,
+      "robot_articulation": true
+    },
+    "asset_urls": {
+      "grid_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.2/Isaac/Environments/Grid/default_environment.usd",
+      "nova_carter_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.2/Isaac/Robots/NVIDIA/NovaCarter/nova_carter.usd"
+    },
+    "lidar": {
+      "num_points": 512,
+      "max_points": 512,
+      "truncated": true,
+      "frames_waited": 180
+    },
+    "native_log": {
+      "warnings_during_golden": 21,
+      "errors_during_golden": 0,
+      "startup_issue": "Initial ROS bridge startup failed. A separate run verified image delivery after correcting the Windows DLL search order."
+    },
+    "captures": [
+      {
+        "width": 1280,
+        "height": 720,
+        "sha256": "2e9b917278d8e3c2286b030100e18bbaf6039804e341e75c6f26c6384683a497",
+        "visual_observation": "The robot is visible at the center between four gray target cubes on the blue grid. The full target layout is in frame.",
+        "file": "overview.png"
+      },
+      {
+        "width": 1280,
+        "height": 720,
+        "sha256": "ff81e72432f7b89642885e9a889a254e154391039d78a4e8657459d760f6e026",
+        "visual_observation": "The white NovaCarter body, wheels and top housing are fully visible and in frame. Portions of the target cubes appear at the upper edges.",
+        "file": "robot.png"
+      }
+    ],
+    "franka": {
+      "asset": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.2/Isaac/Robots/FrankaRobotics/FrankaPanda/franka.usd",
+      "articulation": true,
+      "mesh_count": 11,
+      "live_dof_names": [
+        "panda_joint1",
+        "panda_joint2",
+        "panda_joint3",
+        "panda_joint4",
+        "panda_joint5",
+        "panda_joint6",
+        "panda_joint7",
+        "panda_finger_joint1",
+        "panda_finger_joint2"
+      ],
+      "position_check": "passed",
+      "selected_joint": "panda_joint1",
+      "commanded_delta_rad": 0.08,
+      "before_rad": 0.011999297887086868,
+      "later_readback_rad": 0.0912591814994812,
+      "later_delta_rad": 0.07925988361239433
+    },
+    "jetbot": {
+      "drive": {
+        "reached": true,
+        "final_distance_m": 0.06768978806536385,
+        "elapsed_s": 3.10999999998603,
+        "ticks": 148,
+        "dof_names": [
+          "left_wheel_joint",
+          "right_wheel_joint"
+        ],
+        "left_wheel_idx": 0,
+        "right_wheel_idx": 1,
+        "stopped": true,
+        "final_speed_mps": 0,
+        "final_angular_speed_rad_s": 0,
+        "braking_ticks": 30,
+        "velocity_source": "physx_base_link",
+        "velocity_prim_path": "/World/Jetbot/chassis"
+      },
+      "target_distance_m": 0.4,
+      "arrival_tolerance_m": 0.07,
+      "chassis_measurements": {
+        "forward_m": 0.3323037289083004,
+        "post_job_goal_error_xy_m": 0.06769697038406601,
+        "repeat_displacement_m": 0.00028559632623370243
+      },
+      "captures": [
+        {
+          "file": "jetbot-before.png",
+          "sha256": "8437f56aa1fc472d1c805a4a52e97b8eb9344d3dc5ef90cfd6ce5400e6c28efe"
+        },
+        {
+          "file": "jetbot-after.png",
+          "sha256": "8e5146285d1100b8b4e94e96474d55fb181743a964b5961922ffa64bc72d4844"
+        }
+      ]
+    },
+    "catalog_pallet": {
+      "scenario_id": "official_asset_verify_live",
+      "passed_steps": 5,
+      "failed_steps": 0,
+      "cleanup_failed_steps": 0,
+      "verification": {
+        "prim_count": 25,
+        "bounds_at_verification": "content_verified_no_bbox",
+        "original_stage_restored": true
+      },
+      "independent_mesh_dimensions_m": [
+        1.2223652601242065,
+        1.0163909196853638,
+        0.1361200761795045
+      ],
+      "capture": {
+        "file": "aluminum-pallet-lit.png",
+        "sha256": "09b42a7e2313904e2fd97f04f1a4f0a4d2f6993a85d417128c31494a8f971dc3"
+      }
+    },
+    "physics_sensors_sdk": {
+      "extension": "isaacsim.sensors.experimental.physics 4.0.0",
+      "method": "Public MCP attach followed by a Kit SDK diagnostic during PLAY",
+      "measurements": {
+        "contact": {
+          "left_wheel": {
+            "is_valid": true,
+            "time_s": 0.15000000596046448,
+            "in_contact": true,
+            "force_N": 10.020757675170898,
+            "number_of_contacts": 1,
+            "physics_step": 9
+          },
+          "right_wheel": {
+            "is_valid": true,
+            "time_s": 0.15000000596046448,
+            "in_contact": true,
+            "force_N": 10.229525566101074,
+            "number_of_contacts": 1,
+            "physics_step": 9
+          },
+          "chassis": {
+            "is_valid": true,
+            "time_s": 0.15000000596046448,
+            "in_contact": true,
+            "force_N": 4.275509357452393,
+            "number_of_contacts": 6,
+            "physics_step": 9
+          }
+        },
+        "imu": {
+          "is_valid": true,
+          "time_s": 0.15000000596046448,
+          "acceleration_m_s2": [
+            0.05387471616268158,
+            -8.847819117363542e-05,
+            9.806846618652344
+          ],
+          "orientation_wxyz": [
+            0.9999961853027344,
+            2.230472318842658e-06,
+            -0.0027529357466846704,
+            0.00022521099890582263
+          ]
+        }
+      },
+      "imu_quaternion_norm": 1.0000000000001077,
+      "capture": {
+        "file": "jetbot-sensors.png",
+        "sha256": "c83259b7f28b6273d448556307d58569a1a45074b91d17cf03ad7e707acf19e2"
+      }
+    },
+    "physics_sensors_mcp": {
+      "tool": "simulation_step_observe",
+      "successful_calls": 5,
+      "consecutive_positive_contact_reads": 4,
+      "imu_acceleration_magnitudes_m_s2": [
+        9.805527188532485,
+        9.80682998914347,
+        9.80663239928587,
+        9.806087518883906,
+        9.806650262455408
+      ],
+      "timestamps_advanced": true,
+      "sensor_properties_preserved": true,
+      "stopped_rejected": true,
+      "xform_rejected": true,
+      "capture": {
+        "file": "firstclass-jetbot.png",
+        "sha256": "d221fecc568c3e41370d678ef52c936d0e580272da73c4cb35bac87d0dc2bf19"
+      }
+    },
+    "fr3_initial": {
+      "scenario": "fr3_real_asset_pick_place",
+      "passed_steps": 18,
+      "physics": {
+        "source": "physx_tensor_and_contact_reports",
+        "uses_kinematic_carry": false,
+        "controller_steps": 2288,
+        "lift_m": 0.26232801720011223,
+        "transfer_m": 0.39907099306583405,
+        "peak_contact_force_N": 9.382227658455276,
+        "force_definition": "sum of pair impulse magnitudes / physics dt; not a signed resultant",
+        "contact_steps": 1813,
+        "final_target_error_m": 0.0022190407862317345,
+        "final_speed_mps": 0,
+        "settled": true,
+        "physics_steps": 3600,
+        "elapsed_sim_s": 60.00000312924385,
+        "observer_passed": true
+      },
+      "force_after_original_cleanup_n": 3,
+      "force_after_manual_restore_n": 100,
+      "subscriptions_released": true,
+      "capture": {
+        "file": "fr3-current-physical.png",
+        "sha256": "36403b749d442ba2a698b90a3e7f4cf5491dd0a646ee9582e0ad9b5bde8bcecd"
+      }
+    },
+    "stock_gui": {
+      "experience": "isaacsim.exp.full.kit",
+      "experience_sha256": "DE6005604FF95F8A5045138669E2A7FD1BE6A20A16114BC27C9CE2E2B7A0BD2E",
+      "app_version": "6.2.0",
+      "kit_build": "110.4.0+feature.386251.187cf21b.gl",
+      "mcp_start_wait_s": 20.6,
+      "native_app_ready_s": 22.602,
+      "render_api": "Vulkan",
+      "native_warnings": 11,
+      "startup_errors": 0,
+      "startup_fatal": 0,
+      "port_released": true,
+      "instance_count_after_stop": 0,
+      "checks": {
+        "fresh_workspace": true,
+        "exclusive_preflight": true,
+        "stock_gui": true,
+        "live_versions_and_ready": true,
+        "simulation_status": true,
+        "validation_api_and_ros": true,
+        "official_assets": true,
+        "native_attachments": true,
+        "stop_rejection_preserved_request": true,
+        "rendered_and_inspected": true,
+        "cleaned_up": true,
+        "config_hashes_match": true
+      },
+      "capture": {
+        "file": "normal-jetbot.png",
+        "sha256": "84e143fa45be09ff54ef1d25e44793d4d16235bea292dfc7791752fbf4c310eb",
+        "size_px": [
+          1280,
+          720
+        ]
+      }
+    },
+    "fr3_guarded": {
+      "scenario_sha256": "6AD3E9CA2E02F779C13C0D73189BFA0E4AA9EC1D4C9DB595961F07D9317E0310",
+      "positive": {
+        "steps_passed": 20,
+        "steps_failed": 0,
+        "before_n": 100,
+        "limit_n": 3,
+        "after_n": 100,
+        "manual_force_writes": 0,
+        "restore_asserted": true
+      },
+      "nonstock_control": {
+        "before_n": 75,
+        "after_n": 75,
+        "status": "failed",
+        "limit_executed": false,
+        "manual_restore": false,
+        "guarded_cleanup_steps_skipped": true
+      },
+      "remaining_diagnostics": "The native log repeated three USD xformOp:scale precision warnings and three float3/double3 mismatches. Physics and restoration checks passed.",
+      "capture": {
+        "file": "guarded-fr3-positive.png",
+        "sha256": "b6b62283ec9633be9b415cdd442917e100bbf5f0b296fc38c6d09c97f524ef8a"
+      }
+    },
+    "jetbot_detour": {
+      "scenario": "logistics_physics_detour",
+      "passed_steps": 13,
+      "failed_steps": 0,
+      "navigation": {
+        "baked": true,
+        "query_ok": true,
+        "points": 60,
+        "length_m": 5.006082534790039,
+        "agent_radius_m": 0.35
+      },
+      "physics": {
+        "reached": true,
+        "stopped": true,
+        "final_speed_mps": 0,
+        "final_angular_speed_rad_s": 0,
+        "final_distance_m": 0.09695561925338453,
+        "braking_ticks": 31,
+        "independent_collision_contact_measured": false
+      },
+      "capture": {
+        "file": "detour-6.2.png",
+        "sha256": "ac435c8c78dc9812cede1f12215e831c8b0fcd251cd31b09b5208298061a5586"
+      }
+    },
+    "jetbot_push": {
+      "scenario": "logistics_place_and_push",
+      "passed_steps": 21,
+      "cleanup_failed_steps": 0,
+      "physics": {
+        "projected_displacement_m": 0.33934858441352844,
+        "max_lateral_drift_m": 0.0004320085309673307,
+        "peak_contact_force_n": 5.27260574022066,
+        "final_speed_mps": 0,
+        "contact_steps": 372,
+        "samples": 1200,
+        "support_gap_m": 0.002,
+        "native_overlap": false,
+        "reached": true,
+        "stopped": true
+      },
+      "worker_kit_released": true,
+      "capture": {
+        "file": "pushed.png",
+        "sha256": "133413ce4deb69bfa0c1256e3366180c37d6fa592ab34f46fec48c63c112002c"
+      }
+    }
+  },
+  "composer": {
+    "date": "2026-12-02",
+    "workspace": "usd-composer/instance-2",
+    "app": "KKR USD Composer",
+    "app_version": "7.7.7",
+    "kit_version": "110.4.1",
+    "boot_seconds": 37.5,
+    "enabled_extensions": [
+      "omni.mycompany.validation_api-1.0.0"
+    ],
+    "round_trip": {
+      "asset": "https://omniverse-content-staging.s3.us-west-2.amazonaws.com/Assets/simready_content/common_assets/props/aluminumpallet_a01/aluminumpallet_a01.usd",
+      "prim": "/World/AcceptancePallet",
+      "meshes": 1,
+      "mesh_points": 42725,
+      "bounds_m": {
+        "min": [
+          -0.6111826300621033,
+          4.768371362607781e-09,
+          -0.508195459842682
+        ],
+        "max": [
+          0.6111826300621033,
+          0.13612008094787612,
+          0.508195459842682
+        ],
+        "center": [
+          0.0,
+          0.06806004285812374,
+          0.0
+        ],
+        "size": [
+          1.2223652601242065,
+          0.13612007617950475,
+          1.016390919685364
+        ],
+        "world_translate": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "identical_before_after": true,
+      "save_ok": true,
+      "reopen_ok": true,
+      "usda_sha256": "f036e0677eb071607b6b2e33b0cca50fbece205f7fe0d99ab820b0bfe7d17529",
+      "arc_authoring": {
+        "stage_load_usd": "payload",
+        "saved_arc": "reference",
+        "method": "Replaced the authored payload with an Sdf.Reference to the same official URL via workspace kit_python_run. Checked the reference before save, in the saved USDA and after reopen."
+      }
+    },
+    "visual": {
+      "width": 1280,
+      "height": 720,
+      "sha256": "ed22663c08875bee3ed8c20a5449c25254af1cb3ec6f5f9a7a38d548c1fba1d2",
+      "pixel_mean": [
+        31.659063585069443,
+        31.127269965277776,
+        31.124925130208332
+      ],
+      "pixel_variance": [
+        902.9754257701418,
+        846.5515627718761,
+        832.1253127661674
+      ]
+    },
+    "visual_inspection": "A single complete aluminum pallet is visible in a three-quarter perspective with its top slats and lower frame clearly resolved.",
+    "isaac_only_probe": "CAPABILITY_NOT_SUPPORTED",
+    "catalog_verify": "OFFICIAL_ASSET_NOT_FOUND",
+    "shutdown": {
+      "mcp_stop_ok": true,
+      "owned_pid_exited": true,
+      "port_released": true,
+      "detail": "The recovery workspace issued kit_app_stop for the matching live PID. The original worker retried after release and observed not_running."
+    },
+    "native_log": {
+      "warning": 13,
+      "error": 0,
+      "fatal": 0
+    },
+    "workstation_training_extension": {
+      "enabled": true,
+      "version": "0.2.0"
+    }
+  },
+  "ros": {
+    "transport": "rmw_fastrtps_cpp",
+    "external_subscribers": 1,
+    "publishers": 1,
+    "message": "sensor_msgs/msg/Image",
+    "data": {
+      "width": 1280,
+      "height": 720,
+      "encoding": "rgb8",
+      "step": 3840,
+      "byte_count": 2764800,
+      "frame_id": "sim_camera",
+      "stamp_sec": 2,
+      "stamp_nsec": 100000000,
+      "sha256": "47d4549c79291eac6fe081d9c1ab8e47ce6800bfa9ad2d4d7654682fd60af495",
+      "sample_unique": 228,
+      "valid": true
+    }
+  },
+  "workspace_startup": [
+    {
+      "server": "isaacsim-mcp-1",
+      "instance": 1,
+      "protocol": "2025-11-25",
+      "configured_install": {
+        "app_version": "6.2.0",
+        "kit_version": "110.4.0"
+      },
+      "source_newer_than_import": false
+    },
+    {
+      "server": "isaacsim-mcp-2",
+      "instance": 2,
+      "protocol": "2025-11-25",
+      "configured_install": {
+        "app_version": "6.2.0",
+        "kit_version": "110.4.0"
+      },
+      "source_newer_than_import": false
+    },
+    {
+      "server": "usdcomposer-mcp-1",
+      "instance": 1,
+      "protocol": "2025-11-25",
+      "configured_install": {
+        "app_version": "7.7.7",
+        "kit_version": "110.4.1"
+      },
+      "source_newer_than_import": false
+    },
+    {
+      "server": "usdcomposer-mcp-2",
+      "instance": 2,
+      "protocol": "2025-11-25",
+      "configured_install": {
+        "app_version": "7.7.7",
+        "kit_version": "110.4.1"
+      },
+      "source_newer_than_import": false
+    }
+  ],
+  "project_checks": {
+    "tests_passed": 2931,
+    "tests_skipped": 1,
+    "skip_reason": "Optional historical phase validation Markdown reports absent",
+    "changed_python_ruff": "passed",
+    "whole_tree_ruff": {
+      "findings": 382,
+      "historical_files": 40,
+      "changed_files_with_findings": 0
+    },
+    "passed": [
+      "uv lock",
+      "mypy",
+      "compileall",
+      "MCP tool catalog and registration",
+      "wheel",
+      "public repository hygiene"
+    ],
+    "locked_dependency_audit": "No known vulnerabilities reported"
+  }
+}

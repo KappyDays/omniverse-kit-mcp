@@ -26,7 +26,7 @@ import httpx
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 # Two catalog scopes — both validated by this script:
-#   docs/assets/isaac/assets/  → Isaac Sim 6.0 bundle (strict prefix)
+#   docs/assets/isaac/assets/  → Isaac Sim 6.2 bundle (strict prefix)
 #   docs/assets/composer/      → USD Composer / cross-app sample library
 # Both live in the same omniverse-content-production S3 bucket.
 ASSETS_DIRS = [
@@ -43,7 +43,7 @@ ROOT_DECL_RE = re.compile(r"^Root:\s*`(\$\w+/[^`]+?)/?`", re.MULTILINE)
 # robots.md row form: | **Vendor** | Model | `file.usd[a]` ✓ | type |
 # Model column allows spaces (e.g. "Carter v1") so vendor sticky stays correct.
 ROBOTS_ROW_RE = re.compile(
-    r"^\|\s*(?:\*\*([\w]+)\*\*)?\s*\|\s*([\w_./\s-]+?)\s*\|\s*`([\w_./-]+\.(?:usd|usda))`",
+    r"^\|\s*(?:\*\*([\w]+)\*\*)?\s*\|\s*([\w_./\s-]+?)\s*\|\s*`([^`|\r\n]+\.(?:usd|usda))`",
     re.MULTILINE,
 )
 # robots.md file path declaration: $ISAAC/Robots/{Vendor}/{Model}/{model}.usd[a]
@@ -172,10 +172,12 @@ def extract_urls_robots(md_path: Path) -> list[tuple[str, str]]:
         vendor, model, file = m.group(1), m.group(2), m.group(3)
         if vendor:
             current_vendor = vendor
-        if not current_vendor or "/" in file:
-            # `/` in file means the file column already encodes the path
+        if not current_vendor:
             continue
-        rel = ROBOTS_PATTERN.format(vendor=current_vendor, model=model, file=file)
+        if "/" in file:
+            rel = f"Robots/{current_vendor}/{file}"
+        else:
+            rel = ROBOTS_PATTERN.format(vendor=current_vendor, model=model, file=file)
         out.append((m.group(0).strip(), f"{isaac}/{rel}"))
     return out
 

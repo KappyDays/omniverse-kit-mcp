@@ -49,6 +49,20 @@ async def execute_workflow_step(step: CompiledStep, ctx: ScenarioContext, module
                                 meta: OperationMeta) -> ModuleResult[Any]:
     started = meta.started_at_epoch_ms or 0
     try:
+        if step.module == ModuleName.REPLICATOR:
+            jsonschema.validate(step.args, SCENARIO_SCHEMA["$defs"]["replicatorReleaseArgs"])
+            resource_id = step.args.get("resource_id")
+            if resource_id is None:
+                resource_source = str(step.args["source_step_id"])
+                prior = ctx.prior_step(resource_source)
+                fields = {"create_writer": "writer_id", "register_randomizer": "randomizer_id"}
+                if not prior or not prior[1] or prior[0].module != step.module or prior[0].action not in fields:
+                    raise ValueError("Replicator release requires a successful writer or randomizer step")
+                resource_id = getattr(ctx.get_step_data(resource_source), fields[prior[0].action], None)
+                if not resource_id:
+                    raise ValueError("The source step did not return its Replicator resource ID")
+            return await module.release(meta, build_request(step.module, step.action, {"resource_id": resource_id}))
+
         if step.module == ModuleName.ROBOT:
             args = dict(step.args)
             jsonschema.validate(args, SCENARIO_SCHEMA["$defs"]["robotDrivePhysicsArgs"])

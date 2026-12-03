@@ -11,7 +11,7 @@ spec:
     failFast: true
 
   variables:
-    warehouse_url: "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Warehouse/warehouse.usd"
+    warehouse_url: "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.2/Isaac/Environments/Simple_Warehouse/warehouse.usd"
     output_dir: "_temp_sdg/writer"
 
   arrange:
@@ -53,6 +53,11 @@ spec:
         should_exist: true
 
   cleanup:
+    - id: release_make_writer
+      ifStepPassed: make_writer
+      module: replicator
+      action: release
+      args: {source_step_id: make_writer}
     - id: cleanup_warehouse
       module: simulation
       action: stage_delete_prim

@@ -17,6 +17,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 import time
 import tomllib
 from pathlib import Path
@@ -32,6 +33,7 @@ SRC_ROOT = PROJECT_ROOT / "src"
 if str(SRC_ROOT) not in sys.path:
     sys.path.insert(0, str(SRC_ROOT))
 
+from omniverse_kit_mcp.kit_install import installed_versions  # noqa: E402
 from omniverse_kit_mcp.modules.asset_module import (  # noqa: E402
     OFFICIAL_ASSET_LOAD_VERIFIED_QUALITIES,
     official_asset_load_quality_evidence,
@@ -63,10 +65,6 @@ ALLOWLISTED_PATH_ENV_KEYS = frozenset(
 PROFILE_SOURCE_DIRS = {
     "isaac-sim": ("exts", "extscache", "extsDeprecated", "extsInternal", "kit/extscore"),
     "usd-composer": ("exts", "extscache", "extsbuild", "kit/extscore"),
-}
-PROFILE_VERSION_HINTS = {
-    "isaac-sim": {"app_version": "6.0.0", "kit_version": "110.1.1"},
-    "usd-composer": {"app_version": "usd-composer", "kit_version": None},
 }
 PROFILE_ROOT_ENV = {
     "isaac-sim": "ISAAC_SIM_ROOT",
@@ -187,39 +185,45 @@ def _read_codex_toml_env(path: Path) -> dict[str, str]:
     return values
 
 
-def allowlisted_env_value(name: str) -> str | None:
-    return os.environ.get(name) or load_allowlisted_env_values().get(name)
+def _profile_install_paths(profile_name: str) -> tuple[Path, Path, Path]:
+    """Select one release, giving process overrides priority over workspace defaults."""
+    root_key = PROFILE_ROOT_ENV[profile_name]
+    file_key = PROFILE_KIT_FILE_ENV[profile_name]
+    exe_key = PROFILE_KIT_EXE_ENV[profile_name]
+    configured = load_allowlisted_env_values()
+    keys = (root_key, file_key, exe_key)
+    overrides = {key: os.environ[key] for key in keys if os.environ.get(key)}
+    selected = overrides or configured
+    profile = get_profile(profile_name)
+    app_name = Path(configured.get(file_key) or profile.kit_file).name
+    exe_name = Path(configured.get(exe_key) or profile.kit_exe).name
+    root = Path(profile.kit_file).parents[1]
+    for key in (file_key, exe_key):
+        if selected.get(key) and len(Path(selected[key]).parents) >= 2:
+            root = Path(selected[key]).parents[1]
+            break
+    if selected.get(root_key):
+        root = Path(selected[root_key])
+    app_file = Path(selected[file_key]) if selected.get(file_key) else root / "apps" / app_name
+    kit_exe = Path(selected[exe_key]) if selected.get(exe_key) else root / "kit" / exe_name
+    return root, app_file, kit_exe
 
 
 def profile_root(profile_name: str) -> Path:
-    env_name = PROFILE_ROOT_ENV.get(profile_name)
-    if env_name and allowlisted_env_value(env_name):
-        return Path(str(allowlisted_env_value(env_name)))
-    kit_file = profile_kit_file(profile_name)
-    if kit_file.parts and len(kit_file.parents) >= 2:
-        return kit_file.parents[1]
-    kit_exe = profile_kit_exe(profile_name)
-    if kit_exe.parts and len(kit_exe.parents) >= 2:
-        return kit_exe.parents[1]
-    return Path(".")
+    return _profile_install_paths(profile_name)[0]
 
 
 def profile_kit_file(profile_name: str) -> Path:
-    env_name = PROFILE_KIT_FILE_ENV.get(profile_name)
-    if env_name and allowlisted_env_value(env_name):
-        return Path(str(allowlisted_env_value(env_name)))
-    return Path(get_profile(profile_name).kit_file)
+    return _profile_install_paths(profile_name)[1]
 
 
 def profile_kit_exe(profile_name: str) -> Path:
-    env_name = PROFILE_KIT_EXE_ENV.get(profile_name)
-    if env_name and allowlisted_env_value(env_name):
-        return Path(str(allowlisted_env_value(env_name)))
-    return Path(get_profile(profile_name).kit_exe)
+    return _profile_install_paths(profile_name)[2]
 
 
 def profile_versions(profile_name: str) -> dict[str, str | None]:
-    return dict(PROFILE_VERSION_HINTS.get(profile_name, {}))
+    root, app_file, _ = _profile_install_paths(profile_name)
+    return installed_versions(root, app_file)
 
 
 def _major_minor(version: str | None) -> str | None:
@@ -415,10 +419,19 @@ def provider_roots_for_profile(
     providers = []
     errors = []
     overrides = discover_material_overrides(app_kit)
+    dependencies = read_toml(app_kit).get("dependencies", {})
     for provider in PROVIDERS:
         if enabled_providers is not None and provider not in enabled_providers:
             continue
         ext_dir = find_extension_dir(root, profile_name, provider)
+        if (
+            profile_name == "usd-composer" and enabled_providers is None
+            and dependencies and provider not in dependencies and ext_dir is None
+            and provider != MATERIAL_OVERRIDE_EXT
+        ):
+            # Stock Composer provides materials. Additional asset browsers can
+            # come from either a customized app manifest or its Kit user cache.
+            continue
         roots = discover_extension_roots(ext_dir)
         if provider == "omni.kit.browser.material":
             roots = apply_material_overrides(roots, overrides)
@@ -470,9 +483,15 @@ def load_progress(path: Path, run_id: str) -> dict[str, Any]:
 
 def write_json(path: Path, data: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps(data, indent=2, ensure_ascii=False, sort_keys=True), encoding="utf-8"
-    )
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+        temp_path = Path(stream.name)
+    try:
+        temp_path.write_text(
+            json.dumps(data, indent=2, ensure_ascii=False, sort_keys=True), encoding="utf-8"
+        )
+        os.replace(temp_path, path)
+    finally:
+        temp_path.unlink(missing_ok=True)
 
 
 def append_jsonl(path: Path, record: dict[str, Any]) -> None:
@@ -574,6 +593,7 @@ def item_from_url(
     provider: dict[str, Any],
     root_url: str,
     verify_mode: str,
+    versions: dict[str, str | None],
 ) -> dict[str, Any] | None:
     suffix_ok = (
         MATERIAL_SUFFIX_RE.search(url)
@@ -592,7 +612,6 @@ def item_from_url(
     if verify_mode in {"url", "full"}:
         status, error_text = validate_url(url)
     name = url.rsplit("/", 1)[-1]
-    versions = profile_versions(profile_name)
     provided = {
         "app_profile": profile_name,
         "app_version": versions.get("app_version"),
@@ -634,12 +653,13 @@ def items_from_urls(
     provider: dict[str, Any],
     root_url: str,
     verify_mode: str,
+    versions: dict[str, str | None],
 ) -> list[dict[str, Any]]:
     if verify_mode not in {"url", "full"}:
         return [
             item
             for url in urls
-            if (item := item_from_url(url, profile_name, provider, root_url, verify_mode))
+            if (item := item_from_url(url, profile_name, provider, root_url, verify_mode, versions))
             is not None
         ]
     if not urls:
@@ -647,7 +667,7 @@ def items_from_urls(
     workers = min(URL_VALIDATION_WORKERS, len(urls))
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
         results = executor.map(
-            lambda url: item_from_url(url, profile_name, provider, root_url, verify_mode),
+            lambda url: item_from_url(url, profile_name, provider, root_url, verify_mode, versions),
             urls,
         )
         return [item for item in results if item is not None]
@@ -979,6 +999,7 @@ def base_verify_record(
         "category": item.get("category"),
         "extension_id": item.get("extension_id"),
         "app_profile": profile_name,
+        **profile_versions(profile_name),
         "verification_status": status,
         "checked_at": utc_now(),
         "error": error_text,
@@ -1089,15 +1110,14 @@ def update_item_with_verify_record(item: dict[str, Any], record: dict[str, Any])
     for key in ("bbox", "meters_per_unit", "up_axis", "prim_count"):
         if key in record:
             item[key] = record[key]
-    versions = profile_versions(str(record.get("app_profile")))
     if status in {"load_verified", "assign_verified"}:
         item["loadable_in"] = dedupe_dicts(
             item.get("loadable_in", [])
             + [
                 {
                     "app_profile": record.get("app_profile"),
-                    "app_version": versions.get("app_version"),
-                    "kit_version": versions.get("kit_version"),
+                    "app_version": record.get("app_version"),
+                    "kit_version": record.get("kit_version"),
                     "verification_status": status,
                     "checked_at": record.get("checked_at"),
                     "elapsed_ms": record.get("elapsed_ms"),
@@ -1243,7 +1263,7 @@ def discover_profile(
                         "error": err,
                     }
                 )
-            items.extend(items_from_urls(urls, profile_name, provider, root_url, verify_mode))
+            items.extend(items_from_urls(urls, profile_name, provider, root_url, verify_mode, versions))
             progress["updated_at"] = utc_now()
     items = merge_items(items)
     return {
@@ -1306,8 +1326,7 @@ def parse_args() -> argparse.Namespace:
         "--providers",
         nargs="+",
         choices=PROVIDERS,
-        default=list(PROVIDERS),
-        help="Reserved for future narrowing; V1 discovers all providers.",
+        help="Require these providers. By default, discover the providers for each app.",
     )
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
     parser.add_argument("--run-id", default=dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%SZ"))
@@ -1430,10 +1449,6 @@ async def amain() -> int:
     catalog = build_catalog(args.run_id, snapshots)
     snapshot_path = outdir / "snapshots" / f"{args.run_id}.json"
     write_json(snapshot_path, catalog)
-    latest_paths = write_latest_catalogs(outdir, args.run_id, catalog, snapshots)
-    summary_path = (
-        write_verification_summary(outdir, args.run_id, catalog) if args.verify == "full" else None
-    )
     write_json(progress_path, progress)
     missing_root_errors = [
         err
@@ -1442,12 +1457,16 @@ async def amain() -> int:
         if "provider roots not found" in str(err.get("error", ""))
     ]
     ok = not missing_root_errors or args.allow_missing_roots
+    latest_paths = write_latest_catalogs(outdir, args.run_id, catalog, snapshots) if ok else {}
+    summary_path = (
+        write_verification_summary(outdir, args.run_id, catalog) if ok and args.verify == "full" else None
+    )
     print(
         json.dumps(
             {
                 "ok": ok,
                 "run_id": args.run_id,
-                "latest": str(latest_paths["default"]),
+                "latest": str(latest_paths["default"]) if latest_paths else None,
                 "profile_latest": {
                     key: str(value) for key, value in latest_paths.items() if key != "default"
                 },

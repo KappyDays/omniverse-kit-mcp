@@ -27,11 +27,11 @@ PHASE_H_DIR = PROJECT_ROOT / "docs/artifacts/phase-h"
 
 S3_ASSETS_ROOT = (
     "https://omniverse-content-production.s3-us-west-2.amazonaws.com/"
-    "Assets/Isaac/6.0/Isaac"
+    "Assets/Isaac/6.2/Isaac"
 )
 WAREHOUSE_USD = (
     "https://omniverse-content-production.s3-us-west-2.amazonaws.com/"
-    "Assets/Isaac/6.0/Isaac/Environments/Simple_Warehouse/warehouse.usd"
+    "Assets/Isaac/6.2/Isaac/Environments/Simple_Warehouse/warehouse.usd"
 )
 LOCAL_PROBE = str(PROJECT_ROOT / "README.md")
 

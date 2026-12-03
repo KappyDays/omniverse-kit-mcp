@@ -1,4 +1,4 @@
-"""Isaac Sim 6.0 extension 전수 카탈로그 bootstrap.
+"""Harvest the configured Isaac Sim and USD Composer extension installations.
 
 Usage:
     uv run python scripts/harvest_extension_metadata.py [--resume]
@@ -13,26 +13,28 @@ import json
 import os
 import re
 import sys
+import tempfile
 import tomllib
 from pathlib import Path
 from typing import Any
 
-def _first_existing_root(*candidates: str | Path | None) -> Path:
-    paths = [Path(c) for c in candidates if c]
-    for path in paths:
-        if path.exists():
-            return path
-    return paths[0]
-
-
-ISAAC_SIM_ROOT = _first_existing_root(
-    os.environ.get("ISAAC_SIM_ROOT"),
-    "C:/IsaacSim",
-)
-USD_COMPOSER_ROOT = Path(
-    os.environ.get("USD_COMPOSER_ROOT", "C:/USDComposer")
-)
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROJECT_ROOT / "src"))
+
+from omniverse_kit_mcp.config import IsaacSimProcessConfig  # noqa: E402
+from omniverse_kit_mcp.kit_install import installed_versions  # noqa: E402
+
+
+def _catalog_paths(profile: str, root_env: str) -> tuple[Path, Path]:
+    settings = IsaacSimProcessConfig(ISAAC_MCP_APP_PROFILE=profile, _env_file=PROJECT_ROOT / ".env")
+    app_file = Path(settings.effective_kit_file)
+    if root := os.environ.get(root_env):
+        return Path(root), Path(root) / "apps" / app_file.name
+    return Path(settings.effective_kit_exe).parents[1], app_file
+
+
+ISAAC_SIM_ROOT, ISAAC_APP_FILE = _catalog_paths("isaac-sim", "ISAAC_SIM_ROOT")
+USD_COMPOSER_ROOT, COMPOSER_APP_FILE = _catalog_paths("usd-composer", "USD_COMPOSER_ROOT")
 CATALOG_JSON = PROJECT_ROOT / "docs" / "references" / "extensions.json"
 PROGRESS_JSON = PROJECT_ROOT / "docs" / "references" / "harvest-progress.json"
 
@@ -52,14 +54,12 @@ APP_ROOTS: dict[str, dict[str, Any]] = {
     "isaacsim": {
         "root": ISAAC_SIM_ROOT,
         "source_dirs": ("exts", "extscache", "extsDeprecated", "extsInternal", "kit/extscore"),
-        "kit_version": "110.1.1",
-        "app_version": "6.0.0-rc.59+release.41464.5f2772bc.gl",
+        "app_file": ISAAC_APP_FILE,
     },
     "usd_composer": {
         "root": USD_COMPOSER_ROOT,
         "source_dirs": ("exts", "extscache", "extsbuild", "kit/extscore"),
-        "kit_version": "110.0-110.1",
-        "app_version": "kit-app-template",
+        "app_file": COMPOSER_APP_FILE,
     },
 }
 
@@ -494,8 +494,7 @@ def _build_catalog_v2(
             "apps": {
                 app: {
                     "root": cfg["root"].as_posix(),
-                    "kit_version": cfg["kit_version"],
-                    "app_version": cfg["app_version"],
+                    **installed_versions(cfg["root"], cfg["app_file"]),
                     "source_dirs": list(cfg["source_dirs"]),
                 }
                 for app, cfg in APP_ROOTS.items()
@@ -521,11 +520,8 @@ def _build_catalog_v2(
 def run_multi_app_harvest(preserve_enrichment: bool = True) -> None:
     """Produce the v2 ``extensions.json`` combining all configured apps.
 
-    If ``preserve_enrichment`` and an existing v1 catalog is present, that
-    catalog is migrated in place (keeping ``enrichment_status=enriched``
-    entries with their manual summaries/hints). Isaac Sim extensions are NOT
-    re-harvested — migration is trusted as equivalent. USD Composer (and
-    future apps) are harvested fresh.
+    Migrate manual fields from earlier catalogs and refresh installed metadata
+    from each configured app, including Isaac when upgrading a v1 catalog.
     """
     CATALOG_JSON.parent.mkdir(parents=True, exist_ok=True)
 
@@ -536,23 +532,18 @@ def run_multi_app_harvest(preserve_enrichment: bool = True) -> None:
 
     # Step 1 — migrate existing catalog if requested.
     if preserve_enrichment and CATALOG_JSON.exists():
-        try:
-            existing = json.loads(CATALOG_JSON.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
-            existing = {"extensions": []}
-        for raw in existing.get("extensions", []):
+        existing = json.loads(CATALOG_JSON.read_text(encoding="utf-8"))
+        if not isinstance(existing, dict) or not isinstance(existing.get("extensions"), list):
+            raise ValueError("Existing extension catalog has no extensions list")
+        for raw in existing["extensions"]:
             if "apps" in raw:  # already v2 — keep as is
                 by_name[raw["name"]] = raw
             else:
                 by_name[raw["name"]] = migrate_v1_to_v2(raw)
                 migrated += 1
 
-    # Step 2 — fresh harvest for each app (USD Composer only, unless the
-    # existing catalog lacks the Isaac Sim half of the data).
+    # Refresh installed versions even when the old catalog supplied curated fields.
     for app_name in APP_ROOTS:
-        if app_name == "isaacsim" and migrated > 0:
-            # Isaac Sim already present via migration — skip re-harvest.
-            continue
         app_entries, app_errors = harvest_app(app_name)
         harvested_per_app[app_name] = len(app_entries)
         all_errors.extend(app_errors)
@@ -574,10 +565,15 @@ def run_multi_app_harvest(preserve_enrichment: bool = True) -> None:
 
     entries = sorted(by_name.values(), key=lambda x: x["name"])
     catalog = _build_catalog_v2(entries, all_errors)
-    CATALOG_JSON.write_text(
-        json.dumps(catalog, indent=2, sort_keys=True, ensure_ascii=False),
-        encoding="utf-8",
-    )
+    with tempfile.NamedTemporaryFile(dir=CATALOG_JSON.parent, delete=False) as stream:
+        temp_path = Path(stream.name)
+    try:
+        temp_path.write_text(
+            json.dumps(catalog, indent=2, sort_keys=True, ensure_ascii=False), encoding="utf-8"
+        )
+        temp_path.replace(CATALOG_JSON)
+    finally:
+        temp_path.unlink(missing_ok=True)
     print(
         f"[multi-app harvest] migrated={migrated}  "
         f"harvested_per_app={harvested_per_app}  "
@@ -593,6 +589,7 @@ def run_multi_app_harvest(preserve_enrichment: bool = True) -> None:
 
 
 def _build_catalog(entries: list[dict[str, Any]]) -> dict[str, Any]:
+    versions = installed_versions(ISAAC_SIM_ROOT, ISAAC_SIM_ROOT / "apps" / ISAAC_APP_FILE.name)
     source_counts = {source_dir: 0 for source_dir in SOURCE_DIRS}
     for e in entries:
         source_counts[e["source_dir"]] = source_counts.get(e["source_dir"], 0) + 1
@@ -601,8 +598,8 @@ def _build_catalog(entries: list[dict[str, Any]]) -> dict[str, Any]:
             "generated_at": dt.datetime.now(dt.UTC).isoformat(),
             "generator_version": "harvest_extension_metadata.py@1.0",
             "isaac_sim_root": ISAAC_SIM_ROOT.as_posix(),
-            "isaac_sim_version": "6.0.0-rc.59+release.41464.5f2772bc.gl",
-            "kit_version": "110.1.1",
+            "isaac_sim_version": versions["app_version"],
+            "kit_version": versions["kit_version"],
             "total_extensions": len(entries),
             "source_counts": source_counts,
             "last_enriched_at": max(

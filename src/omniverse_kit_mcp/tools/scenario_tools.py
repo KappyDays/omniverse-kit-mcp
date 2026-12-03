@@ -238,6 +238,10 @@ _STAGE_MUTATION_STEP_SPECS: dict[tuple[str, str], tuple[str, tuple[str, ...]]] =
         "material_assign_mdl",
         ("prim_path", "mdl_url", "material_name"),
     ),
+    ("replicator", "release"): ("replicator_release", ("resource_id", "source_step_id")),
+    ("replicator", "create_writer"): ("replicator_create_writer", ("writer_type", "output_dir")),
+    ("replicator", "register_randomizer"): ("replicator_register_randomizer", ("type", "target")),
+    ("replicator", "trigger_once"): ("replicator_trigger_once", ("num_frames",)),
     ("omnigraph", "create_node"): (
         "omnigraph_create_node",
         ("graph_path", "node_type", "node_name"),
@@ -539,6 +543,15 @@ def _apply_input_overrides(
     raw.setdefault("spec", {})["variables"] = spec_vars
 
 
+_CLOSED_LOG_ACTIONS = {
+    ("simulation", "stage_open"), ("simulation", "stage_load_usd"),
+    ("robot", "load"), ("character", "load"), ("character", "load_crowd"),
+    ("asset", "official_verify"), ("material", "assign_mdl"),
+    ("replicator", "create_writer"), ("replicator", "trigger_once"), ("replicator", "trigger_on_time"),
+    ("extension", "ui_invoke"), ("extension", "ui_run_and_wait"),
+}
+
+
 def _scenario_plan_payload(scenario: CompiledScenario) -> dict[str, Any]:
     phases = {
         "arrange": [
@@ -585,6 +598,10 @@ def _scenario_plan_payload(scenario: CompiledScenario) -> dict[str, Any]:
     if stopped_steps:
         simulation_state_summary.update(requires_stopped=True, requires_stopped_steps=stopped_steps)
     live_validation_checklist = _plan_live_validation_checklist(
+        requires_closed_hook=any(
+            (step["module"], step["action"]) in _CLOSED_LOG_ACTIONS
+            for steps in phases.values() for step in steps
+        ),
         stage_mutation_summary=stage_mutation_summary,
         diagnostic_steps=diagnostic_steps,
         evidence_steps=evidence_steps,
@@ -648,6 +665,8 @@ def _plan_step(
     }
     if step.timeout_s is not None and step.timeout_s != default_timeout_s:
         planned["timeoutSeconds"] = step.timeout_s
+    if step.if_step_passed is not None:
+        planned["ifStepPassed"] = step.if_step_passed
     if step.idempotent:
         planned["idempotent"] = True
     if step.continue_on_failure:
@@ -915,7 +934,8 @@ def _plan_preflight_requirements(
         },
         "log_capture": {
             "recommended": bool(live_validation_checklist.get("log_capture_recommended")),
-            "pass_condition": "clear logs before mutating run, capture WARN+ after run",
+            "mode": live_validation_checklist["log_capture_mode"],
+            "pass_condition": live_validation_checklist["log_capture_condition"],
         },
         "simulation_play_gate": {
             "required": bool(simulation_state_summary.get("requires_play")),
@@ -934,13 +954,14 @@ def _plan_preflight_requirements(
 
 def _plan_live_validation_checklist(
     *,
+    requires_closed_hook: bool,
     stage_mutation_summary: dict[str, Any],
     diagnostic_steps: list[dict[str, Any]],
     evidence_steps: list[dict[str, Any]],
     simulation_state_summary: dict[str, Any],
     extension_dependencies: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    log_capture_recommended = bool(
+    log_capture_recommended = not requires_closed_hook and bool(
         diagnostic_steps
         or evidence_steps
         or stage_mutation_summary.get("requires_scratch_stage")
@@ -999,12 +1020,30 @@ def _plan_live_validation_checklist(
             args={"dry_run": True},
             purpose="confirm_scratch_stage_boundary_before_mutation",
         )
-    if log_capture_recommended:
+    if requires_closed_hook:
+        log_mode = "closed"
+        log_condition = (
+            "Verify data.capture_stop_requested=true, data.capture_stop_completed=true, "
+            "data.capture_stop_timed_out=false and data.capture_running=false before execution. "
+            "Keep the hook closed and read the native Kit log for this run."
+        )
+        append_step(
+            phase="preflight",
+            tool="extension_capture_logs",
+            args={"level": "WARN", "stop_after_capture": True},
+            purpose="verify_carb_hook_closed_before_asset_load_or_capture",
+        )
+    elif log_capture_recommended:
+        log_mode = "request_window"
+        log_condition = "Clear logs before the run and capture WARN+ afterward."
         append_step(
             phase="preflight",
             tool="extension_clear_logs",
             purpose="start_request_scoped_warn_error_window",
         )
+    else:
+        log_mode = "none"
+        log_condition = "No in-process logging window is needed."
     append_step(
         phase="execute",
         tool="scenario_validate",
@@ -1019,7 +1058,7 @@ def _plan_live_validation_checklist(
         },
         purpose="capture_public_safe_triage_report",
     )
-    if log_capture_recommended:
+    if requires_closed_hook or log_capture_recommended:
         append_step(
             phase="triage",
             tool="extension_capture_logs",
@@ -1027,11 +1066,13 @@ def _plan_live_validation_checklist(
                 "level": "WARN",
                 "stop_after_capture": True,
             },
-            purpose="capture_warn_error_after_run",
+            purpose="verify_hook_remains_closed" if requires_closed_hook else "capture_warn_error_after_run",
         )
     return {
         "scratch_stage_required": bool(stage_mutation_summary.get("requires_scratch_stage")),
         "log_capture_recommended": log_capture_recommended,
+        "log_capture_mode": log_mode,
+        "log_capture_condition": log_condition,
         "steps": steps,
     }
 
@@ -1087,7 +1128,7 @@ def _copy_plan_control_fields(
     source: dict[str, Any],
     target: dict[str, Any],
 ) -> None:
-    for key in ("timeoutSeconds", "idempotent", "continueOnFailure", "retries"):
+    for key in ("timeoutSeconds", "idempotent", "continueOnFailure", "ifStepPassed", "retries"):
         if key in source:
             target[key] = source[key]
 

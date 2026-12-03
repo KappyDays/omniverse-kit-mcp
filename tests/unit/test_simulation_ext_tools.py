@@ -243,3 +243,41 @@ def test_action_registry_simulation_errors():
         build_request(ModuleName.SIMULATION, "step", {"frames": 0})
     with pytest.raises(ValueError, match="time_seconds"):
         build_request(ModuleName.SIMULATION, "set_time", {"time_seconds": -1.0})
+
+@pytest.mark.asyncio
+async def test_step_observe_requires_actual_requested_sensor_readback():
+    from tests.conftest import MockIsaacRestClient
+
+    path = "/World/Robot/IMU"
+    client = MockIsaacRestClient()
+    module = SimulationModule(client)
+    request = SimulationStepObserveRequest(frames=2, observe_sensors=(path,))
+    missing = await module.step_observe(_meta(), request)
+    assert missing.status is ExecutionStatus.ERROR
+    assert missing.error_code == "SIMULATION_STEP_OBSERVE_ERROR"
+    assert missing.data.diagnostics["observe_sensors"] == [path]
+    assert missing.data.diagnostics["timeline_state_known"] is False
+    response = await client.simulation_step_observe({"frames": 2})
+    response["sensor_states"] = [{"prim_path": path, "time_s": 0.2, "linear_acceleration": [0, 0, 9.81]}]
+    client.responses["simulation_step_observe"] = response
+    ok = await module.step_observe(_meta(), request)
+    assert ok.status is ExecutionStatus.PASSED
+    assert ok.data.sensor_states[0]["linear_acceleration"] == [0, 0, 9.81]
+    assert client.calls[-1][1]["observe_sensors"] == [path]
+
+
+def test_physics_sensor_accepts_valid_zero_force_and_rejects_invalid_samples():
+    from omni.mycompany.validation_api.services.simulation_service import _physics_sensor_sample
+
+    prim = types.SimpleNamespace(GetTypeName=lambda: "IsaacContactSensor", GetPath=lambda: "/World/Contact")
+    reading = types.SimpleNamespace(time=0.1, is_valid=True, in_contact=False, value=0.0)
+    interface = types.SimpleNamespace(get_sensor_reading=lambda path: reading)
+    sample = _physics_sensor_sample(prim, "IsaacContactSensor", interface, 1.0)
+    assert sample["contact_force"] == 0.0
+    assert sample["in_contact"] is False
+    reading.value = float("nan")
+    with pytest.raises(ValueError, match="non-finite"):
+        _physics_sensor_sample(prim, "IsaacContactSensor", interface, 1.0)
+    reading.is_valid = False
+    with pytest.raises(ValueError, match="No valid physics reading"):
+        _physics_sensor_sample(prim, "IsaacContactSensor", interface, 1.0)

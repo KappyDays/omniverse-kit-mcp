@@ -41,8 +41,12 @@ if (Test-Path $PyprojectFile) {
     Write-Host "  [OK]   Already exists: $RepoDir" -ForegroundColor Green
     Write-Host "         Running uv sync to ensure deps are up to date..." -ForegroundColor DarkGray
     Push-Location $RepoDir
-    uv sync --quiet
-    Pop-Location
+    try {
+        uv sync --locked --quiet
+        if ($LASTEXITCODE -ne 0) { throw "uv sync failed." }
+    } finally {
+        Pop-Location
+    }
     Write-Host "  [OK]   uv sync done." -ForegroundColor Green
 } else {
     # Create parent directory if needed
@@ -52,8 +56,7 @@ if (Test-Path $PyprojectFile) {
     }
 
     if (Test-Path $RepoDir) {
-        Write-Host "  [WARN] Directory exists but pyproject.toml missing. Re-cloning..." -ForegroundColor Yellow
-        Remove-Item -Recurse -Force $RepoDir
+        throw "Existing directory has no project manifest. Check the checkout at $RepoDir."
     }
 
     Write-Host "  Cloning from $RepoUrl ..." -ForegroundColor DarkGray
@@ -66,7 +69,7 @@ if (Test-Path $PyprojectFile) {
 
     Write-Host "  Running uv sync..." -ForegroundColor DarkGray
     Push-Location $RepoDir
-    uv sync
+    uv sync --locked
     if ($LASTEXITCODE -ne 0) {
         Write-Host "  [FAIL] uv sync failed." -ForegroundColor Red
         Pop-Location
@@ -138,8 +141,21 @@ function Install-McpLauncher {
 Write-Host ""
 Write-Host "[ 4/5 ] Installing MCP-friendly manual launchers..." -ForegroundColor Yellow
 
-$IsaacSimDir = Join-Path $env:USERPROFILE "workspace\branch\isaac-sim-standalone-6.0.0-windows-x86_64"
-$UsdComposerDir = Join-Path $env:USERPROFILE "workspace\branch\kit-app-template\_build\windows-x86_64\release"
+$profileRoots = @'
+import json
+from pathlib import Path
+from omniverse_kit_mcp.config import IsaacSimProcessConfig
+
+roots = {}
+for profile in ("isaac-sim", "usd-composer"):
+    config = IsaacSimProcessConfig(ISAAC_MCP_APP_PROFILE=profile)
+    roots[profile] = str(Path(config.effective_kit_exe).absolute().parent.parent)
+print(json.dumps(roots))
+'@ | uv --directory $RepoDir run --no-sync python -
+if ($LASTEXITCODE -ne 0) { throw "Cannot resolve the selected Kit installations." }
+$roots = $profileRoots | ConvertFrom-Json
+$IsaacSimDir = $roots.'isaac-sim'
+$UsdComposerDir = $roots.'usd-composer'
 
 Install-McpLauncher `
     -AppName "Isaac Sim" `
@@ -176,9 +192,9 @@ Write-Host "======================================================" -ForegroundC
 Write-Host ""
 Write-Host "  Next steps:" -ForegroundColor White
 Write-Host "  1. Ensure Isaac Sim installed at:" -ForegroundColor Cyan
-Write-Host "     C:\Users\$env:USERNAME\workspace\branch\isaac-sim-standalone-6.0.0-windows-x86_64\" -ForegroundColor DarkGray
+Write-Host "     $IsaacSimDir" -ForegroundColor DarkGray
 Write-Host "  2. Ensure USD Composer built at:" -ForegroundColor Cyan
-Write-Host "     C:\Users\$env:USERNAME\workspace\branch\kit-app-template\_build\windows-x86_64\release\" -ForegroundColor DarkGray
+Write-Host "     $UsdComposerDir" -ForegroundColor DarkGray
 Write-Host "  3. Manual MCP-safe launchers:" -ForegroundColor Cyan
 Write-Host "     isaac-sim_mcp.bat / kkr_usd_composer_mcp.kit.bat" -ForegroundColor DarkGray
 Write-Host "  4. cd into a workspace folder + start Codex:" -ForegroundColor Cyan

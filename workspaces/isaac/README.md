@@ -1,6 +1,6 @@
 # Isaac Sim Workspace
 
-USD scene / robot demo / scenario validation work with Isaac Sim 6.0.0.
+USD scene / robot demo / scenario validation work with Isaac Sim 6.2.0.
 
 ## use
 

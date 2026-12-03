@@ -509,6 +509,7 @@ TOOL_GROUPS: tuple[ToolGroup, ...] = (
         tools=(
             "replicator_create_writer",
             "replicator_register_randomizer",
+            "replicator_release",
             "replicator_trigger_once",
             "replicator_trigger_on_time",
         ),

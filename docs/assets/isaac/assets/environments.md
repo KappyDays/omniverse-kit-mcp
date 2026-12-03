@@ -1,6 +1,6 @@
-# Environments — Isaac Sim 6.0 Asset Catalog
+# Environments — Isaac Sim 6.2 Asset Catalog
 
-`$ISAAC` = `https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac`
+`$ISAAC` = `https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.2/Isaac`
 
 Root: `$ISAAC/Environments/`
 Drill down to: `asset_list(category="environments", subpath="{FolderName}")`
@@ -21,13 +21,8 @@ Drill down to: `asset_list(category="environments", subpath="{FolderName}")`
 | | `gridroom_curved.usd` | 217 KB | Curved Grid Room |
 | **Digital_Twin_Warehouse** | (Internal structure unconfirmed) | — | High quality warehouse DT |
 | **Modular_Warehouse** | (Internal structure unconfirmed) | — | modular warehouse |
-| **Modular_Warehouse_New** | `warehouse_10m_all_new.usda` ✓ | — | 10m warehouse module set |
-| | `warehouse_h10m_center.usda` ✓ | — | center module |
-| | `warehouse_h10m_straight.usda` ✓ | — | straight module |
-| **Outdoor** | (Internal structure unconfirmed) | — | outdoor environment |
 | **Jetracer** | (Internal structure unconfirmed) | — | Jetracer Racetrack |
 | **Terrains** | `flat_plane.usd` ✓ | — | flat |
 | | `rough_plane.usd` ✓ | — | rough plane |
 | | `slope.usd` ✓ | — | slope |
 | | `stairs.usd` ✓ | — | stairs |
-| **warehouse_20x20_envi** | `warehouse_20x20_envi.usd` ✓ | — | 20x20 warehouse environment |

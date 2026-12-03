@@ -214,7 +214,7 @@ class SimulationModule:
     ) -> ModuleResult[SimulationStepObserveResult]:
         started = int(time.time() * 1000)
         try:
-            raw = await self._client.simulation_step_observe({
+            payload = {
                 "frames": request.frames,
                 "observe_prims": list(request.observe_prims),
                 "observe_joints": list(request.observe_joints),
@@ -225,9 +225,16 @@ class SimulationModule:
                     }
                     for spec in request.observe_ee
                 ],
-            })
+            }
+            if request.observe_sensors:
+                payload["observe_sensors"] = list(request.observe_sensors)
+            raw = await self._client.simulation_step_observe(payload)
+            sensor_states = tuple(raw.get("sensor_states") or ())
+            if [row.get("prim_path") for row in sensor_states] != list(request.observe_sensors):
+                raise ValueError("The extension did not return every requested physics sensor")
             return ok_result(
                 SimulationStepObserveResult(
+                    sensor_states=sensor_states,
                     status=_parse_status(raw),
                     frames=int(raw.get("frames", request.frames)),
                     start_time=float(raw.get("start_time", 0.0)),
@@ -778,6 +785,8 @@ def _simulation_step_observe_error_diagnostics(
         "frames": request.frames,
         "observe_prims": list(request.observe_prims),
         "observe_joints": list(request.observe_joints),
+        "observe_sensors": list(request.observe_sensors),
+        "timeline_state_known": False,
         "observe_ee": [
             {
                 "prim_path": spec.prim_path,

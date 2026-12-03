@@ -201,6 +201,7 @@ EXPECTED_MODULE_TOOLS: frozenset[str] = frozenset(
         # Phase H — Replicator (writer / randomizer / trigger)
         "replicator_create_writer",
         "replicator_register_randomizer",
+        "replicator_release",
         "replicator_trigger_once",
         "replicator_trigger_on_time",
         # Phase H — OmniGraph (node / connect / execute + ROS2 publisher)
@@ -240,8 +241,8 @@ EXPECTED_SCENARIO_TOOLS: frozenset[str] = frozenset(
 )
 
 EXPECTED_ALL_TOOLS: frozenset[str] = EXPECTED_MODULE_TOOLS | EXPECTED_SCENARIO_TOOLS
-FULL_PROFILE_CONTRACT_TOOL_COUNT = 160
-APP_PROFILE_CONTRACT_TOOL_COUNT = 153
+FULL_PROFILE_CONTRACT_TOOL_COUNT = 161
+APP_PROFILE_CONTRACT_TOOL_COUNT = 154
 
 
 @pytest.fixture(autouse=True)
@@ -588,7 +589,8 @@ async def test_scenario_validate_dry_run_uses_plan_step_counts(tmp_path):
         },
         "log_capture": {
             "recommended": False,
-            "pass_condition": "clear logs before mutating run, capture WARN+ after run",
+            "mode": "none",
+            "pass_condition": "No in-process logging window is needed.",
         },
         "simulation_play_gate": {
             "required": False,

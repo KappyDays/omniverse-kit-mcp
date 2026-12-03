@@ -45,6 +45,7 @@ class CompiledStep:
     retry_policy: RetryPolicy | None = None
     continue_on_failure: bool = False
     idempotent: bool = False
+    if_step_passed: str | None = None
 
 
 @dataclass(slots=True, frozen=True)

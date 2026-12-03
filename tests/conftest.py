@@ -1789,6 +1789,10 @@ class MockIsaacRestClient:
             "backend": "omni.replicator.core",
         })
 
+    async def replicator_release(self, resource_id: str) -> dict:
+        self.calls.append(("replicator_release", {"resource_id": resource_id}))
+        return self.responses.get("replicator_release", {"ok": True, "resource_id": resource_id, "released": True})
+
     async def replicator_trigger_once(self, request: dict) -> dict:
         self.calls.append(("replicator_trigger_once", request))
         frames = int(request.get("num_frames", 1))
@@ -1797,6 +1801,7 @@ class MockIsaacRestClient:
             "num_frames": frames,
             "frames_ran": frames,
             "writer_count": 1,
+            "writer_frames": {"writer_mock01": frames},
             "randomizer_count": 1,
             "backend": "omni.replicator.core",
         })

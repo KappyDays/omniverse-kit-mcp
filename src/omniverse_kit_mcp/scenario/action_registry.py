@@ -77,6 +77,7 @@ from omniverse_kit_mcp.types.omnigraph import (
 from omniverse_kit_mcp.types.replicator import (
     ReplicatorCreateWriterRequest,
     ReplicatorRegisterRandomizerRequest,
+    ReplicatorReleaseRequest,
     ReplicatorTriggerOnceRequest,
     ReplicatorTriggerOnTimeRequest,
 )
@@ -1112,6 +1113,10 @@ def _build_replicator_register_randomizer(
     )
 
 
+def _build_replicator_release(args: dict[str, Any]) -> ReplicatorReleaseRequest:
+    return ReplicatorReleaseRequest(resource_id=args["resource_id"])
+
+
 def _build_replicator_trigger_once(
     args: dict[str, Any],
 ) -> ReplicatorTriggerOnceRequest:
@@ -1329,6 +1334,7 @@ _REGISTRY: dict[tuple[ModuleName, str], Any] = {
     # Phase H — Replicator / OmniGraph / Content
     (ModuleName.REPLICATOR, "create_writer"): _build_replicator_create_writer,
     (ModuleName.REPLICATOR, "register_randomizer"): _build_replicator_register_randomizer,
+    (ModuleName.REPLICATOR, "release"): _build_replicator_release,
     (ModuleName.REPLICATOR, "trigger_once"): _build_replicator_trigger_once,
     (ModuleName.REPLICATOR, "trigger_on_time"): _build_replicator_trigger_on_time,
     (ModuleName.OMNIGRAPH, "create_node"): _build_omnigraph_create_node,
@@ -1343,6 +1349,7 @@ _REGISTRY: dict[tuple[ModuleName, str], Any] = {
 
 
 CONTEXT_AWARE_ACTIONS: set[tuple[ModuleName, str]] = {
+    (ModuleName.REPLICATOR, "release"),
     (ModuleName.ROBOT, "drive_physics"),
     (ModuleName.STAGE, "diff_snapshots"),
     (ModuleName.JOB, "status"),

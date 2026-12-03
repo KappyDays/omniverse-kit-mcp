@@ -334,6 +334,13 @@ pass that API object to `capture_viewport_to_file`; repeatedly calling
 `get_active_viewport` ignores the requested window and can switch targets during
 warmup. The legacy default `Viewport` means the active view at request start.
 Other names are exact and missing names fail before rendering or output creation.
+Creating a secondary window can give it focus. For a three-camera recipe,
+frame and capture the perspective overview before creating the sensor windows,
+and require the expected camera on each capture. On Kit 110.4, closing the
+two secondary windows left protected root-layer render products and global
+settings targets. After explicitly releasing sensor resources, retire the
+recipe's disposable stage to remove these products. A focused-window SDK
+destroy during a capture retest stalled the GUI.
 An explicit camera must match the selected viewport's USD context and camera.
 Retain selection through cold-frame retries, validate Stage/render-product and
 camera/resolution/scale identities before/after native completion, and fail if

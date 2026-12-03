@@ -75,6 +75,7 @@ from omniverse_kit_mcp.types.omnigraph import (
 from omniverse_kit_mcp.types.replicator import (
     ReplicatorCreateWriterRequest,
     ReplicatorRegisterRandomizerRequest,
+    ReplicatorReleaseRequest,
     ReplicatorTriggerOnceRequest,
     ReplicatorTriggerOnTimeRequest,
 )
@@ -176,6 +177,8 @@ from omniverse_kit_mcp.types.window import WindowCaptureRequest
 
 _MCP_SERVER_IMPORT_EPOCH_MS = int(time.time() * 1000)
 _MCP_FRESHNESS_MODULES = (
+    "omniverse_kit_mcp.kit_install",
+    "omniverse_kit_mcp.modules.process_module",
     "omniverse_kit_mcp.workflow",
     "omniverse_kit_mcp.modules.extension_module",
     "omniverse_kit_mcp.tools.module_tools",
@@ -183,6 +186,8 @@ _MCP_FRESHNESS_MODULES = (
     "omniverse_kit_mcp.modules.stage_module",
     "omniverse_kit_mcp.types.stage",
     "omniverse_kit_mcp.modules.robot_module",
+    "omniverse_kit_mcp.modules.simulation_module",
+    "omniverse_kit_mcp.types.simulation",
     "omniverse_kit_mcp.robot_arm_profiles",
     "omniverse_kit_mcp.types.robot",
     "omniverse_kit_mcp.mcp.prompts",
@@ -248,9 +253,9 @@ def register_module_tools(
 
     @tool()
     async def mcp_runtime_info() -> str:
-        """Report active MCP tool/app profiles, registered/omitted tools, source freshness, and result-shape contract checks without host-local paths or process ids. If sources are stale, restart the MCP host before live validation."""
+        """Report active MCP tool/app profiles, configured installation versions, registered/omitted tools, source freshness and result-shape checks. The installation versions are read from disk and are available while Kit is stopped."""
         return json.dumps(
-            _mcp_runtime_info_payload(mcp, selection),
+            {**_mcp_runtime_info_payload(mcp, selection), "configured_install": process.configured_install()},
             indent=2,
             ensure_ascii=False,
             default=str,
@@ -676,8 +681,9 @@ def register_module_tools(
         observe_prims: list[str] | None = None,
         observe_joints: list[str] | None = None,
         observe_ee: list[dict[str, Any]] | None = None,
+        observe_sensors: list[str] | None = None,
     ) -> str:
-        """Advance N frames, then return synchronized prim/joint/end-effector observations for controller validation."""
+        """Advance frames and observe prims, joints and end effectors. While Isaac is playing, pass native contact/IMU prim paths in observe_sensors to sample physics readings. IMU acceleration includes gravity in stage units/s²."""
         meta = make_meta(ModuleName.SIMULATION)
         ee_specs = tuple(
             SimulationEESpec(
@@ -695,6 +701,7 @@ def register_module_tools(
             observe_prims=tuple(observe_prims or ()),
             observe_joints=tuple(observe_joints or ()),
             observe_ee=ee_specs,
+            observe_sensors=tuple(observe_sensors or ()),
         )
         result = await simulation.step_observe(meta, request)
         return _serialize(result)
@@ -2700,8 +2707,14 @@ def register_module_tools(
         return _serialize(result)
 
     @tool()
+    async def replicator_release(resource_id: str) -> str:
+        """Release a writer and its render products, or a randomizer layer, using its returned ID."""
+        result = await replicator.release(make_meta(ModuleName.REPLICATOR), ReplicatorReleaseRequest(resource_id))
+        return _serialize(result)
+
+    @tool()
     async def replicator_trigger_once(num_frames: int = 1) -> str:
-        """Run replicator orchestrator for N frames (fires randomizers + writers). Timeline play alone does NOT trigger writers."""
+        """Step the Replicator orchestrator for N captures and wait for writer I/O to complete."""
         meta = make_meta(ModuleName.REPLICATOR)
         request = ReplicatorTriggerOnceRequest(num_frames=num_frames)
         result = await replicator.trigger_once(meta, request)
@@ -2761,7 +2774,7 @@ def register_module_tools(
         source_prim: str,
         msg_type: str = "sensor_msgs/msg/Image",
     ) -> str:
-        """Assemble ActionGraph (OnTick→RenderProduct→ROS2PublishImage) for camera publishing. rclpy unavailable → graph only (response.ros2_available=false)."""
+        """Wire an existing camera to a ROS 2 RGB image topic with OnTick, IsaacCreateRenderProduct and ROS2CameraHelper. Play the timeline and use a subscriber to verify image delivery."""
         meta = make_meta(ModuleName.OMNIGRAPH)
         request = OmnigraphCreateRos2PublisherRequest(
             graph_path=graph_path,

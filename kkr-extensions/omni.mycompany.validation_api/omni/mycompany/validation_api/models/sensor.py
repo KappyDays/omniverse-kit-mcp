@@ -65,7 +65,7 @@ class SensorAttachContactRequestModel(BaseModel):
 
     prim_path: str = Field(description="Parent rigid-body prim path")
     sensor_name: str = "ContactSensor"
-    frequency: int = Field(default=60, ge=1, le=1000)
+    frequency: int = Field(default=60, ge=1, le=1000, description="Requested Hz metadata. Native sampling follows physics steps.")
     translation: list[float] = Field(
         default_factory=lambda: [0.0, 0.0, 0.0],
         min_length=3, max_length=3,
@@ -80,15 +80,14 @@ class SensorAttachImuRequestModel(BaseModel):
     """Physics IMU sensor attachment (Phase G).
 
     Creates an ``isaacsim.sensors.experimental.physics.IMU`` child prim. Emits
-    linear acceleration / angular velocity / orientation readings at the
-    configured frequency once simulation is playing.
+    linear acceleration, angular velocity and orientation on the physics clock during PLAY.
     """
 
     model_config = ConfigDict(extra="forbid")
 
     prim_path: str = Field(description="Parent rigid-body prim path")
     sensor_name: str = "IMUSensor"
-    frequency: int = Field(default=200, ge=1, le=2000)
+    frequency: int = Field(default=200, ge=1, le=2000, description="Requested Hz metadata. Native sampling follows physics steps.")
     mount_offset: list[float] = Field(
         default_factory=lambda: [0.0, 0.0, 0.0],
         min_length=3, max_length=3,

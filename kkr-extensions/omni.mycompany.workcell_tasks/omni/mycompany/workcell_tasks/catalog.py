@@ -12,7 +12,7 @@ import math
 Vec3 = tuple[float, float, float]
 Quaternion = tuple[float, float, float, float]
 ASSET_ROOT = (
-    "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac"
+    "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.2/Isaac"
 )
 FRANKA_URL = ASSET_ROOT + "/Robots/FrankaRobotics/FrankaPanda/franka.usd"
 JETBOT_URL = ASSET_ROOT + "/Robots/NVIDIA/Jetbot/jetbot.usd"

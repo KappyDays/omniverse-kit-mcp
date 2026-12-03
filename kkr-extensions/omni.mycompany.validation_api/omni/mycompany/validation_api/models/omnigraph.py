@@ -49,10 +49,8 @@ class OmnigraphExecuteRequestModel(BaseModel):
 class OmnigraphCreateRos2PublisherRequestModel(BaseModel):
     """Assemble an ActionGraph that publishes a camera image to a ROS2 topic.
 
-    Creates OnTick + IsaacCreateRenderProduct + ROS2PublishImage nodes and
-    wires them together. Graph structure alone is useful even when the
-    ROS2 runtime is not loaded — response ``ros2_available`` reports
-    whether live publishing was likely to succeed.
+    Connects OnTick and IsaacCreateRenderProduct to ROS2CameraHelper.
+    Confirm frame delivery with an image subscriber while the timeline plays.
     """
 
     model_config = ConfigDict(extra="forbid")

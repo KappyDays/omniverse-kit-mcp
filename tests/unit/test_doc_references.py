@@ -263,7 +263,9 @@ def _current_mcp_doc_paths() -> list[Path]:
         PROJECT / "scripts" / "AGENTS.md",
         PROJECT / "tests" / "AGENTS.md",
         *sorted((PROJECT / "docs" / "invariants").glob("*.md")),
-        *sorted((PROJECT / "docs" / "references").glob("*.md")),
+        # The local installation catalog contains NVIDIA module names and symbols.
+        *sorted(p for p in (PROJECT / "docs" / "references").glob("*.md")
+                if p.name != "extensions-catalog.md"),
     ]
 
 
@@ -588,7 +590,7 @@ def test_f3b_robot_rtx_live_proof_route_order():
         "simulation_get_status",
         "scenario_plan(smoke/robot_rtx_sensor_golden_workflow.yaml)",
         "scenario_validate(smoke/robot_rtx_sensor_golden_workflow.yaml, dry_run=true)",
-        "extension_clear_logs",
+        "extension_capture_logs(stop_after_capture=true)",
         "scenario_validate(smoke/robot_rtx_sensor_golden_workflow.yaml)",
         'scenario_last_report(report_format="markdown", redact_local_paths=true)',
         'extension_capture_logs(level="WARN", stop_after_capture=true)',
@@ -650,12 +652,12 @@ def test_f3b_robot_rtx_live_proof_route_order():
     assert (
         "--require-live-validation-tools "
         "mcp_runtime_info,kit_app_start,simulation_get_status,scenario_plan,"
-        "scenario_validate,extension_clear_logs,scenario_validate,"
+        "scenario_validate,extension_capture_logs,scenario_validate,"
         "scenario_last_report,extension_capture_logs"
     ) in route
     assert "--scenario-validate-dry-run" in route
     assert "--expect-scratch-stage-required true" in route
-    assert "--expect-log-capture-recommended true" in route
+    assert "--expect-log-capture-recommended false" in route
     assert "--expect-live-cleanup-failures 0" in route
     assert "--expect-live-evidence-kind rtx_lidar_point_cloud" in route
     assert "--expect-live-evidence-kind viewport_framing" in route
@@ -1032,7 +1034,7 @@ def test_f3b_usage_guide_probe_commands_parse(monkeypatch):
         "simulation_get_status",
         "scenario_plan",
         "scenario_validate",
-        "extension_clear_logs",
+        "extension_capture_logs",
         "scenario_validate",
         "scenario_last_report",
         "extension_capture_logs",
@@ -1065,7 +1067,7 @@ def test_f3b_usage_guide_probe_commands_parse(monkeypatch):
         assert call["workspace"] == Path("workspaces/isaac/instance-1")
         assert call["runtime_info"] is True
         assert call["scenario_validate_dry_run"] is True
-        assert call["expect_log_capture_recommended"] is True
+        assert call["expect_log_capture_recommended"] == (call["scenario_plan"] == "smoke/official_asset_catalog_diagnostics.yaml")
         assert "scenario_last_report" in call["required_live_validation_tools"]
         assert "extension_capture_logs" in call["required_live_validation_tools"]
 
@@ -1410,7 +1412,7 @@ def test_f3b_usage_guide_live_probe_commands_have_assertion_gates(monkeypatch):
         )
         assert call["scenario_validate_dry_run"] is True
         assert call["expect_live_cleanup_failures"] == 0
-        assert call["expect_log_capture_recommended"] is True
+        assert call["expect_log_capture_recommended"] == (call["scenario_plan"] == "smoke/official_asset_catalog_diagnostics.yaml")
         assert call["expect_scratch_stage_required"] is not None
         assert has_evidence_assertion or has_diagnostic_assertion, call["scenario_plan"]
 
@@ -2603,7 +2605,7 @@ def test_f3b_official_asset_scenario_proof_route_order():
         "simulation_get_status",
         "scenario_plan(smoke/official_asset_verify_live.yaml)",
         "scenario_validate(smoke/official_asset_verify_live.yaml, dry_run=true)",
-        "extension_clear_logs",
+        "extension_capture_logs(stop_after_capture=true)",
         "scenario_validate(smoke/official_asset_verify_live.yaml)",
         'scenario_last_report(report_format="markdown", redact_local_paths=true)',
         'extension_capture_logs(level="WARN", stop_after_capture=true)',
@@ -2759,7 +2761,7 @@ def test_f3b_official_asset_scenario_proof_route_order():
     assert (
         "--require-live-validation-tools "
         "mcp_runtime_info,kit_app_start,simulation_get_status,scenario_plan,"
-        "scenario_validate,extension_clear_logs,scenario_validate,"
+        "scenario_validate,extension_capture_logs,scenario_validate,"
         "scenario_last_report,extension_capture_logs"
     ) in route
     verify_live_probe = route[
@@ -2771,7 +2773,7 @@ def test_f3b_official_asset_scenario_proof_route_order():
     ]
     assert "--scenario-validate-dry-run" in verify_live_probe
     assert "--expect-scratch-stage-required true" in route
-    assert "--expect-log-capture-recommended true" in verify_live_probe
+    assert "--expect-log-capture-recommended false" in verify_live_probe
     assert "--expect-live-cleanup-failures 0" in verify_live_probe
     assert "--expect-live-evidence-kind official_asset_verify" in verify_live_probe
     assert (

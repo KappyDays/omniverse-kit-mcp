@@ -139,6 +139,7 @@ from .models.omnigraph import (
 from .models.replicator import (
     ReplicatorCreateWriterRequestModel,
     ReplicatorRegisterRandomizerRequestModel,
+    ReplicatorReleaseRequestModel,
     ReplicatorTriggerOnceRequestModel,
     ReplicatorTriggerOnTimeRequestModel,
 )
@@ -416,6 +417,8 @@ async def simulation_step(body: SimulationStepRequestModel) -> Any:
 
 @router.post("/simulation/step_observe")
 async def simulation_step_observe(body: SimulationStepObserveRequestModel) -> Any:
+    if body.observe_sensors:
+        require_sensor_physics_stack()
     try:
         return await _simulation.step_observe(body.model_dump())
     except ValueError as exc:
@@ -1716,6 +1719,12 @@ async def replicator_register_randomizer(
             "replicator/register_randomizer failed: %s", exc, exc_info=True,
         )
         raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@router.post("/replicator/release")
+async def replicator_release(body: ReplicatorReleaseRequestModel) -> Any:
+    require_replicator_stack()
+    return await _replicator.release(body.resource_id)
 
 
 @router.post("/replicator/trigger_once")

@@ -74,8 +74,16 @@ def validate_scenario_actions(
 ) -> None:
     """Check all routes without clients, module calls or runtime mutations."""
     available = _MODULE_TYPES if modules is None else modules
+    resource_steps = set()
     for step in (*scenario.arrange_steps, *scenario.act_steps,
                  *scenario.assert_steps, *scenario.cleanup_steps):
+        if step.module == ModuleName.REPLICATOR:
+            if step.action in ("create_writer", "register_randomizer"):
+                resource_steps.add(step.id)
+            elif step.action == "release":
+                source = step.args.get("source_step_id")
+                if source is not None and (not isinstance(source, str) or source not in resource_steps):
+                    raise ScenarioCompileError(f"Step '{step.id}' requires an earlier Replicator writer or randomizer")
         if (step.module, step.action) in CONTEXT_AWARE_ACTIONS:
             if step.module == ModuleName.ROBOT and step.action == "drive_physics":
                 # Validate known input before any live step; only the referenced
@@ -268,6 +276,14 @@ class ScenarioRunner:
         for step in steps:
             step_started = int(time.time() * 1000)
             ctx.mark_step(step, False)
+            if step.if_step_passed is not None:
+                prior = ctx.prior_step(step.if_step_passed)
+                if prior is None or not prior[1]:
+                    results.append(StepResult(
+                        step_id=step.id, phase=step.phase, status=ExecutionStatus.SKIPPED,
+                        message=f"Prerequisite {step.if_step_passed} did not pass", attempts=0,
+                    ))
+                    continue
             try:
                 timeout = step.timeout_s or 60.0
                 execution = await self._execute_step_with_retries(step, ctx, scenario_id, timeout)
@@ -482,6 +498,7 @@ class ScenarioRunner:
         if (step.module, step.action) in {
             (ModuleName.ROBOT, "drive_physics"),
             (ModuleName.SIMULATION, "stage_place_on_support"),
+            (ModuleName.REPLICATOR, "release"),
             (ModuleName.PHYSICS, "overlap_report"), (ModuleName.JOB, "cancel"),
         }:
             return await execute_workflow_step(step, ctx, module, meta)
@@ -883,6 +900,8 @@ def _phase_has_fatal_failure(
         if r.status == ExecutionStatus.PASSED:
             continue
         step = step_lookup.get(r.step_id)
+        if r.status == ExecutionStatus.SKIPPED and r.attempts == 0 and step and step.if_step_passed:
+            continue
         if step is None or not step.continue_on_failure:
             return True
     return False

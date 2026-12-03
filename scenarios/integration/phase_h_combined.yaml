@@ -11,7 +11,7 @@ spec:
     failFast: false
 
   variables:
-    warehouse_url: "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Warehouse/warehouse.usd"
+    warehouse_url: "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.2/Isaac/Environments/Simple_Warehouse/warehouse.usd"
     output_dir: "_temp_sdg/phase_h_combined"
     graph_path: /World/FrameTriggerGraph
 
@@ -57,7 +57,7 @@ spec:
     - id: scene_physics
       module: physics
       action: set_scene
-      args: { gravity: [0.0, 0.0, -9.81] }
+      args: { gravity: [0.0, 0.0, -9.81], scene_prim_path: /World/Boxes/PhysicsScene }
 
     - id: rigid0
       module: physics
@@ -102,7 +102,7 @@ spec:
       action: register_randomizer
       args:
         type: position
-        target: /World/Boxes/*
+        target: /World/Boxes/Box_*
         config:
           volume:
             - [-2.0, -2.0, 1.0]
@@ -160,6 +160,21 @@ spec:
       args: { prim_path: /World/FrameTriggerGraph/OnTick, should_exist: true }
 
   cleanup:
+    - id: release_writer
+      ifStepPassed: make_writer
+      module: replicator
+      action: release
+      args: {source_step_id: make_writer}
+    - id: release_lights
+      ifStepPassed: random_lights
+      module: replicator
+      action: release
+      args: {source_step_id: random_lights}
+    - id: release_positions
+      ifStepPassed: random_positions
+      module: replicator
+      action: release
+      args: {source_step_id: random_positions}
     - id: stop_timeline
       module: simulation
       action: stop

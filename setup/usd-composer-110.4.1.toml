@@ -1,0 +1,13 @@
+[omni_usd_composer]
+application_name = "kkr_usd_composer"
+application_display_name = "KKR USD Composer"
+version = "7.7.7"
+add_layers = "Yes"
+selected_layers = ["[omni_default_streaming]: Omniverse Kit App Streaming (Default)"]
+
+[omni_usd_composer.extensions.omni_usd_composer_setup]
+extension_name = "kkr_usd_composer_setup_extension"
+extension_display_name = "KKR USD Composer Setup Extension"
+version = "7.7.7"
+
+[omni_usd_composer.applications.omni_default_streaming]

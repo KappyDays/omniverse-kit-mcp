@@ -31,7 +31,7 @@ PHASE_E_DIR = PROJECT_ROOT / "docs/artifacts/phase-e"
 
 WAREHOUSE_URL = (
     "https://omniverse-content-production.s3-us-west-2.amazonaws.com/"
-    "Assets/Isaac/6.0/Isaac/Environments/Simple_Warehouse/warehouse.usd"
+    "Assets/Isaac/6.2/Isaac/Environments/Simple_Warehouse/warehouse.usd"
 )
 WAREHOUSE_PRIM = "/World/Warehouse"
 

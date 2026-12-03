@@ -143,3 +143,26 @@ async def test_viewport_destroy_error_returns_typed_diagnostics():
         "viewport_destroy",
         "extension_capture_logs",
     ]
+
+
+@pytest.mark.asyncio
+async def test_destroy_does_not_retry_after_remote_window_may_have_closed():
+    import httpx
+    from omniverse_kit_mcp.clients.isaac_rest_client import IsaacRestClient
+    from omniverse_kit_mcp.config import IsaacSimConfig
+    from omniverse_kit_mcp.exceptions import RemoteTimeoutError
+
+    calls = []
+    def lose_response(request):
+        calls.append(request)
+        raise httpx.ReadTimeout("response lost", request=request)
+
+    client = IsaacRestClient(IsaacSimConfig(base_url="http://localhost:8112", max_retries=3, retry_backoff=0))
+    await client.close()
+    client._client = httpx.AsyncClient(base_url="http://localhost:8112", transport=httpx.MockTransport(lose_response))
+    try:
+        with pytest.raises(RemoteTimeoutError):
+            await client.viewport_destroy({"viewport_name": "Color"})
+        assert len(calls) == 1
+    finally:
+        await client.close()

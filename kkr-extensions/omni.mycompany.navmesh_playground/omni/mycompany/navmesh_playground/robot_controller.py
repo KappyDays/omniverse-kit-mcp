@@ -35,10 +35,10 @@ from .navmesh_sampler import query_shortest_path
 ROBOT_POOL = [
     # (display name, S3 URL, wheel_radius, wheel_base) — Nova Carter spec defaults
     ("NovaCarter",
-     "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Robots/NVIDIA/NovaCarter/nova_carter.usd",
+     "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.2/Isaac/Robots/NVIDIA/NovaCarter/nova_carter.usd",
      0.14, 0.413),
     ("Jetbot",
-     "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Robots/NVIDIA/Jetbot/jetbot.usd",
+     "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.2/Isaac/Robots/NVIDIA/Jetbot/jetbot.usd",
      0.03, 0.1),
 ]
 

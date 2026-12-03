@@ -72,3 +72,9 @@ class ReplicatorTriggerOnTimeRequestModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     interval_s: float = Field(gt=0.0, description="Seconds between orchestrator steps")
+
+
+class ReplicatorReleaseRequestModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    resource_id: str = Field(min_length=1, max_length=128)

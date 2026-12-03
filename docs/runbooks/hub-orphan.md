@@ -20,25 +20,30 @@ Enter when `"Hub failed to launch: child exited with exit code: 1"` occurs.
 daemon. Even if the kit is terminated, port 14090 orphan remains. When time passes, accept loop broken →
 New connection refuse → OmniHub init of the next kit fails.
 
-## Automatic recovery (currently applied)
+## Automatic cleanup
 
-`src/omniverse_kit_mcp/modules/process_module.py::_cleanup_orphan_hub`
-automatically runs on both `stop` / `start`. It first skips cleanup while any
-other `kit.exe` remains alive, then terminates `hub.exe` and removes
-`%TEMP%/hub-*.lock` / `hub-*.config.json` files.
+On start and stop, `ProcessModule._cleanup_orphan_hub()` enumerates both Kit and Hub.
+It removes stale Hub lock/config files only after a successful, empty process query.
+A shared Hub can serve the next Kit session after its original parent has exited.
 
-## Manual recovery (in case of automatic fail)
+## Manual recovery for a confirmed unresponsive Hub
 
 1. **Confirm no Kit instance is alive**:
    ```powershell
    Get-Process -Name kit -ErrorAction SilentlyContinue
    ```
-   If any row is returned, stop or close that Kit app first. Do not kill the
+   If any row is returned, coordinate with its owner first. Do not kill the
    shared Hub while another Kit instance is alive.
 
-2. **Force termination of Hub process**:
+2. **Identify the affected Hub**. Match the port owner to the Hub process and
+   confirm repeated refused connections and the startup error above. A listening
+   Hub with an exited parent can still be healthy. With ownership confirmed,
+   stop the identified daemon by PID and recheck that both Kit and Hub are gone:
    ```powershell
-   cmd /c "taskkill /F /IM hub.exe /T"
+   Get-NetTCPConnection -LocalPort 14090 -State Listen
+   Get-Process -Name hub -ErrorAction SilentlyContinue
+   Stop-Process -Id <confirmed-hub-pid>
+   Get-Process -Name kit,hub -ErrorAction SilentlyContinue
    ```
 
 3. **Clean up lock / config files**:

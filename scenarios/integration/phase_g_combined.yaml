@@ -11,9 +11,9 @@ spec:
     failFast: false
 
   variables:
-    nova_carter_url: "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Robots/NVIDIA/NovaCarter/nova_carter.usd"
-    character_url: "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/People/Characters/F_Business_02/F_Business_02.usd"
-    warehouse_url: "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Warehouse/warehouse.usd"
+    nova_carter_url: "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.2/Isaac/Robots/NVIDIA/NovaCarter/nova_carter.usd"
+    character_url: "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.2/Isaac/People/Characters/F_Business_02/F_Business_02.usd"
+    warehouse_url: "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.2/Isaac/Environments/Simple_Warehouse/warehouse.usd"
     robot_prim: "/World/NovaCarter"
     character_prim: "/World/Characters/Visitor"
     crowd_base: "WHStaff"
@@ -25,10 +25,35 @@ spec:
       - [4.0, 2.0, 0.0]
 
   arrange:
-    - id: load_warehouse
+    # The loader allocates a shared character root and motion library. Only
+    # remove that subtree when this run established that it was initially absent.
+    - id: warehouse_path_is_free
       module: stage
-      action: capture_snapshot
-      args: {}
+      action: assert_prim_exists
+      args: {prim_path: /World/Warehouse, should_exist: false}
+    - id: robot_path_is_free
+      module: stage
+      action: assert_prim_exists
+      args: {prim_path: '${variables.robot_prim}', should_exist: false}
+    - id: physics_path_is_free
+      module: stage
+      action: assert_prim_exists
+      args: {prim_path: /World/PhaseGPhysics, should_exist: false}
+    - id: character_scope_is_free
+      module: stage
+      action: assert_prim_exists
+      args: {prim_path: /World/Characters, should_exist: false}
+
+    # Give PhysX a scene before play, so it does not create /PhysicsScene.
+    - id: create_physics_scene
+      module: simulation
+      action: stage_create_prim
+      args: {prim_path: /World/PhaseGPhysics, prim_type: PhysicsScene}
+
+    - id: load_warehouse
+      module: simulation
+      action: stage_load_usd
+      args: {usd_url: '${variables.warehouse_url}', prim_path: /World/Warehouse}
 
     - id: load_robot
       module: robot
@@ -42,7 +67,7 @@ spec:
       module: sensor
       action: attach_contact
       args:
-        prim_path: ${variables.robot_prim}
+        prim_path: ${variables.robot_prim}/chassis_link
         sensor_name: Chassis_Contact
         frequency: 120
         translation: [0.0, 0.0, 0.1]
@@ -51,7 +76,7 @@ spec:
       module: sensor
       action: attach_imu
       args:
-        prim_path: ${variables.robot_prim}
+        prim_path: ${variables.robot_prim}/chassis_link
         sensor_name: Chassis_IMU
         frequency: 500
         mount_offset: [0.0, 0.0, 0.15]
@@ -65,6 +90,7 @@ spec:
         layout: line
         spacing: 2.0
         base_name: ${variables.crowd_base}
+        usd_url: ${variables.character_url}
         center: [5.0, 0.0, 0.0]
 
     - id: load_visitor
@@ -104,7 +130,7 @@ spec:
         poll_interval_s: 0.5
         max_polls: 30
 
-    # Optional in Isaac Sim 6.0: some Replicator Agent skins load and render
+    # Some Replicator Agent skins load and render
     # correctly but do not expose a BehaviorAgent handle in time for custom
     # action variants. The service must not 500; scenario status stays driven
     # by robot/sensor/crowd assertions.
@@ -117,6 +143,11 @@ spec:
         variant: SitReading
 
   assert:
+    - id: warehouse_loaded
+      module: stage
+      action: assert_prim_exists
+      args: {prim_path: /World/Warehouse, should_exist: true}
+
     - id: robot_exists
       module: stage
       action: assert_prim_exists
@@ -128,21 +159,23 @@ spec:
       module: stage
       action: assert_prim_exists
       args:
-        prim_path: /World/NovaCarter/Chassis_Contact
+        prim_path: ${variables.robot_prim}/chassis_link/Chassis_Contact
         should_exist: true
+        expected_type_name: IsaacContactSensor
 
     - id: imu_sensor_exists
       module: stage
       action: assert_prim_exists
       args:
-        prim_path: /World/NovaCarter/Chassis_IMU
+        prim_path: ${variables.robot_prim}/chassis_link/Chassis_IMU
         should_exist: true
+        expected_type_name: IsaacImuSensor
 
     - id: crowd_member_0_exists
       module: stage
       action: assert_prim_exists
       args:
-        prim_path: /World/Characters/WHStaff_00
+        prim_path: /World/Characters/${variables.crowd_base}_00
         should_exist: true
 
     - id: visitor_exists
@@ -154,6 +187,7 @@ spec:
 
   cleanup:
     - id: stop_visitor_anim
+      ifStepPassed: visitor_sit_optional
       module: character
       action: stop_animation
       continueOnFailure: true
@@ -161,25 +195,39 @@ spec:
         prim_path: ${variables.character_prim}
 
     - id: play_final
+      ifStepPassed: warm_up_physics
       module: simulation
       action: play
       args: {}
 
     - id: stop_final
+      ifStepPassed: character_scope_is_free
       module: simulation
       action: stop
       args: {}
 
     - id: remove_robot
+      ifStepPassed: character_scope_is_free
       module: simulation
       action: stage_delete_prim
       continueOnFailure: true
       args:
         prim_path: ${variables.robot_prim}
 
-    - id: remove_visitor
+    - id: remove_owned_characters
+      ifStepPassed: character_scope_is_free
       module: simulation
       action: stage_delete_prim
-      continueOnFailure: true
-      args:
-        prim_path: ${variables.character_prim}
+      args: {prim_path: /World/Characters}
+
+    - id: remove_warehouse
+      ifStepPassed: character_scope_is_free
+      module: simulation
+      action: stage_delete_prim
+      args: {prim_path: /World/Warehouse}
+
+    - id: remove_physics_scene
+      ifStepPassed: create_physics_scene
+      module: simulation
+      action: stage_delete_prim
+      args: {prim_path: /World/PhaseGPhysics}

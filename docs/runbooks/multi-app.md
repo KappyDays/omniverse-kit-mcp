@@ -96,7 +96,7 @@ Get-CimInstance Win32_Process -Filter "ProcessId=<PID>" |
 **Symptom**: Asset listing of instance 1 after stopping instance 2 (`/content/browse`)
 This `ClientLibraryError` / connection refused.
 
-**Cause**: “Skip if other kit alive” guard regression in `_cleanup_orphan_hub`.
+**Cause**: Shared Hub preservation regression in `_cleanup_orphan_hub`.
 
 **Diagnosis**:
 ```powershell
@@ -107,7 +107,7 @@ Get-NetTCPConnection -LocalPort 14090 -State Listen -ErrorAction SilentlyContinu
 If hub.exe disappears, regression is confirmed.
 
 **Recovery**: Also restart Instance 1 — the hub is automatically regenerated. Code level fix is
-`tests/unit/test_process_module_multi_app.py::test_hub_cleanup_skipped_when_other_kit_alive`
+`tests/unit/test_process_module_multi_app.py::test_hub_cleanup_preserves_running_processes_and_their_files`
 Verification.
 
 ## Symptom 6 — The expected workspace Kit MCP entry is missing

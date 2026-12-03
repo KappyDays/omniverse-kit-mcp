@@ -7,7 +7,7 @@ from enum import Enum
 from math import acos, degrees, dist, isfinite, sqrt
 
 ASSET_ROOT = (
-    "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac"
+    "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.2/Isaac"
 )
 # Catalog: docs/assets/isaac; names verified against the public S3 listing and
 # the installed 6.0 conveyor.ui/data/track_types.json. A12 is a 180-degree turn.

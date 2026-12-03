@@ -14,6 +14,7 @@ carb log callback storm that deadlocks the Kit main loop. The Extension's
 
 from __future__ import annotations
 
+from fnmatch import fnmatchcase
 import logging
 import os
 import uuid
@@ -31,202 +32,227 @@ class ReplicatorService:
     def __init__(self) -> None:
         # Writer + randomizer registries — lifetime = Extension session
         # Keys: auto-generated ids returned to MCP callers
+        self._capturing = False
         self._writers: dict[str, dict[str, Any]] = {}
         self._randomizers: dict[str, dict[str, Any]] = {}
         # on_time trigger handles (for later unregister / introspection)
         self._time_triggers: dict[str, dict[str, Any]] = {}
 
     async def create_writer(self, request: dict[str, Any]) -> dict[str, Any]:
+        from .stage_service import _run_stage_read
+
+        return await _run_stage_read(self._create_writer_on_main(request))
+
+    async def _create_writer_on_main(self, request: dict[str, Any]) -> dict[str, Any]:
+        import omni.replicator.core as rep
+        import omni.usd
+        from omni.kit.viewport.utility import get_active_viewport
+
+        self._require_idle()
         writer_type = request.get("writer_type") or "BasicWriter"
         if writer_type not in _VALID_WRITERS:
-            raise ValueError(
-                f"writer_type must be one of {sorted(_VALID_WRITERS)}; got {writer_type!r}"
-            )
+            raise ValueError(f"Unknown Replicator writer: {writer_type!r}")
+        ctx = omni.usd.get_context()
+        stage = ctx.get_stage()
+        if stage is None:
+            raise RuntimeError("No active USD stage")
+        cameras = list(request.get("camera_paths") or [])
+        if not cameras:
+            cameras = [str(p.GetPath()) for p in stage.Traverse()
+                       if p.GetTypeName() == "Camera" and p.GetPath().HasPrefix("/World/Cameras")]
+        if not cameras:
+            viewport = get_active_viewport()
+            if viewport is None or not viewport.camera_path:
+                raise ValueError("A renderable camera is required to attach a writer")
+            cameras = [str(viewport.camera_path)]
+        channels = {k: bool(request.get(k, k == "rgb")) for k in ("rgb", "depth", "semantic_segmentation")}
         output_dir = request["output_dir"]
-        rgb = bool(request.get("rgb", True))
-        depth = bool(request.get("depth", False))
-        semantic_segmentation = bool(request.get("semantic_segmentation", False))
-
         os.makedirs(output_dir, exist_ok=True)
-
-        backend = "omni.replicator.core"
-        writer_id = f"writer_{uuid.uuid4().hex[:8]}"
+        writer = rep.WriterRegistry.get(writer_type)
+        options = {"output_dir": output_dir}
+        if writer_type == "BasicWriter":
+            if not any(channels.values()):
+                raise ValueError("BasicWriter requires at least one capture channel")
+            options.update(rgb=channels["rgb"], distance_to_camera=channels["depth"],
+                           semantic_segmentation=channels["semantic_segmentation"])
+        writer.initialize(**options)
+        writer_id = f"writer_{uuid.uuid4().hex}"
+        info = {"writer": writer, "writer_type": writer_type, "render_products": [],
+                "attached_cameras": cameras, "stage_id": ctx.get_stage_id(), "attached": False,
+                "output_dir": output_dir, **channels}
+        self._writers[writer_id] = info
         try:
-            import omni.replicator.core as rep  # type: ignore[import-not-found]
-
-            # WriterRegistry.get returns a ready writer INSTANCE (not a class) —
-            # calling it raises "'BasicWriter' object is not callable".
-            writer = rep.WriterRegistry.get(writer_type)
-            # BasicWriter.initialize signature — kwargs differ between
-            # KittiWriter/CocoWriter; we pass the common subset + channel toggles.
-            init_kwargs: dict[str, Any] = {"output_dir": output_dir}
-            if writer_type == "BasicWriter":
-                init_kwargs["rgb"] = rgb
-                init_kwargs["distance_to_camera"] = depth
-                init_kwargs["semantic_segmentation"] = semantic_segmentation
-            writer.initialize(**init_kwargs)
-
-            # A writer with no render products attached writes nothing — bind it
-            # to camera render products so trigger_once actually emits frames.
-            # Camera selection: explicit request.camera_paths, else every
-            # UsdGeom.Camera under /World/Cameras, else the active viewport
-            # camera. Resolution kept modest (default 512x512) to stay within
-            # GPU budget (full-res multi-annotator runs have device-lost'd here).
-            import omni.usd
-            stage = omni.usd.get_context().get_stage()
-            cam_paths: list[str] = list(request.get("camera_paths") or [])
-            if not cam_paths and stage is not None:
-                for prim in stage.Traverse():
-                    if (
-                        prim.GetTypeName() == "Camera"
-                        and prim.GetPath().pathString.startswith("/World/Cameras")
-                    ):
-                        cam_paths.append(prim.GetPath().pathString)
-            if not cam_paths:
-                try:
-                    from omni.kit.viewport.utility import get_active_viewport
-                    vp = get_active_viewport()
-                    if vp is not None and vp.camera_path:
-                        cam_paths = [str(vp.camera_path)]
-                except Exception:  # noqa: BLE001
-                    pass
-            res = request.get("resolution") or [512, 512]
-            res_t = (int(res[0]), int(res[1]))
-            render_products = []
-            attached_cameras: list[str] = []
-            for cp in cam_paths:
-                try:
-                    render_products.append(rep.create.render_product(cp, res_t))
-                    attached_cameras.append(cp)
-                except Exception as exc:  # noqa: BLE001
-                    logger.warning("render_product(%s) failed: %s", cp, exc)
-            if render_products:
-                writer.attach(render_products)
-
-            self._writers[writer_id] = {
-                "writer": writer,
-                "writer_type": writer_type,
-                "output_dir": output_dir,
-                "rgb": rgb,
-                "depth": depth,
-                "semantic_segmentation": semantic_segmentation,
-                "render_products": render_products,
-                "attached_cameras": attached_cameras,
-            }
-        except Exception as exc:  # noqa: BLE001
-            logger.error("create_writer failed: %s", exc, exc_info=True)
-            backend = f"fallback_metadata:{type(exc).__name__}"
-            self._writers[writer_id] = {
-                "writer": None,
-                "writer_type": writer_type,
-                "output_dir": output_dir,
-                "rgb": rgb,
-                "depth": depth,
-                "semantic_segmentation": semantic_segmentation,
-                "error": str(exc),
-            }
-
-        return {
-            "ok": True,
-            "writer_id": writer_id,
-            "writer_type": writer_type,
-            "output_dir": output_dir,
-            "channels": {
-                "rgb": rgb,
-                "depth": depth,
-                "semantic_segmentation": semantic_segmentation,
-            },
-            "attached_cameras": self._writers[writer_id].get("attached_cameras", []),
-            "backend": backend,
-        }
+            resolution = tuple(request.get("resolution") or [512, 512])
+            for camera in cameras:
+                product = rep.create.render_product(camera, resolution, force_new=True,
+                                                    name=f"ValidationWriter_{uuid.uuid4().hex}")
+                path = product.path
+                info["render_products"].append((path, product))
+                stage.GetPrimAtPath(path).SetCustomDataByKey("validation_api_writer_owner", writer_id)
+            info["attached"] = True  # attach may fail after changing an annotator
+            writer.attach([product for _, product in info["render_products"]])
+        except Exception:
+            self._release_writer(writer_id, ctx)
+            raise
+        return {"ok": True, "writer_id": writer_id, "writer_type": writer_type,
+                "output_dir": output_dir, "channels": channels, "attached_cameras": cameras,
+                "backend": "omni.replicator.core"}
 
     async def register_randomizer(self, request: dict[str, Any]) -> dict[str, Any]:
-        rand_type = request.get("type")
-        if rand_type not in _VALID_RANDOMIZERS:
-            raise ValueError(
-                f"type must be one of {sorted(_VALID_RANDOMIZERS)}; got {rand_type!r}"
-            )
+        from .stage_service import _run_stage_read
+
+        return await _run_stage_read(self._register_on_main(request))
+
+    async def _register_on_main(self, request: dict[str, Any]) -> dict[str, Any]:
+        import omni.replicator.core as rep
+        import omni.usd
+        from pxr import Sdf, Usd, UsdLux
+
+        self._require_idle()
+        kind = request["type"]
+        if kind not in _VALID_RANDOMIZERS:
+            raise ValueError(f"Unknown randomizer type: {kind!r}")
+        ctx = omni.usd.get_context()
+        stage = ctx.get_stage()
+        if stage is None:
+            raise RuntimeError("No active USD stage")
         target = request["target"]
         config = dict(request.get("config") or {})
-
-        randomizer_id = f"rand_{uuid.uuid4().hex[:8]}"
-        backend = "omni.replicator.core"
+        targets = [str(p.GetPath()) for p in stage.Traverse()
+                   if fnmatchcase(str(p.GetPath()), target)
+                   and (kind != "lighting" or p.HasAPI(UsdLux.LightAPI))]
+        if not targets:
+            raise ValueError(f"No {kind} randomizer targets match {target!r}")
+        randomizer_id = f"rand_{uuid.uuid4().hex}"
+        layer = Sdf.Layer.CreateAnonymous(randomizer_id)
+        root = stage.GetRootLayer()
+        root.subLayerPaths.insert(0, layer.identifier)
         try:
-            import omni.replicator.core as rep  # type: ignore[import-not-found]
-
-            with rep.new_layer():
-                if rand_type == "position":
-                    volume = config.get("volume") or [[-1, -1, 0], [1, 1, 0]]
-                    objs = rep.get.prims(path_pattern=target)
-                    with rep.trigger.on_frame():
-                        rep.randomizer.scatter_3d(objs, volume=volume)
-                elif rand_type == "rotation":
-                    min_rot = config.get("min_rot") or [0, 0, 0]
-                    max_rot = config.get("max_rot") or [360, 360, 360]
-                    objs = rep.get.prims(path_pattern=target)
-                    with rep.trigger.on_frame():
-                        rep.modify.pose(
-                            objs,
-                            rotation=rep.distribution.uniform(min_rot, max_rot),
-                        )
-                elif rand_type == "lighting":
-                    min_int = float(config.get("min_int", 500.0))
-                    max_int = float(config.get("max_int", 2000.0))
-                    lights = rep.get.prims(
-                        prim_types=["DomeLight", "DistantLight", "RectLight"],
-                    )
-                    with rep.trigger.on_frame():
-                        rep.modify.attribute(
-                            lights, "intensity",
-                            rep.distribution.uniform(min_int, max_int),
-                        )
-        except Exception as exc:  # noqa: BLE001
-            backend = f"fallback_metadata:{type(exc).__name__}"
-
-        self._randomizers[randomizer_id] = {
-            "type": rand_type,
-            "target": target,
-            "config": config,
-            "backend": backend,
-        }
-        return {
-            "ok": True,
-            "randomizer_id": randomizer_id,
-            "type": rand_type,
-            "target": target,
-            "config": config,
-            "backend": backend,
-        }
+            # rep.new_layer() clears an existing layer of the same name and
+            # suppresses exceptions inside its context on Replicator 1.13.38.
+            with Usd.EditContext(stage, layer), rep.trigger.on_frame():
+                if kind == "lighting":
+                    low, high = float(config.get("min_int", 500)), float(config.get("max_int", 2000))
+                    # 1.13.38 binds a literal path to WritePrimAttribute, but
+                    # leaves its inputs:prims empty for a plain Python list.
+                    for light in targets:
+                        rep.modify.attribute("inputs:intensity", rep.distribution.uniform(low, high),
+                                             attribute_type="float", input_prims=light)
+                else:
+                    if kind == "position":
+                        low, high = config.get("volume", [[-1, -1, 0], [1, 1, 0]])
+                    else:
+                        low, high = config.get("min_rot", [0, 0, 0]), config.get("max_rot", [360, 360, 360])
+                    distribution = rep.distribution.uniform(tuple(low), tuple(high), num_samples=len(targets))
+                    rep.modify.pose(input_prims=targets, **{kind: distribution})
+        except Exception:
+            root.subLayerPaths.remove(layer.identifier)
+            raise
+        self._randomizers[randomizer_id] = {"type": kind, "target": target, "config": config,
+                                            "stage_id": ctx.get_stage_id(), "root": root, "layer": layer}
+        return {"ok": True, "randomizer_id": randomizer_id, "type": kind, "target": target,
+                "config": config, "backend": "omni.replicator.core"}
 
     async def trigger_once(self, request: dict[str, Any]) -> dict[str, Any]:
-        num_frames = int(request.get("num_frames", 1))
-        backend = "omni.replicator.core"
-        frames_ran = 0
+        from .stage_service import _run_stage_read
+
+        return await _run_stage_read(self._capture_on_main(int(request.get("num_frames", 1))))
+
+    async def _capture_on_main(self, num_frames: int) -> dict[str, Any]:
+        import omni.replicator.core as rep
+        import omni.usd
+
+        self._require_idle()
+        if not 1 <= num_frames <= 10_000:
+            raise ValueError("num_frames must be between 1 and 10000")
+        stage_id = omni.usd.get_context().get_stage_id()
+        resources = [*self._writers.values(), *self._randomizers.values()]
+        if any(info["stage_id"] != stage_id for info in resources):
+            raise RuntimeError("Release Replicator resources from the previous stage before capture")
+        self._capturing = True
         try:
-            import omni.replicator.core as rep  # type: ignore[import-not-found]
+            # Replicator's Writer increments num_written only after write() returns.
+            # BasicWriter's filename counter starts over when its sequence changes.
+            counters = {key: (info["writer"], info["writer"].num_written or 0)
+                        for key, info in self._writers.items()}
+            frames_ran = 0
+            for index in range(num_frames):
+                if omni.usd.get_context().get_stage_id() != stage_id:
+                    raise RuntimeError("Stage changed during Replicator capture")
+                if index == 0:
+                    # Let the renderer settle after the SDK hides authoring overlays.
+                    await rep.orchestrator.step_async(rt_subframes=2)
+                else:
+                    await rep.orchestrator.step_async()
+                frames_ran += 1
+            await rep.orchestrator.wait_until_complete_async()
+            written = {key: (writer.num_written or 0) - start for key, (writer, start) in counters.items()}
+            if any(count != num_frames for count in written.values()):
+                raise RuntimeError(f"Expected {num_frames} writer frames after flush, observed {written}")
+            return {"ok": True, "num_frames": num_frames, "frames_ran": frames_ran, "writer_frames": written,
+                    "backend": "omni.replicator.core", "writer_count": len(self._writers),
+                    "randomizer_count": len(self._randomizers)}
+        finally:
+            self._capturing = False
 
-            await rep.orchestrator.run_async(num_frames=num_frames)
-            frames_ran = num_frames
-        except AttributeError:
-            # Some Kit builds ship orchestrator.run (sync) instead of run_async.
+    def _require_idle(self) -> None:
+        if self._capturing:
+            raise RuntimeError("A Replicator capture or resource release is already running")
+
+    def _release_writer(self, resource_id: str, ctx: Any) -> None:
+        from .sensor_service import _remove_owned_product_targets
+
+        info = self._writers[resource_id]
+        if ctx.get_stage_id() != info["stage_id"]:
+            raise RuntimeError("Writer belongs to a previous stage; release before changing stages")
+        stage = ctx.get_stage()
+        products = info["render_products"]
+        for path, _ in products:
+            prim = stage.GetPrimAtPath(path)
+            if prim.IsValid() and prim.GetCustomDataByKey("validation_api_writer_owner") != resource_id:
+                raise RuntimeError(f"Writer no longer owns render product {path}")
+        if info["attached"]:
+            info["writer"].detach()
+            info["attached"] = False
+        while products:
+            path, product = products[-1]
+            product.destroy()
+            if stage.GetPrimAtPath(path).IsValid():
+                raise RuntimeError(f"Writer render product remains after destroy: {path}")
+            _remove_owned_product_targets(stage, path)
+            products.pop()
+        del self._writers[resource_id]
+
+    async def release(self, resource_id: str) -> dict[str, Any]:
+        from .stage_service import _run_stage_read
+
+        return await _run_stage_read(self._release_on_main(resource_id))
+
+    async def _release_on_main(self, resource_id: str) -> dict[str, Any]:
+        import omni.replicator.core as rep
+        import omni.usd
+
+        self._require_idle()
+        if resource_id in self._writers:
+            ctx = omni.usd.get_context()
+            if ctx.get_stage_id() != self._writers[resource_id]["stage_id"]:
+                raise RuntimeError("Writer belongs to a previous stage; release before changing stages")
+            self._capturing = True
             try:
-                import omni.replicator.core as rep  # type: ignore[import-not-found]
-
-                rep.orchestrator.run(num_frames=num_frames)
-                frames_ran = num_frames
-            except Exception as exc:  # noqa: BLE001
-                backend = f"fallback_noop:{type(exc).__name__}"
-        except Exception as exc:  # noqa: BLE001
-            backend = f"fallback_noop:{type(exc).__name__}"
-
-        return {
-            "ok": True,
-            "num_frames": num_frames,
-            "frames_ran": frames_ran,
-            "backend": backend,
-            "writer_count": len(self._writers),
-            "randomizer_count": len(self._randomizers),
-        }
+                await rep.orchestrator.wait_until_complete_async()
+                self._release_writer(resource_id, ctx)
+            finally:
+                self._capturing = False
+        elif resource_id in self._randomizers:
+            info = self._randomizers[resource_id]
+            layers = info["root"].subLayerPaths
+            identifier = info["layer"].identifier
+            if identifier in layers:
+                layers.remove(identifier)
+            del self._randomizers[resource_id]
+        else:
+            return {"ok": True, "resource_id": resource_id, "released": False}
+        return {"ok": True, "resource_id": resource_id, "released": True}
 
     async def trigger_on_time(self, request: dict[str, Any]) -> dict[str, Any]:
         interval_s = float(request["interval_s"])

@@ -170,7 +170,7 @@ omni.kit.async_engine.run_coroutine; non-instanceable robots remain writable.
     if current_stage() != stage:
         raise RuntimeError("Stage changed during Spawn")
     if url not in (FRANKA_URL, JETBOT_URL, GRID_URL):
-        raise ValueError("Spawn assets must come from the pinned Isaac 6.0 catalog")
+        raise ValueError("Spawn assets must come from the configured Isaac asset catalog")
     compat.require_safe()
     require_assets_idle()
     UsdGeom.Xform.Define(stage, Sdf.Path(path).GetParentPath())

@@ -17,10 +17,11 @@ from tests.conftest import MockIsaacRestClient, MockLakehouseClient
 from tests.unit.test_scenario_integration import _build_runner
 
 
-def test_canonical_recipes_have_valid_routes_and_request_bindings():
+@pytest.mark.parametrize("suite", ["smoke", "integration"])
+def test_canonical_recipes_have_valid_routes_and_request_bindings(suite):
     from omniverse_kit_mcp.scenario.loader import load_scenario
 
-    recipes = sorted((Path(__file__).resolve().parents[2] / "scenarios/smoke").glob("*.yaml"))
+    recipes = sorted((Path(__file__).resolve().parents[2] / "scenarios" / suite).glob("*.yaml"))
     assert recipes
     for recipe in recipes:
         validate_scenario_actions(compile_scenario(load_scenario(recipe)))
@@ -141,3 +142,64 @@ async def test_standalone_dry_run_rejects_typo_without_creating_clients(tmp_path
     monkeypatch.setattr(standalone, "IsaacRestClient", forbidden)
     with pytest.raises(ScenarioCompileError, match="simulation.stage_set_property"):
         await standalone.run(str(path), dry_run=True)
+
+@pytest.mark.parametrize("reference", ["later", "would_play", "missing"])
+def test_step_guard_requires_an_earlier_step(reference):
+    raw = _raw("act")
+    raw["spec"]["arrange"][0]["ifStepPassed"] = reference
+    with pytest.raises(ScenarioCompileError, match="ifStepPassed must name an earlier step"):
+        compile_scenario(raw)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("stock", "lose_write_response", "expected_writes"), [
+    (100.0, False, [3.0, 100.0]),
+    (100.0, True, [3.0, 100.0]),
+    (75.0, False, []),
+])
+async def test_fr3_scenario_restores_only_verified_force(stock, lose_write_response, expected_writes):
+    from omniverse_kit_mcp.scenario.loader import load_scenario
+
+    path = Path(__file__).resolve().parents[2] / "scenarios/smoke/fr3_real_asset_pick_place.yaml"
+    raw = load_scenario(path)
+    spec = raw["spec"]
+    spec["arrange"] = [s for s in spec["arrange"] if s["id"] in {
+        "verify_stock_gripper_force", "limit_gripper_force", "verify_gripper_force_limit",
+    }]
+    spec["act"], spec["assert"] = [], []
+    spec["cleanup"] = [s for s in spec["cleanup"] if s["id"] in {
+        "restore_stock_gripper_force", "assert_restored_gripper_force",
+    }]
+    force = stock
+    writes = []
+
+    class ForceClient(MockIsaacRestClient):
+        async def stage_assert_property(self, assertion):
+            return {"passed": force == assertion["expected_value"], "checked_count": 1, "failures": []}
+
+        async def stage_set_property(self, request):
+            nonlocal force
+            force = request["value"]
+            writes.append(force)
+            if lose_write_response and force == 3.0:
+                raise ConnectionError("lost response after the force changed")
+            return await super().stage_set_property(request)
+
+    runner = _build_runner(ForceClient(), MockLakehouseClient())
+    result = await runner.run(compile_scenario(raw), fail_fast_override=False)
+    assert writes == expected_writes
+    assert force == stock
+    assert result.cleanup_failed_steps == 0
+    assert result.status.value == ("passed" if stock == 100.0 and not lose_write_response else "failed")
+
+def test_phase_skips_only_bypass_failure_when_a_guard_prevented_dispatch():
+    from omniverse_kit_mcp.scenario.runner import _phase_has_fatal_failure
+    from omniverse_kit_mcp.types.common import ExecutionStatus
+    from omniverse_kit_mcp.types.scenario import StepResult
+
+    raw = _raw("act")
+    raw["spec"]["act"][0]["ifStepPassed"] = "would_play"
+    step = compile_scenario(raw).act_steps[0]
+    for attempts, fatal in ((0, False), (1, True)):
+        skipped = StepResult(step.id, step.phase, ExecutionStatus.SKIPPED, attempts=attempts)
+        assert _phase_has_fatal_failure([skipped], (step,)) is fatal

@@ -13,7 +13,7 @@ spec:
   variables:
     target_prim: "/World/MaterialCube"
     mdl_url: "OmniPBR.mdl"
-    material_name: "OmniPBR_Test"
+    material_name: "OmniPBR"
 
   arrange:
     - id: reset_stage
@@ -58,12 +58,14 @@ spec:
         prim_path: ${variables.target_prim}
         should_exist: true
 
-    - id: material_exists
+    - id: material_bound
       module: stage
-      action: assert_prim_exists
+      action: assert_property
       args:
-        prim_path: "/World/Materials/OmniPBR_Test"
-        should_exist: true
+        prim_path: ${variables.target_prim}
+        property_name: material:binding
+        property_kind: relationship
+        expected_value: ["/World/Materials/${variables.material_name}"]
 
   cleanup:
     - id: remove_cube
@@ -75,5 +77,5 @@ spec:
     - id: remove_material
       module: simulation
       action: stage_delete_prim
-      args: { prim_path: "/World/Materials/OmniPBR_Test" }
+      args: { prim_path: "/World/Materials/${variables.material_name}" }
       continueOnFailure: true

@@ -126,6 +126,19 @@ if (-not (Test-Path -LiteralPath $kitFile)) {
 $selection = Select-Port
 $kitArgs = New-Object System.Collections.Generic.List[string]
 $kitArgs.Add($kitFile) | Out-Null
+$extensionFolder = $env:ISAAC_SIM_EXT_FOLDER
+if (-not $extensionFolder) {
+    $extensionFolder = Join-Path $env:USERPROFILE "workspace/omniverse-kit-mcp/kkr-extensions"
+}
+$bridgeManifest = Join-Path $extensionFolder "omni.mycompany.validation_api/config/extension.toml"
+if (-not (Test-Path -LiteralPath $bridgeManifest -PathType Leaf)) {
+    throw "Validation bridge missing. Set ISAAC_SIM_EXT_FOLDER to the project's kkr-extensions directory."
+}
+$kitArgs.Add("--ext-folder") | Out-Null
+$kitArgs.Add($extensionFolder) | Out-Null
+$kitArgs.Add("--enable") | Out-Null
+$kitArgs.Add("omni.mycompany.validation_api") | Out-Null
+$kitArgs.Add("--/exts/omni.services.transport.server.http/host=127.0.0.1") | Out-Null
 $kitArgs.Add("--/exts/omni.services.transport.server.http/port=$($selection.Port)") | Out-Null
 $kitArgs.Add("--/exts/omni.services.transport.server.http/allow_port_range=false") | Out-Null
 foreach ($arg in $forwardArgs) {

@@ -2,7 +2,7 @@ apiVersion: isaacsim.validation/v1
 kind: Scenario
 metadata:
   id: omnigraph_ros2_publisher
-  name: "OmniGraph ROS2 publisher smoke: assemble ActionGraph → ROS2PublishImage"
+  name: "Create an RGB camera publisher with the ROS 2 camera helper"
   tags: [smoke, omnigraph, ros2]
 
 spec:
@@ -32,10 +32,14 @@ spec:
         topic: ${variables.topic}
         source_prim: ${variables.camera_path}
         msg_type: sensor_msgs/msg/Image
-      # ROS2 unavailable 환경은 graph 구조만 확인 — live publish 는 skip 기록
-      continueOnFailure: true
 
   assert:
+    - id: publisher_exists
+      module: stage
+      action: assert_prim_exists
+      args:
+        prim_path: ${variables.graph_path}/PublishImage
+        should_exist: true
     - id: camera_exists
       module: stage
       action: assert_prim_exists
@@ -47,10 +51,12 @@ spec:
     - id: remove_graph
       module: simulation
       action: stage_delete_prim
-      args: { prim_path: /World/RosPubGraph }
+      args:
+        prim_path: ${variables.graph_path}
       continueOnFailure: true
     - id: remove_camera
       module: simulation
       action: stage_delete_prim
-      args: { prim_path: /World/PublisherCamera }
+      args:
+        prim_path: ${variables.camera_path}
       continueOnFailure: true

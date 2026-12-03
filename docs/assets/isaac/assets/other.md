@@ -1,6 +1,6 @@
-# IsaacLab · Materials · Samples · Sensors — Isaac Sim 6.0 Asset Catalog
+# IsaacLab · Materials · Samples · Sensors — Isaac Sim 6.2 Asset Catalog
 
-`$ISAAC` = `https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac`
+`$ISAAC` = `https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.2/Isaac`
 
 ---
 
@@ -50,17 +50,11 @@ Root: `$ISAAC/Samples/` — Demo/example scene.
 | AnimRobot | Animated Robot Example |
 | BehaviorTree | Behavior Tree Example |
 | BehaviorTreeGen | Behavior Tree generation example |
-| Cortex | Cortex example |
-| DR | Domain Randomization Example |
-| Examples | General example scene |
 | Groot | Groot behavior tree example |
-| Leonardo | Leonardo example |
 | Mujoco_Menagerie | MuJoCo Menagerie import/sample assets |
 | NvBlox | NvBlox 3D reconstruction example |
-| OmniGraph | OmniGraph example |
-| OmniIsaacGymEnvs | OpenAI Gym environment |
 | Policies | Policy example |
-| ROS2 | ROS2 integration example (`Carter_ROS.usd`, etc.) |
+| ROS2 | Carter integration example at `$ISAAC/Samples/ROS2/Robots/Carter_ROS.usd` |
 | Replicator | Data generation example |
 | Rigging | Rigging Example |
 | Scene_Blox | thin blocks |

@@ -136,6 +136,10 @@
           "type": "number",
           "minimum": 1
         },
+        "ifStepPassed": {
+          "type": "string",
+          "minLength": 1
+        },
         "continueOnFailure": {
           "type": "boolean"
         },
@@ -634,6 +638,29 @@
             "properties": {
               "args": {
                 "$ref": "#/$defs/viewportCaptureAssertArgs"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "module": {
+                "const": "replicator"
+              },
+              "action": {
+                "const": "release"
+              }
+            },
+            "required": [
+              "module",
+              "action"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/$defs/replicatorReleaseArgs"
               }
             }
           }
@@ -1889,6 +1916,32 @@
         {
           "required": [
             "path_step_id"
+          ]
+        }
+      ]
+    },
+    "replicatorReleaseArgs": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "resource_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_step_id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "resource_id"
+          ]
+        },
+        {
+          "required": [
+            "source_step_id"
           ]
         }
       ]

@@ -891,9 +891,13 @@ async def test_mcp_probe_calls_scenario_validate_dry_run_with_plan_args(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("failed_close_field", [
+    None, "capture_running", "capture_stop_requested", "capture_stop_completed", "capture_stop_timed_out",
+])
 async def test_mcp_probe_live_scenario_uses_canonical_wrapper_order(
     monkeypatch,
     capsys,
+    failed_close_field,
 ):
     sent_messages: list[dict] = []
     runtime_payload = {
@@ -934,14 +938,15 @@ async def test_mcp_probe_live_scenario_uses_canonical_wrapper_order(
         "retry_steps": [],
         "live_validation_checklist": {
             "scratch_stage_required": True,
-            "log_capture_recommended": True,
+            "log_capture_recommended": False,
+            "log_capture_mode": "closed",
             "steps": [
                 {"tool": "mcp_runtime_info"},
                 {"tool": "kit_app_start"},
                 {"tool": "simulation_get_status"},
                 {"tool": "scenario_plan"},
                 {"tool": "scenario_validate"},
-                {"tool": "extension_clear_logs"},
+                {"tool": "extension_capture_logs"},
                 {"tool": "scenario_validate"},
                 {"tool": "scenario_last_report"},
                 {"tool": "extension_capture_logs"},
@@ -991,6 +996,9 @@ async def test_mcp_probe_live_scenario_uses_canonical_wrapper_order(
     }
     module_pass = {"ok": True, "status": "passed", "data": {"status": "ready"}}
     log_capture_pass = _log_capture_pass()
+    preflight_close = _log_capture_pass()
+    if failed_close_field is not None:
+        preflight_close["data"][failed_close_field] = not preflight_close["data"][failed_close_field]
     responses = [
         {
             "jsonrpc": "2.0",
@@ -1054,7 +1062,7 @@ async def test_mcp_probe_live_scenario_uses_canonical_wrapper_order(
         {
             "jsonrpc": "2.0",
             "id": 9,
-            "result": {"content": [{"type": "text", "text": json.dumps(module_pass)}]},
+            "result": {"content": [{"type": "text", "text": json.dumps(preflight_close)}]},
         },
         {
             "jsonrpc": "2.0",
@@ -1126,13 +1134,14 @@ async def test_mcp_probe_live_scenario_uses_canonical_wrapper_order(
         runtime_info=True,
         scenario_plan="smoke/robot_rtx_sensor_golden_workflow.yaml",
         scenario_validate_dry_run=True,
+        live_preflight=True,
         scenario_validate_live=True,
         required_plan_fields=("preflight_requirements",),
         expected_preflight_runtime_checks=(
             "robot_probe_unknown_profile_fallback_tool_order",
         ),
         expect_scratch_stage_required=True,
-        expect_log_capture_recommended=True,
+        expect_log_capture_recommended=False,
         expected_automatic_cleanup_timeouts=(
             ("__fallback_cleanup_reset", 30.0),
         ),
@@ -1163,6 +1172,13 @@ async def test_mcp_probe_live_scenario_uses_canonical_wrapper_order(
         ),
     )
 
+    if failed_close_field is not None:
+        assert exit_code == 1
+        calls = [msg["params"] for msg in sent_messages if msg.get("method") == "tools/call"]
+        assert calls[-1]["name"] == "extension_capture_logs"
+        assert [c["arguments"].get("dry_run") for c in calls if c["name"] == "scenario_validate"] == [True]
+        assert "skipping live scenario_validate" in capsys.readouterr().out
+        return
     assert exit_code == 0
     output = capsys.readouterr().out
     assert '"automatic_cleanup_steps": [' in output
@@ -1185,7 +1201,7 @@ async def test_mcp_probe_live_scenario_uses_canonical_wrapper_order(
         "simulation_get_status",
         "scenario_plan",
         "scenario_validate",
-        "extension_clear_logs",
+        "extension_capture_logs",
         "scenario_validate",
         "scenario_last_report",
         "extension_capture_logs",
@@ -1354,7 +1370,7 @@ async def test_mcp_probe_live_expectation_mismatches_set_nonzero_exit(
         {
             "jsonrpc": "2.0",
             "id": 9,
-            "result": {"content": [{"type": "text", "text": json.dumps(module_pass)}]},
+            "result": {"content": [{"type": "text", "text": json.dumps(log_capture_pass)}]},
         },
         {
             "jsonrpc": "2.0",

@@ -55,6 +55,7 @@ class ReplicatorTriggerOnceResult:
     writer_count: int
     randomizer_count: int
     backend: str = ""
+    writer_frames: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass(slots=True, frozen=True)
@@ -68,3 +69,14 @@ class ReplicatorTriggerOnTimeResult:
     trigger_id: str
     interval_s: float
     backend: str = ""
+
+
+@dataclass(slots=True, frozen=True)
+class ReplicatorReleaseRequest:
+    resource_id: str
+
+
+@dataclass(slots=True, frozen=True)
+class ReplicatorReleaseResult:
+    resource_id: str
+    released: bool

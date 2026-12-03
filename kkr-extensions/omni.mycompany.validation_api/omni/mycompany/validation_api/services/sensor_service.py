@@ -379,6 +379,10 @@ class SensorService:
             "translation": [float(t) for t in translation],
             "radius": radius,
             "backend": backend,
+            "diagnostics": {
+                "requested_frequency_hz": frequency,
+                "sampling_policy": "unavailable" if backend.startswith("fallback_xform:") else "physics_step",
+            },
         }
 
     async def attach_imu(
@@ -449,6 +453,10 @@ class SensorService:
             "mount_offset": [float(t) for t in mount_offset],
             "mount_orientation": [float(q) for q in mount_orientation],
             "backend": backend,
+            "diagnostics": {
+                "requested_frequency_hz": frequency,
+                "sampling_policy": "unavailable" if backend.startswith("fallback_xform:") else "physics_step",
+            },
         }
 
     async def set_annotator(

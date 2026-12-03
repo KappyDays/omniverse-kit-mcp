@@ -27,15 +27,15 @@ PHASE_E_DIR = PROJECT_ROOT / "docs/artifacts/phase-e"
 
 WAREHOUSE_URL = (
     "https://omniverse-content-production.s3-us-west-2.amazonaws.com/"
-    "Assets/Isaac/6.0/Isaac/Environments/Simple_Warehouse/warehouse.usd"
+    "Assets/Isaac/6.2/Isaac/Environments/Simple_Warehouse/warehouse.usd"
 )
 NOVA_CARTER_URL = (
     "https://omniverse-content-production.s3-us-west-2.amazonaws.com/"
-    "Assets/Isaac/6.0/Isaac/Robots/NVIDIA/NovaCarter/nova_carter.usd"
+    "Assets/Isaac/6.2/Isaac/Robots/NVIDIA/NovaCarter/nova_carter.usd"
 )
 JETBOT_URL = (
     "https://omniverse-content-production.s3-us-west-2.amazonaws.com/"
-    "Assets/Isaac/6.0/Isaac/Robots/NVIDIA/Jetbot/jetbot.usd"
+    "Assets/Isaac/6.2/Isaac/Robots/NVIDIA/Jetbot/jetbot.usd"
 )
 WAREHOUSE_PRIM = "/World/Warehouse"
 

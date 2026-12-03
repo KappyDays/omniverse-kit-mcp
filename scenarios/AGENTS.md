@@ -33,13 +33,12 @@ scenarios/
 
 ## YAML structure
 
+Use `ifStepPassed` to gate a step on an earlier successful step in the same run. For temporary settings, verify the original value first and gate both mutation and restoration on that check. Cleanup can then restore after a write whose response was lost.
+
 ```yaml
 apiVersion: isaacsim.validation/v1
 kind: Scenario
-metadata:
-  id: <scenario_id>
-  name: <display name>
-  tags: [<tag>, ...]
+metadata: { id: <scenario_id>, name: <display name>, tags: [<tag>, ...] }
 
 spec:
   defaults: { stepTimeoutSeconds: 60, scenarioTimeoutSeconds: 600, failFast: true }
@@ -123,6 +122,7 @@ If `expected_status` is not specified, only `error` termination is FAIL. termina
 ## Other rules
 - Capture evidence can set `output_path` to an absolute PNG/JPG path or a variable. Omit/null preserves generated paths; `overwrite: true` explicitly replaces an existing image. The robot+RTX golden workflow exposes nullable `capture_path` (layout overview) and `capture_detail_path` (robot detail). Check both returned artifact paths/hashes and inspect both images even when pixel assertions pass.
 - **`continueOnFailure: true`** — Optional step; non-passed results do not poison the scenario terminal status, and Markdown labels them as `error (continued)` / `failed (continued)`. Not related to `failFast`
+- Replicator cleanup uses `replicator.release` with `source_step_id` and an `ifStepPassed` guard for each acquired writer or randomizer.
 - **Float Comparison** — Default tolerance `0.001`. action star `args.tolerance` override
 - **Lakehouse** — `lakehouse_query` is only for pulling expected values (no inject/cleanup possible)
 

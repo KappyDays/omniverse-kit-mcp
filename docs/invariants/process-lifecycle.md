@@ -80,18 +80,17 @@ Returns `process_alive=true` → When called again, Branch 2 polling continues.
 
 ## ROS env automatic setup (prevents silent fail)
 
-`src/omniverse_kit_mcp/modules/process_module.py::_prepare_launch_env` supplies ROS variables and an absolute
-library PATH: ROS2 checks DLLs from its own `bin` directory. Preserve explicit
-ROS/RMW settings; health alone does not prove that ROS2 core/bridge started.
+`_prepare_launch_env` places bundled Windows ROS DLLs first on PATH and appends the
+package prefix after AMENT overlays. The 6.2 checker runs from its own bin directory.
+Preserve explicit ROS/RMW settings and verify bridge startup independently of REST health.
 
 ## OmniHub orphan warning
 
-kit.exe separates `hub.exe` into `--mode=shared` daemon and spawn → `taskkill /T`
-The hub does not reach the kit tree and port 14090 orphan remains. Accept loop after several hours
-broken → next start `"Hub failed to launch: exit code 1"`.
-
-Automatic processing: `ProcessModule._cleanup_orphan_hub()` is automatically processed on both sides of `stop/start`
-execution. Manual recovery procedure: `docs/runbooks/hub-orphan.md`
+Kit can leave a healthy `hub.exe --mode=shared` on port 14090 after its own exit.
+On start and stop, `ProcessModule._cleanup_orphan_hub()` preserves running Hub processes
+and their files. It clears stale lock/config files only when the process query succeeds
+and both Kit and Hub are absent. For repeated refused connections paired with a Hub
+startup error, follow `docs/runbooks/hub-orphan.md`.
 
 ## `.env` ↔ sub-config propagation (L14)
 

@@ -2724,8 +2724,9 @@ async def test_robot_rtx_sensor_golden_workflow_routes_through_runner():
             "pass_condition": "use scratch/test stage for mutating scenarios",
         },
         "log_capture": {
-            "recommended": True,
-            "pass_condition": "clear logs before mutating run, capture WARN+ after run",
+            "recommended": False,
+            "mode": "closed",
+            "pass_condition": plan["live_validation_checklist"]["log_capture_condition"],
         },
         "simulation_play_gate": {
             "required": True,
@@ -2759,7 +2760,7 @@ async def test_robot_rtx_sensor_golden_workflow_routes_through_runner():
     }
     live_validation_checklist = plan["live_validation_checklist"]
     assert live_validation_checklist["scratch_stage_required"] is True
-    assert live_validation_checklist["log_capture_recommended"] is True
+    assert live_validation_checklist["log_capture_recommended"] is False
     assert [
         step["tool"] for step in live_validation_checklist["steps"]
     ] == [
@@ -2768,7 +2769,7 @@ async def test_robot_rtx_sensor_golden_workflow_routes_through_runner():
         "simulation_get_status",
         "scenario_plan",
         "scenario_validate",
-        "extension_clear_logs",
+        "extension_capture_logs",
         "scenario_validate",
         "scenario_last_report",
         "extension_capture_logs",
@@ -5173,14 +5174,14 @@ async def test_official_asset_verify_live_smoke_routes_through_runner(
     }
     live_validation_checklist = plan["live_validation_checklist"]
     assert live_validation_checklist["scratch_stage_required"] is True
-    assert live_validation_checklist["log_capture_recommended"] is True
+    assert live_validation_checklist["log_capture_recommended"] is False
     assert [step["tool"] for step in live_validation_checklist["steps"]] == [
         "mcp_runtime_info",
         "kit_app_start",
         "simulation_get_status",
         "scenario_plan",
         "scenario_validate",
-        "extension_clear_logs",
+        "extension_capture_logs",
         "scenario_validate",
         "scenario_last_report",
         "extension_capture_logs",
@@ -5514,3 +5515,32 @@ async def test_character_navigate_to_job_status_context_aware():
     job_calls = [c for c in isaac_client.calls if c[0] == "job_status"]
     assert len(job_calls) == 1
     assert job_calls[0][1]["job_id"] == "job_char_xyz"
+
+
+@pytest.mark.asyncio
+async def test_release_only_the_writer_returned_by_its_source_step():
+    from tests.conftest import MockIsaacRestClient, MockLakehouseClient
+
+    client = MockIsaacRestClient()
+    runner = _build_runner(client, MockLakehouseClient())
+    raw = {
+        "apiVersion": "isaacsim.validation/v1", "kind": "Scenario",
+        "metadata": {"id": "owned_writer", "name": "Owned writer"},
+        "spec": {
+            "act": [{"id": "writer", "module": "replicator", "action": "create_writer",
+                     "args": {"output_dir": "dataset"}}],
+            "assert": [],
+            "cleanup": [{"id": "release", "module": "replicator", "action": "release",
+                         "ifStepPassed": "writer", "args": {"source_step_id": "writer"}}],
+        },
+    }
+    scenario = compile_scenario(raw)
+    summary = await runner.run(scenario)
+    assert summary.status == ExecutionStatus.PASSED
+    assert ("replicator_release", {"resource_id": "writer_mock01"}) in client.calls
+
+    client.calls.clear()
+    client.responses["replicator_create_writer"] = {"ok": True, "backend": "fallback_metadata:RuntimeError"}
+    summary = await runner.run(scenario)
+    assert summary.status != ExecutionStatus.PASSED
+    assert not any(name == "replicator_release" for name, _ in client.calls)

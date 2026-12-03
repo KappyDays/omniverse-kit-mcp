@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-# Strict scope: Isaac Sim 6.0 bundle catalog.
+# Strict scope: Isaac Sim 6.2 bundle catalog.
 ASSETS_DIR = PROJECT_ROOT / "docs" / "assets" / "isaac" / "assets"
 INVENTORY_INDEX = PROJECT_ROOT / "docs" / "assets" / "isaac" / "asset_inventory.md"
 # Lenient scope: Composer / cross-app sample library (same bucket, looser prefix).
@@ -29,7 +29,7 @@ def _is_index_file(md: Path) -> bool:
 
 @pytest.fixture(scope="module")
 def sub_md_files() -> list[Path]:
-    """Isaac Sim 6.0 catalog only — used by strict prefix / index tests."""
+    """Isaac Sim 6.2 catalog only — used by strict prefix / index tests."""
     return sorted(ASSETS_DIR.glob("*.md"))
 
 
@@ -93,16 +93,16 @@ def test_index_lists_all_sub_md(sub_md_files):
     assert not missing, f"sub-md files not referenced in index: {missing}"
 
 
-def test_prefix_url_uses_6_0_or_simready(sub_md_files):
-    """Prefix URLs must point to Isaac/6.0 or simready_content."""
+def test_prefix_url_uses_6_2_or_simready(sub_md_files):
+    """Prefix URLs must point to Isaac/6.2 or simready_content."""
     offenders = []
     for md in sub_md_files:
         text = md.read_text(encoding="utf-8")
         for var, url in PREFIX_DECL_RE.findall(text):
-            if "Isaac/6.0" not in url and "simready_content" not in url:
+            if "Isaac/6.2" not in url and "simready_content" not in url:
                 offenders.append(f"{md.name}: {var}={url}")
     assert not offenders, (
-        f"prefix URL must contain 'Isaac/6.0' or 'simready_content': {offenders}"
+        f"prefix URL must contain 'Isaac/6.2' or 'simready_content': {offenders}"
     )
 
 
@@ -138,3 +138,10 @@ def test_robot_catalog_avoids_known_mistranslated_arm_labels():
 
     assert "industrial cancer" not in text
     assert "education cancer" not in text
+
+
+def test_url_audit_covers_vendor_relative_robot_with_spaces():
+    from scripts.diff_asset_inventory import extract_urls_robots
+
+    urls = {url for _, url in extract_urls_robots(INVENTORY_INDEX.parent / "assets" / "robots.md")}
+    assert any(url.endswith("/Robots/Yaskawa/Motoman Next/NEX10/NEX10_C00.usd") for url in urls)

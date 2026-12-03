@@ -313,6 +313,7 @@ class ViewportModule:
                     ok=bool(raw.get("ok", True)),
                     viewport_name=str(raw.get("viewport_name", request.viewport_name)),
                     destroyed=bool(raw.get("destroyed", False)),
+                    diagnostics=dict(raw.get("diagnostics") or {}),
                 ),
                 started_ms=started,
             )

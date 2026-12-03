@@ -885,7 +885,11 @@ def _parse_catalog_file(text: str, category: str, source_file: str) -> list[dict
         # Table rows.
         if stripped.startswith("|"):
             cells = _split_cells(stripped)
-            if not cells or _is_separator_row(cells):
+            if not cells:
+                continue
+            if _is_separator_row(cells):
+                # A Markdown table header is never a rowspan directory.
+                current_group = None
                 continue
             col0 = _BOLD_RE.sub("", cells[0]).strip()
             # Update group from a plain (non-USD) col0; empty col0 inherits.

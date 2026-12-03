@@ -15,8 +15,8 @@ spec:
     failFast: true
 
   variables:
-    warehouse_url: "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Warehouse/warehouse.usd"
-    robot_url: "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Robots/NVIDIA/NovaCarter/nova_carter.usd"
+    warehouse_url: "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.2/Isaac/Environments/Simple_Warehouse/warehouse.usd"
+    robot_url: "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.2/Isaac/Robots/NVIDIA/NovaCarter/nova_carter.usd"
     warehouse_prim: "/World/Warehouse"
     robot_prim: "/World/Robot/NovaCarter"
     rgb_prim: "/World/Robot/NovaCarter/FrontRGB"
@@ -30,6 +30,11 @@ spec:
       module: simulation
       action: stage_new
       args: {}
+
+    - id: create_robot_group
+      module: simulation
+      action: stage_create_prim
+      args: {prim_path: /World/Robot, prim_type: Xform}
 
     - id: load_warehouse
       module: simulation
@@ -103,7 +108,24 @@ spec:
         sensor_prim: ${variables.lidar_prim}
         mode: "on"
 
-    # --- 3 Aux viewports ---
+    # The default capture follows keyboard focus. Capture the robot overview
+    # while the perspective viewport is active, before creating either panel.
+    - id: frame_main
+      module: viewport
+      action: frame_prims
+      args:
+        prim_paths: ['${variables.robot_prim}']
+        camera_path: /OmniverseKit_Persp
+        view_direction: [1.0, -1.0, 0.55]
+        margin: 0.4
+        set_camera: true
+
+    - id: capture_main
+      module: viewport
+      action: capture
+      args: {camera_prim_path: /OmniverseKit_Persp, width: 1280, height: 720}
+
+    # Two auxiliary sensor views.
     - id: create_vp_rgb
       module: viewport
       action: create
@@ -144,13 +166,6 @@ spec:
         prim_path: ${variables.depth_prim}
         should_exist: true
 
-    - id: capture_main
-      module: viewport
-      action: capture
-      args:
-        width: 1280
-        height: 720
-
     - id: capture_rgb_panel
       module: viewport
       action: capture
@@ -190,20 +205,25 @@ spec:
       action: destroy
       args:
         viewport_name: ${variables.vp_rgb}
-      continueOnFailure: true
 
     - id: destroy_vp_depth
       module: viewport
       action: destroy
       args:
         viewport_name: ${variables.vp_depth}
-      continueOnFailure: true
 
     - id: final_sim_stop
       module: simulation
       action: stop
       args: {}
       continueOnFailure: true
+
+    - id: release_lidar_resources
+      module: sensor
+      action: release_annotators
+      args:
+        sensor_prim: ${variables.lidar_prim}
+        resource_kind: rtx_lidar
 
     - id: remove_robot
       module: simulation
@@ -212,9 +232,35 @@ spec:
         prim_path: ${variables.robot_prim}
       continueOnFailure: true
 
+    - id: remove_navmesh_volume
+      ifStepPassed: bake_navmesh
+      module: simulation
+      action: stage_delete_prim
+      args: {prim_path: /World/NavMeshVolume}
+
     - id: remove_warehouse
       module: simulation
       action: stage_delete_prim
       args:
         prim_path: ${variables.warehouse_prim}
       continueOnFailure: true
+
+    - id: remove_robot_group
+      ifStepPassed: create_robot_group
+      module: simulation
+      action: stage_delete_prim
+      args: {prim_path: /World/Robot}
+
+    - id: check_warehouse_was_loaded_once
+      module: stage
+      action: assert_prim_exists
+      args: {prim_path: '${variables.warehouse_prim}_01', should_exist: false}
+
+    # Kit keeps closed viewport products in the root and session layers and
+    # marks their USD definitions no_delete. Retire the scratch stage we opened
+    # after releasing the service-owned sensors and closing the SDK windows.
+    - id: retire_scratch_stage
+      ifStepPassed: reset_stage
+      module: simulation
+      action: stage_new
+      args: {}

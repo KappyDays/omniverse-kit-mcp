@@ -49,6 +49,35 @@ def test_profile_root_uses_repo_env_kit_file(
     assert sync.profile_root("usd-composer") == Path("C:/Apps/Composer/release")
 
 
+def test_catalog_versions_come_from_selected_installation(tmp_path, monkeypatch):
+    monkeypatch.setattr(sync, "PROJECT_ROOT", tmp_path)
+    for key in sync.ALLOWLISTED_PATH_ENV_KEYS:
+        monkeypatch.delenv(key, raising=False)
+    old = tmp_path / "previous-release" / "apps" / "kkr_usd_composer.kit"
+    old.parent.mkdir(parents=True)
+    old.write_text('[package]\nversion="1.2.3"\n', encoding="utf-8")
+    (tmp_path / ".env").write_text(f"USD_COMPOSER_KIT_FILE={old}\n", encoding="utf-8")
+    root = tmp_path / "kit-app"
+    monkeypatch.setenv("USD_COMPOSER_ROOT", str(root))
+    assert sync.profile_versions("usd-composer") == {"app_version": None, "kit_version": None}
+    manifest = root / "apps" / "kkr_usd_composer.kit"
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text('[package]\nversion="7.7.7"\n', encoding="utf-8")
+    kernel = root / "kit/kernel/config/kit-core.json"
+    kernel.parent.mkdir(parents=True)
+    kernel.write_text('{"crashreporter":{"data":{"buildVersion":"110.4.1"}}}', encoding="utf-8")
+    assert sync.profile_versions("usd-composer") == {"app_version": "7.7.7", "kit_version": "110.4.1"}
+
+
+def test_invalid_snapshot_preserves_existing_catalog(tmp_path):
+    target = tmp_path / "latest.json"
+    target.write_text('{"run_id":"previous"}', encoding="utf-8")
+    with pytest.raises(TypeError):
+        sync.write_json(target, {"items": object()})
+    assert json.loads(target.read_text(encoding="utf-8")) == {"run_id": "previous"}
+    assert list(tmp_path.iterdir()) == [target]
+
+
 def test_config_discovery_uses_codex_toml_and_filters_non_path_keys(tmp_path, monkeypatch):
     monkeypatch.setattr(sync, "PROJECT_ROOT", tmp_path)
     instance = tmp_path / "workspaces" / "isaac" / "instance-1"
@@ -390,6 +419,7 @@ async def test_verify_profile_items_rehydrates_successful_resume_record(
     assert items[0]["verification_status"] == "load_verified"
     assert items[0]["loadable_in"][0]["verification_status"] == "load_verified"
     assert items[0]["loadable_in"][0]["elapsed_ms"] == 123
+    assert items[0]["loadable_in"][0]["kit_version"] is None
     assert len(verify_log.read_text(encoding="utf-8").splitlines()) == 1
 
 

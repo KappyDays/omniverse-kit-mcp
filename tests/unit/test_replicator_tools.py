@@ -99,6 +99,7 @@ async def test_trigger_once_runs_frames():
     assert isinstance(result.data, ReplicatorTriggerOnceResult)
     assert result.data.num_frames == 5
     assert result.data.frames_ran == 5
+    assert result.data.writer_frames == {"writer_mock01": 5}
 
 
 @pytest.mark.asyncio
@@ -165,3 +166,98 @@ def test_action_registry_replicator_errors():
         build_request(
             ModuleName.REPLICATOR, "trigger_on_time", {"interval_s": 0},
         )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("backend, frames", [("fallback_noop:TypeError", 0), ("omni.replicator.core", 4)])
+async def test_trigger_refuses_incomplete_capture(backend, frames):
+    from tests.conftest import MockIsaacRestClient
+
+    client = MockIsaacRestClient()
+    client.responses["replicator_trigger_once"] = {"ok": True, "backend": backend, "frames_ran": frames}
+    result = await ReplicatorModule(client).trigger_once(_meta(), ReplicatorTriggerOnceRequest(10))
+    assert not result.ok
+    assert result.error_code == "REPLICATOR_TRIGGER_ONCE_ERROR"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("counts", [{}, {"writer_one": 4}])
+async def test_trigger_rejects_incomplete_writer_evidence(counts):
+    from tests.conftest import MockIsaacRestClient
+
+    client = MockIsaacRestClient()
+    client.responses["replicator_trigger_once"] = {
+        "ok": True, "backend": "omni.replicator.core", "frames_ran": 5,
+        "writer_count": 1, "writer_frames": counts,
+    }
+    result = await ReplicatorModule(client).trigger_once(_meta(), ReplicatorTriggerOnceRequest(5))
+    assert result.error_code == "REPLICATOR_TRIGGER_ONCE_ERROR"
+    assert not result.ok
+
+
+@pytest.mark.asyncio
+async def test_release_alone_is_a_stage_mutation(tmp_path):
+    import json
+
+    raw = {
+        "apiVersion": "isaacsim.validation/v1", "kind": "Scenario",
+        "metadata": {"id": "release_writer", "name": "Release writer"},
+        "spec": {"assert": [{"id": "release", "module": "replicator", "action": "release",
+                             "args": {"resource_id": "writer_owned"}}]},
+    }
+    (tmp_path / "release.yaml").write_text(json.dumps(raw))
+    server = create_mcp_server(AppConfig(scenario={"SCENARIOS_DIR": str(tmp_path)}))
+    plan = json.loads(await server._tool_manager._tools["scenario_plan"].fn("release.yaml"))
+    assert plan["stage_mutation_summary"]["read_only"] is False
+
+
+def test_writer_teardown_retries_only_products_still_owned(monkeypatch):
+    from unittest.mock import MagicMock
+    from omni.mycompany.validation_api.services import sensor_service
+    from omni.mycompany.validation_api.services.replicator_service import ReplicatorService
+
+    service = ReplicatorService()
+    writer, first, last, ctx = MagicMock(), MagicMock(), MagicMock(), MagicMock()
+    ctx.get_stage_id.return_value = 1
+    stage = ctx.get_stage.return_value
+    stage.GetPrimAtPath.return_value.IsValid.return_value = False
+    remove_targets = MagicMock()
+    monkeypatch.setattr(sensor_service, "_remove_owned_product_targets", remove_targets)
+    first.destroy.side_effect = [RuntimeError("renderer busy"), None]
+    service._writers["owned"] = {"stage_id": 1, "attached": True, "writer": writer,
+                                 "render_products": [("/Render/First", first), ("/Render/Last", last)]}
+    service._writers["other"] = {"attached": True, "writer": MagicMock(), "render_products": []}
+
+    with pytest.raises(RuntimeError, match="renderer busy"):
+        service._release_writer("owned", ctx)
+    assert service._writers["owned"]["render_products"] == [("/Render/First", first)]
+    assert not service._writers["owned"]["attached"]
+    remove_targets.assert_called_once_with(stage, "/Render/Last")
+    service._release_writer("owned", ctx)
+    remove_targets.assert_called_with(stage, "/Render/First")
+    writer.detach.assert_called_once()
+    last.destroy.assert_called_once()
+    assert list(service._writers) == ["other"]
+    assert service._writers["other"]["attached"]
+
+
+def test_writer_release_preserves_replacement_stage_and_product():
+    from unittest.mock import MagicMock
+    from omni.mycompany.validation_api.services.replicator_service import ReplicatorService
+
+    service = ReplicatorService()
+    ctx, writer, product = MagicMock(), MagicMock(), MagicMock()
+    ctx.get_stage_id.return_value = 2
+    service._writers["ours"] = {"stage_id": 1, "writer": writer, "attached": True,
+                                "render_products": [("/Render/example", product)]}
+    with pytest.raises(RuntimeError, match="previous stage"):
+        service._release_writer("ours", ctx)
+    ctx.get_stage_id.return_value = 1
+    prim = ctx.get_stage.return_value.GetPrimAtPath.return_value
+    prim.IsValid.return_value = True
+    prim.GetCustomDataByKey.return_value = "other"
+    with pytest.raises(RuntimeError, match="no longer owns"):
+        service._release_writer("ours", ctx)
+    writer.detach.assert_not_called()
+    product.destroy.assert_not_called()
+    assert "ours" in service._writers

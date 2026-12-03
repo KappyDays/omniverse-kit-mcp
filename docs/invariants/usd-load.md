@@ -11,7 +11,7 @@ Event loop stop → 92 s timeout for all MCP tools (actual baseline after resolu
 ### 1. S3 URL required
 
 Allowed prefix:
-- `https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/...`
+- `https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.2/Isaac/...` for the 6.2 runtime; select the matching release namespace for an older installation.
 - `https://omniverse-content-staging.s3.us-west-2.amazonaws.com/Assets/simready_content/...`
 - `https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/{ArchVis,DigitalTwin,Vegetation}/...`
 
@@ -69,6 +69,10 @@ Catalog SoT: `docs/assets/isaac/asset_inventory.md` entry point + `docs/assets/i
 - `stage_open(url)` — Entire root stage replacement (scene conversion)
 - `stage_load_usd(url, prim_path)` — `/World/<name>` Payload added to existing stage
   (multi-asset composition)
+- Stage-open, payload, robot, character and crowd loads send one REST request with
+  at least 120 seconds of read time. After an ambiguous response, inspect loading,
+  the requested prim and any siblings before retrying. Kit can allocate a numbered
+  sibling when another load already created the requested path.
 - **play-guard (2026-05-26)**: `stage_new`/`stage_open`/`stage_load_usd` is MCP
   If `is_playing` is entered at the `SimulationModule` entry, it automatically precedes `simulation_stop` (stage during play)
   Replacement → prevent 92s hang). The caller does not need to call stop separately.

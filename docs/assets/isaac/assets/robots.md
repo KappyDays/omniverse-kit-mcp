@@ -1,8 +1,8 @@
-# Robots — Isaac Sim 6.0 Asset Catalog
+# Robots — Isaac Sim 6.2 Asset Catalog
 
-`$ISAAC` = `https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac`
+`$ISAAC` = `https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.2/Isaac`
 
-As of 2026-06-11 S3 LIST actual measurements **50 vendors, 203+ model folders, 228+ top-level USD/USDA**.
+The 2026-06-11 inventory of the earlier 6.0 bundle recorded **50 vendors, 203+ model folders, 228+ top-level USD/USDA**.
 Path rule: `$ISAAC/Robots/{Vendor}/{Model}/{file}.usd[a]`.
 Drill down to: `asset_list(category="robots", subpath="{Vendor}/{Model}")`.
 Scope: Includes only `.usd` directly under the model folder and excludes USD inside `.thumbs/`, `configuration/`, `Props/`, and `Legacy/`.
@@ -228,7 +228,7 @@ Scope: Includes only `.usd` directly under the model folder and excludes USD ins
 |  | ShadowHandNoTendons | `shadow_hand.usd` ✓ | robot hand |
 |  | ShadowHandNoTendons | `shadow_hand_instanceable.usd` ✓ | robot hand |
 | **Techman** | TM12 | `tm12.usd` ✓ | cooperative arm |
-| **Turtlebot** | Turtlebot3 | `turtlebot3_burger.usd` ✓ | Education AMR |
+| **Turtlebot** | Turtlebot3 | `tb3_burger_processed.usda` ✓ | Education AMR |
 | **Ufactory** | lite6 | `lite6.usd` ✓ | Cooperative arm/gripper |
 |  | lite6_gripper | `uf_lite_gripper.usd` ✓ | Cooperative arm/gripper |
 |  | uf850 | `uf850.usd` ✓ | Cooperative arm/gripper |

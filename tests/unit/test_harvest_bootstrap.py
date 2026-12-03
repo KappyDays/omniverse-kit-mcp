@@ -344,3 +344,36 @@ class TestBootstrap:
         assert prog["phases"]["bootstrap"]["status"] == "complete"
         assert prog["phases"]["bootstrap"]["processed"] == 6
         assert prog["total_extensions"] == 6
+
+@pytest.mark.parametrize("original", ["{", "{}", '{"extensions":null}'])
+def test_invalid_existing_catalog_is_preserved(tmp_path, monkeypatch, original):
+    catalog = tmp_path / "extensions.json"
+    catalog.write_text(original, encoding="utf-8")
+    monkeypatch.setattr(harvest, "CATALOG_JSON", catalog)
+    with pytest.raises(ValueError):
+        harvest.run_multi_app_harvest()
+    assert catalog.read_text(encoding="utf-8") == original
+
+
+def test_v1_enrichment_survives_refresh_of_installed_version(tmp_path, monkeypatch):
+    catalog = tmp_path / "extensions.json"
+    ext = tmp_path / "exts/sample/config"
+    ext.mkdir(parents=True)
+    (ext / "extension.toml").write_text('[package]\nversion="2.0.0"\n', encoding="utf-8")
+    previous = {
+        "name": "sample", "summary": "curated", "enrichment_status": "enriched",
+        "key_symbols": ["manual_symbol"], "mcp_extension_idea": "curated hint",
+        "source_dir": "exts", "version": "1.0.0",
+    }
+    catalog.write_text(json.dumps({"extensions": [previous]}), encoding="utf-8")
+    monkeypatch.setattr(harvest, "CATALOG_JSON", catalog)
+    monkeypatch.setattr(harvest, "APP_ROOTS", {
+        "isaacsim": {"root": tmp_path, "source_dirs": ["exts"], "app_file": tmp_path / "app.kit"},
+    })
+    harvest.run_multi_app_harvest()
+    entry, = json.loads(catalog.read_bytes())["extensions"]
+    assert entry["apps"]["isaacsim"]["version"] == "2.0.0"
+    assert entry["summary"] == "curated"
+    assert entry["key_symbols"] == ["manual_symbol"]
+    assert entry["mcp_research_hint"] == "curated hint"
+    assert entry["enrichment_status"] == "enriched"

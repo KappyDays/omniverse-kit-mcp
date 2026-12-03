@@ -109,6 +109,27 @@ docs/artifacts/**/*.npy
 docs/artifacts/**/*.pkl
 # Live test JSON reports (regenerated per run; summaries are captured in phase-*-validation-report.md)
 docs/artifacts/**/*.json
+!docs/artifacts/kit-upgrade-2026-12-02/acceptance.json
+!docs/artifacts/kit-upgrade-2026-12-02/integration.json
+!docs/artifacts/kit-upgrade-2026-12-02/overview.png
+!docs/artifacts/kit-upgrade-2026-12-02/robot.png
+!docs/artifacts/kit-upgrade-2026-12-02/composer-reopened.png
+!docs/artifacts/kit-upgrade-2026-12-02/jetbot-before.png
+!docs/artifacts/kit-upgrade-2026-12-02/jetbot-after.png
+!docs/artifacts/kit-upgrade-2026-12-02/jetbot-sensors.png
+!docs/artifacts/kit-upgrade-2026-12-02/aluminum-pallet-lit.png
+!docs/artifacts/kit-upgrade-2026-12-02/firstclass-jetbot.png
+!docs/artifacts/kit-upgrade-2026-12-02/fr3-current-physical.png
+!docs/artifacts/kit-upgrade-2026-12-02/normal-jetbot.png
+!docs/artifacts/kit-upgrade-2026-12-02/guarded-fr3-positive.png
+!docs/artifacts/kit-upgrade-2026-12-02/detour-6.2.png
+!docs/artifacts/kit-upgrade-2026-12-02/pushed.png
+!docs/artifacts/kit-upgrade-2026-12-02/phase-f-settled.png
+!docs/artifacts/kit-upgrade-2026-12-02/phase-e-overview.png
+!docs/artifacts/kit-upgrade-2026-12-02/phase-e-rgb.png
+!docs/artifacts/kit-upgrade-2026-12-02/phase-e-depth-view.png
+!docs/artifacts/kit-upgrade-2026-12-02/phase-h-rgb-0000.png
+!docs/artifacts/kit-upgrade-2026-12-02/phase-h-rgb-0009.png
 
 # Public repo hygiene: local/generated reference corpora.
 # These can be regenerated from installed Kit apps, but should not be

@@ -124,7 +124,23 @@ class SimulationService:
         This avoids the usual "step, then several unrelated polls" skew when
         debugging a live controller. It keeps capture/GPU out of the loop.
         """
+        sensor_paths = request.get("observe_sensors") or []
+        if sensor_paths:
+            import omni.timeline
+            import omni.usd
+
+            if not omni.timeline.get_timeline_interface().is_playing():
+                raise ValueError("Call simulation_play before sampling physics sensors")
+            stage = omni.usd.get_context().get_stage()
+            readers = _physics_sensor_readers(stage, sensor_paths)
+
         status = await self.step({"frames": int(request.get("frames", 1))})
+        if sensor_paths:
+            if stage != omni.usd.get_context().get_stage() or not status["is_playing"]:
+                raise ValueError("The stage or play state changed while sampling physics sensors")
+            if status["timed_out"]:
+                raise ValueError("No physics sample available after a timeline timeout")
+            status["sensor_states"] = [_physics_sensor_sample(*reader) for reader in readers]
         status.update({
             "prim_states": [
                 _observe_prim_state(str(path))
@@ -241,6 +257,65 @@ class SimulationService:
             "timeline_settled": False,
             "timeline_settle_updates": max_updates,
         }
+
+
+def _physics_sensor_readers(stage, paths):
+    from isaacsim.sensors.experimental.physics import get_contact_sensor_interface, get_imu_sensor_interface
+    from pxr import Sdf, UsdGeom
+
+    readers = []
+    if not stage:
+        raise ValueError("No USD stage available")
+    meters_per_unit = UsdGeom.GetStageMetersPerUnit(stage)
+    for path in paths:
+        if not Sdf.Path.IsValidPathString(path) or not path.startswith("/"):
+            raise ValueError(f"Expected an absolute USD sensor prim path: {path}")
+        prim = stage.GetPrimAtPath(path)
+        kind = prim.GetTypeName() if prim else ""
+        if kind == "IsaacContactSensor":
+            interface = get_contact_sensor_interface()
+        elif kind == "IsaacImuSensor":
+            interface = get_imu_sensor_interface()
+        else:
+            raise ValueError(f"Expected a native contact or IMU sensor at {path}")
+        readers.append((prim, kind, interface, meters_per_unit))
+
+    for prim, kind, interface, _ in readers:
+        # Use the public native interface. Wrapping an existing IMU in the Python
+        # authoring class also writes its default filter sizes to the USD prim.
+        if interface is None or not interface.create_sensor(str(prim.GetPath())):
+            raise ValueError(f"Physics sensor driver is unavailable for {prim.GetPath()}")
+    return readers
+
+
+def _physics_sensor_sample(prim, kind, interface, meters_per_unit):
+    import math
+
+    if not prim or prim.GetTypeName() != kind:
+        raise ValueError("Sensor prim changed while sampling")
+    path = str(prim.GetPath())
+    if kind == "IsaacContactSensor":
+        reading = interface.get_sensor_reading(path)
+    else:
+        reading = interface.get_sensor_reading(path, True)
+    if not reading.is_valid:
+        raise ValueError(f"No valid physics reading at {path}. Check the rigid-body mount and step more frames.")
+    data = {
+        "prim_path": path, "sensor_type": kind, "time_s": float(reading.time),
+        "meters_per_unit": meters_per_unit,
+    }
+    values = [data["time_s"], meters_per_unit]
+    if kind == "IsaacContactSensor":
+        data.update(in_contact=bool(reading.in_contact), contact_force=float(reading.value))
+        values.append(data["contact_force"])
+    else:
+        for name, axes in (("linear_acceleration", "xyz"), ("angular_velocity", "xyz"), ("orientation", "wxyz")):
+            vector = [float(getattr(reading, f"{name}_{axis}")) for axis in axes]
+            data["orientation_wxyz" if name == "orientation" else name] = vector
+            values.extend(vector)
+    if not all(math.isfinite(value) for value in values):
+        raise ValueError(f"Physics sensor returned a non-finite reading at {path}")
+    return data
 
 
 def _observe_prim_state(prim_path: str) -> dict[str, Any]:

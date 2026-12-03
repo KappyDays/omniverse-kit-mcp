@@ -3,7 +3,7 @@
 # Asset Discovery — Invariants
 
 Read this before creating a scene or adding a robot / character / environment /
-prop / SimReady asset. NVIDIA Isaac Sim 6.0 provides rich real assets (robots
+prop / SimReady asset. NVIDIA Isaac Sim 6.2 provides real assets (robots
 90+, environments 10, people/animations, props, SimReady 1000+) — remembered
 URLs are not enough. Do not use remembered URLs or primitive stand-ins for
 user-facing deliverables;

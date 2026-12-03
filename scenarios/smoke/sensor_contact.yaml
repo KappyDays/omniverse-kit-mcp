@@ -2,7 +2,7 @@ apiVersion: isaacsim.validation/v1
 kind: Scenario
 metadata:
   id: sensor_contact
-  name: "Contact sensor smoke: NovaCarter chassis → attach ContactSensor → assert prim exists"
+  name: "Contact sensor smoke: NovaCarter chassis → attach ContactSensor → assert native sensor type"
   tags: [smoke, sensor, contact]
 
 spec:
@@ -11,7 +11,7 @@ spec:
     failFast: true
 
   variables:
-    nova_carter_url: "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Robots/NVIDIA/NovaCarter/nova_carter.usd"
+    nova_carter_url: "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.2/Isaac/Robots/NVIDIA/NovaCarter/nova_carter.usd"
     prim_path: "/World/NovaCarter"
 
   arrange:
@@ -28,7 +28,7 @@ spec:
       module: sensor
       action: attach_contact
       args:
-        prim_path: ${variables.prim_path}
+        prim_path: ${variables.prim_path}/chassis_link
         sensor_name: ChassisContact
         frequency: 120
         translation: [0.0, 0.0, 0.1]
@@ -38,8 +38,9 @@ spec:
       module: stage
       action: assert_prim_exists
       args:
-        prim_path: /World/NovaCarter/ChassisContact
+        prim_path: ${variables.prim_path}/chassis_link/ChassisContact
         should_exist: true
+        expected_type_name: IsaacContactSensor
 
   cleanup:
     - id: stop_timeline
@@ -51,7 +52,7 @@ spec:
       module: simulation
       action: stage_delete_prim
       args:
-        prim_path: /World/NovaCarter/ChassisContact
+        prim_path: ${variables.prim_path}/chassis_link/ChassisContact
       continueOnFailure: true
 
     - id: remove_robot

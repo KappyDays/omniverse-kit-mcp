@@ -11,6 +11,7 @@ Scripts that prepare omniverse-kit-mcp for use on a new PC. The actual logic is 
 |------|------|
 | `setup-omniverse-kit-mcp.bat` | Windows entry point. Double click or run with `setup\setup-omniverse-kit-mcp.bat`. Invoking PowerShell script as `ExecutionPolicy Bypass` |
 | `setup_omniverse_kit_mcp.ps1` | Actual Installation Logic (5 Steps) |
+| `usd-composer-110.4.1.toml` | Replay the validated Composer app identity, setup extension and streaming layer in NVIDIA's production template. See the README for the checkout revision. |
 | `launchers/*_mcp.bat`, `launchers/*_mcp.ps1` | Original MCP-safe launcher for manual execution of Isaac Sim / USD Composer. Copy setup to the actual app folder |
 
 ## Script action
@@ -48,7 +49,7 @@ setup\setup-omniverse-kit-mcp.bat
 ```
 
 After running:
-1. Install Isaac Sim 6.0 standalone separately — override the path from `.env` to `ISAAC_SIM_KIT_EXE` / `ISAAC_SIM_KIT_FILE` (see `../README.md` Isaac Sim Setup section)
+1. Install Isaac Sim 6.2 standalone separately — override the path from `.env` to `ISAAC_SIM_KIT_EXE` / `ISAAC_SIM_KIT_FILE` (see `../README.md` Isaac Sim Setup section)
 2. Start `codex` after `cd workspaces/isaac/instance-1` (or other instance folder) → Check the display of `mcp__isaacsim-mcp-N__*` / `mcp__usdcomposer-mcp-N__*` tool prefix of the corresponding instance in the system reminder.
 3. For manual execution, use `isaac-sim_mcp.bat` or `kkr_usd_composer_mcp.kit.bat` in each app folder — automatically select instance port when running twice
 4. Kit extension activation is automatic with `kit.exe --ext-folder ... --enable omni.mycompany.validation_api` (no need to manually toggle Extension Manager) — For detailed flags, refer to `../src/omniverse_kit_mcp/modules/AGENTS.md`

@@ -13,6 +13,139 @@ The [Isaac Sim 6.2.0 default upgrade plan](docs/isaac-sim-6.2.0-upgrade-plan.md)
 records the 2026-11-25 working-copy audit, remaining asset and scenario changes,
 and acceptance criteria for switching the default runtime.
 
+### Active runtime upgrade and improvement queue — 2026-12-02
+
+The user authorized upgrading the Windows MCP runtimes, accepting the NVIDIA
+terms required for the Composer build, and continuing project improvements.
+The active working copy is the project root on `main`. The published Spark
+review is a separate branch. Prioritize the following outcomes in order and
+update each from measured results.
+
+- [x] Boot Isaac 6.2.0 (Kit 110.4.0) and complete the 36-step NovaCarter
+  golden workflow. The LiDAR query returned its limit of 512 points. All nine
+  cleanup steps passed. Inspect both 720p views.
+- [x] Start the unmodified Isaac full GUI experience through the normal workspace
+  as well. Its native ready time was 22.60 s. Render the real Jetbot, verify sensor
+  attachment diagnostics and confirm the process and port returned after shutdown.
+- [x] Build the Composer 7.7.7 app, streaming layer and training extension on
+  production Kit 110.4.1. Save and reopen a referenced SimReady aluminum pallet.
+  Its 42,725 mesh points and dimensions matched after reopening.
+- [x] Select both installations in the local configuration, preserve rollback
+  paths and validate the installed manual launchers and loopback settings.
+- [x] Read installed app/Kit versions and label historical verification separately.
+  Refresh extension metadata (689 unique extensions) and discover 6,968 Isaac and
+  1,425 Composer catalog entries. Failed discovery preserves the last good catalog.
+- [x] Check all 290 Isaac 6.2 URLs returned by the searchable inventory. Exercise
+  Panda position control (+0.07926 rad for a +0.08 rad target) and repair the ROS
+  image publisher. A separate subscriber received a complete 1280×720 RGB frame.
+- [x] Include integration recipes in action preflight and pass a string to the
+  Phase F cleanup action. The previous smoke-only check missed this YAML error.
+- [x] Verify stock Jetbot velocity control. It travelled 0.3323 m on a 0.4 m
+  command, inside the 0.07 m arrival tolerance, with zero chassis speeds after braking.
+- [x] Initialize the four unmodified workspace stdio entries and verify each
+  reports the intended release. An explicit catalog root now reads its own
+  manifest even when the workspace selects a different release.
+- [x] Include vendor-relative robot files with spaces in the HTTP audit.
+  The maintained URL audit returned HTTP 200 for all 294 checked rows.
+- [x] Preserve enrichment while refreshing Isaac versions in legacy extension
+  catalogs. Malformed catalogs remain intact on failure. Both installed extension trees match the refreshed catalog.
+- [x] Exercise the discovery-based aluminum pallet scenario (5/5), independently
+  verify visible mesh bounds, and read stock Jetbot contact and IMU signals using
+  the Isaac SDK. The wheel contact forces were 10.02 and 10.23 N.
+- [x] Sample native contact and IMU data using `simulation_step_observe`. Five
+  calls on the same four sensors succeeded with advancing time. Stopped and
+  Xform requests failed correctly, and mount transforms and filters were unchanged.
+  Contact/IMU attach diagnostics distinguish the requested Hz from the native
+  physics-step clock. Review the three relevant installed SDK catalog entries.
+- [x] Complete the real FR3 transfer on a disposable 6.2 workcell. The first run
+  lifted the Rubik 0.2623 m and transferred it 0.3991 m with a 2.22 mm final error.
+  The original 18-step recipe left the test override at 3 N. The operator restored 100 N.
+- [x] Verify the corrected FR3 recipe. The normal run passed 20/20 and independently
+  read back 100 N after cleanup. A 75 N control failed the preflight and remained
+  at 75 N. A regression test covers losing the write response after the 3 N change.
+- [x] Run the canonical physical obstacle detour on a 6.2 Grid, Jetbot and two
+  pallets. All 13 steps passed. The 5.006 m NavMesh route had 60 points. The robot
+  finished within 0.0970 m of the goal and its chassis stopped.
+- [x] Place the real KLT bin on the support and push it with the stock Jetbot.
+  All 21 steps passed. The observer measured 0.33935 m forward, 0.00043 m lateral
+  drift, 5.27 N peak contact force, 372 contact steps and zero final object speed.
+  Both the motion and observer jobs completed, and process/port cleanup passed.
+- [x] Measure all four original integration recipes independently on 6.2. E passed
+  26 steps and produced three color captures, but left two extra warehouses, the
+  LiDAR product, two viewport products and the NavMesh volume. F passed 25 steps
+  with two material bindings, zero physics ticks and an unresolved MDL shader.
+  G reached all four waypoints (6 m) but its contact prim was an Xform. It did
+  not load the warehouse and left six crowd members after requesting three.
+  The optional visitor animation and its cleanup both failed. H reported ten
+  frames but wrote just four complete RGB/depth/semantic sets; native graph
+  errors affected both randomizers, and the writer remained attached.
+- [x] Run corrected F with the exported OmniPBR shader. All 37 steps passed;
+  the 1.5 kg cube fell from 2.5 m to 0.499999 m, the observer recorded 126 physics
+  ticks, both material targets matched and the fixture left no world children.
+- [x] Verify G loads one warehouse, three crowd members and the native chassis
+  sensors. Contact and IMU returned six valid readings each. The robot completed
+  a 6 m transform path. The optional SitReading action lacked a BehaviorAgent
+  handle. An existing character's stage hash and transform survived the preflight.
+- [x] E's 32-step teardown retest retired the two protected viewport products
+  with its scratch stage. Only the default window and its valid camera target
+  remained. G's owned PhysicsScene returned the stage to its original 12 prims,
+  with no world children, no active job and no cleanup failures. The optional
+  animation lacked a BehaviorAgent handle and generated 16 native errors.
+- [x] Verify E's independent perspective overview. All 33 steps passed. The
+  1280×720 perspective capture shows the complete NovaCarter. The two 960×540
+  color captures show the warehouse from each sensor mount. Final inspection
+  found only the default viewport and its valid perspective camera target.
+- [x] H passed 32/32 with ten SDK-confirmed writer calls and ten decoded RGB,
+  distance, semantic and label sets. Frames 1, 5 and 10 each had five distinct
+  cube positions. Both USD and Fabric measured dome intensities of 1434.07,
+  1238.58 and 2195.99. The owned writer, randomizers, product, incoming targets
+  and fixtures were released. The first RGB frame is free of editor overlays.
+- [ ] Check save/reopen of an existing stage after releasing a Replicator
+  randomizer. The final H run left undefined root-layer overrides for the SDK
+  global seed and two sampler entropy values. Distinguish these persistent
+  opinions from the shared session-layer render variables and time reader.
+- [x] Verify log-hook closure before dispatching USD, MDL and Replicator
+  workflows. On Isaac 6.2, the production CLI completed all 32 Phase H steps
+  with all four closure fields correct before and after execution. Four negative
+  controls each prevented live dispatch. Read-only catalog plans retain their
+  request-scoped diagnostic window. All 40 channel files decoded; the full Kit
+  log recorded 14 warnings and zero errors. The instance and listener exited
+  while the pre-existing shared OmniHub stayed available. See the
+  [CLI and capture measurements](docs/artifacts/kit-upgrade-2026-12-02/integration.json).
+- [ ] Isolate FR3's scale precision diagnostics. All six refer to the Rubik
+  body's `xformOp:scale` in one log timestamp, 37 ms before the first physical
+  run ended. Its USD payload supplied `float3`; the three writes requested
+  `GfVec3d`. Compare play/pause/stop with and without the placement transform
+  in an owned copy, checking the composed scale, bounds and layer contents.
+- [ ] Diagnose G's optional `SitReading` on the real visitor. Verify its
+  BehaviorAgent and bound motion library, and whether that library contains the
+  exact clip. The explicit skeleton lookup currently searches the menu-created
+  `/World/Humans` tree while the loader creates `/World/Characters`.
+
+Host scope: the upgrade above applies to the Windows workstation. The Spark ARM64
+checkout had no existing app manifest at its configured paths during the read-only
+check. The earlier published Spark review remains at `07fbc42f`.
+
+Work stopped after the log-hook milestone at the user's request. The unchecked
+items remain available for a future session.
+
+The full suite passed 2,931 tests with one skip for absent historical phase reports.
+Validation includes the lock, type check, byte compilation, tool catalog, wheel,
+dependency audit and changed-Python Ruff check. Repository-wide Ruff still reports
+382 findings in 40 unchanged historical evidence scripts. This matches the Spark
+review baseline. The retained PNGs and measurements contain no machine-local log paths.
+
+Review scope included the root, docs and references, setup, scripts, tests,
+scenarios, both app workspaces, MCP package/modules/tools/scenario, and Kit
+extensions' AGENTS.md files. The relevant invariants covered project records,
+multi-app and live worker coordination, process lifecycle, asset discovery and USD
+loading, scenario and visual validation, extension reload, tool/action addition
+and public Git hygiene. The diagnosis used the tool diagnostic map, integration
+facts and the Kit stdin-deadlock, cold-boot timeout and USD-load deadlock guides.
+
+[Runtime acceptance and inspected captures](docs/artifacts/kit-upgrade-2026-12-02/acceptance.json)
+· [Phase E–H baseline and retest measurements](docs/artifacts/kit-upgrade-2026-12-02/integration.json)
+
 ### Product direction and goal
 
 User clarification (2026-11-12): the primary purpose is to make Digital Twin

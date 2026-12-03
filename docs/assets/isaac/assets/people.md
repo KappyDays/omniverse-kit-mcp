@@ -1,6 +1,6 @@
-# People — Isaac Sim 6.0 Asset Catalog
+# People — Isaac Sim 6.2 Asset Catalog
 
-`$ISAAC` = `https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac`
+`$ISAAC` = `https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.2/Isaac`
 
 Root: `$ISAAC/People/`
 Drill down to: `asset_list(category="people", subpath="{SubFolder}")`
@@ -67,5 +67,10 @@ Root: `$ISAAC/People/Animations/`
 | `stand_walk_loop_in_place.skelanim.usd` | walking in place |
 | `stand_walk_loop_in_place_mirror.skelanim.usd` | mirror |
 | `stand_walk_loop_mirror.skelanim.usd` | walking loop mirror |
-| `stand_walk_1~5, 7.skelanim.usd` | Various walking movements (6 types + 1 type of mirror each) |
+| `stand_walk_1.skelanim.usd` · `stand_walk_1_mirror.skelanim.usd` | Walking motion 1 and its mirror |
+| `stand_walk_2.skelanim.usd` · `stand_walk_2_mirror.skelanim.usd` | Walking motion 2 and its mirror |
+| `stand_walk_3.skelanim.usd` · `stand_walk_3_mirror.skelanim.usd` | Walking motion 3 and its mirror |
+| `stand_walk_4.skelanim.usd` · `stand_walk_4_mirror.skelanim.usd` | Walking motion 4 and its mirror |
+| `stand_walk_5.skelanim.usd` · `stand_walk_5_mirror.skelanim.usd` | Walking motion 5 and its mirror |
+| `stand_walk_7.skelanim.usd` · `stand_walk_7_mirror.skelanim.usd` | Walking motion 7 and its mirror |
 | `type_keyboard.skelanim.usd` | keyboard typing |

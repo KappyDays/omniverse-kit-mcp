@@ -18,7 +18,7 @@ The same operations are available through `workflow_extension_create`,
 `workflow_extension_verify` in the full/app MCP profiles. Writes default to
 preview; see the [MCP authoring steps](docs/references/workflow-extension-creation.md#author-through-mcp).
 
-![python](https://img.shields.io/badge/python-3.12%2B-blue) ![isaac-sim](https://img.shields.io/badge/Isaac%20Sim-6.0.0-green) ![mcp](https://img.shields.io/badge/MCP-stdio-purple)
+![python](https://img.shields.io/badge/python-3.12%2B-blue) ![isaac-sim](https://img.shields.io/badge/Isaac%20Sim-6.2.0-green) ![mcp](https://img.shields.io/badge/MCP-stdio-purple)
 
 ---
 
@@ -59,7 +59,7 @@ Scenario tools (`scenario_validate`, `scenario_plan`, …) are orchestrators —
 
 ## Quick Start
 
-**Prerequisites**: Windows 10/11 · Python 3.12+ for the MCP server · [uv](https://docs.astral.sh/uv/) · one target Kit app profile, such as [Isaac Sim 6.0.0 Standalone](https://developer.nvidia.com/isaac-sim) or USD Composer, configured in the sections below.
+**Prerequisites**: Windows 11 for Isaac Sim 6.2 · Python 3.12+ for the MCP server · [uv](https://docs.astral.sh/uv/) · one target Kit app profile, such as [Isaac Sim 6.2.0 Standalone](https://docs.isaacsim.omniverse.nvidia.com/6.2.0/installation/download.html) or [USD Composer on Kit 110.4.1](https://github.com/NVIDIA-Omniverse/kit-app-template/tree/110.4.1/templates/apps/usd_composer), configured in the sections below.
 
 ```bash
 # 1. Clone and install deps
@@ -80,9 +80,15 @@ setup/setup-omniverse-kit-mcp.bat
 
 ### Isaac Sim Setup
 
+The 6.2.0 Windows runtime was exercised with the NovaCarter RTX workflow and an
+external ROS 2 RGB image subscriber. NVIDIA specifies Windows 11 and at least
+16 GB VRAM. The retained small-scene checks ran on a 12 GB RTX 4070.
+[Installation requirements](https://docs.isaacsim.omniverse.nvidia.com/6.2.0/installation/requirements.html)
+· [Measured results](docs/artifacts/kit-upgrade-2026-12-02/acceptance.json)
+
 omniverse-kit-mcp does **not auto-detect** the Isaac Sim install location. Default profile paths in `src/omniverse_kit_mcp/types/profile.py` are generic examples and usually must be overridden.
 
-1. **Install** Isaac Sim 6.0.0 Standalone anywhere (e.g. `C:/IsaacSim/`, `D:/programs/isaac-sim-standalone-6.0.0/`)
+1. **Install** Isaac Sim 6.2.0 Standalone anywhere (e.g. `C:/IsaacSim/`, `D:/programs/isaac-sim-standalone-6.2.0/`)
 2. **Note** the two files you'll reference:
    - `<install>/kit/kit.exe` — the Kit application binary
    - `<install>/apps/isaacsim.exp.full.kit` — the experience config
@@ -98,6 +104,26 @@ omniverse-kit-mcp does **not auto-detect** the Isaac Sim install location. Defau
 Sanity check after first startup: `curl http://127.0.0.1:8111/validation/v1/health` → `{"ok": true, "extension_enabled": true, …}`.
 
 ### USD Composer Setup
+
+Build the USD Composer template from NVIDIA's `110.4.1` production branch.
+The app's own package version is independent of its Kit version. To check the
+selected manifests before launch, call `mcp_runtime_info` and read
+`configured_install.app_version` and `configured_install.kit_version`.
+[NVIDIA USD Composer build instructions](https://github.com/NVIDIA-Omniverse/kit-app-template/tree/110.4.1/templates/apps/usd_composer)
+
+To reproduce the tested app identity (7.7.7), setup extension and streaming layer,
+set `$mcpRoot` to this repository's absolute path. From a fresh template checkout
+at revision `b8ec3e2d9889f4521009223f640d9b1497f269f6`, run:
+
+```powershell
+.\repo.bat template replay (Join-Path $mcpRoot 'setup/usd-composer-110.4.1.toml')
+.\repo.bat build
+```
+
+The tested workstation carried forward a separate training extension (0.2.0).
+To carry forward your own extension, copy its source into the template's
+`source/extensions` directory and add its extension ID under `[dependencies]`
+in `source/apps/kkr_usd_composer.kit` before running the build.
 
 The `usd-composer` profile uses its own Kit paths. It does not reuse
 `ISAAC_SIM_KIT_EXE` / `ISAAC_SIM_KIT_FILE`.
@@ -237,7 +263,7 @@ codex
 
 | Terminal | Workspace | App | Port |
 |---|---|---|---|
-| A | `workspaces/isaac/instance-1` | Isaac Sim 6.0.0 | 8111 |
+| A | `workspaces/isaac/instance-1` | Isaac Sim 6.2.0 | 8111 |
 | B | `workspaces/usd-composer/instance-1` | USD Composer | 8114 |
 
 Each codex workspace entry owns one `kit.exe` process. The two app instances are
@@ -410,7 +436,7 @@ Start with the root `AGENTS.md` pull-doc table and Document Map. High-signal ent
 - **Kit Extension internals** → [`kkr-extensions/AGENTS.md`](./kkr-extensions/AGENTS.md)
 - **Module integration facts** (Kit / Isaac runtime gotchas — viewport caching, articulation warm-up, NavMesh lock) → [`src/omniverse_kit_mcp/modules/AGENTS.md`](./src/omniverse_kit_mcp/modules/AGENTS.md)
 - **Scenario authoring guide** → [`scenarios/AGENTS.md`](./scenarios/AGENTS.md)
-- **Asset URL catalogs** → [`docs/assets/isaac/asset_inventory.md`](./docs/assets/isaac/asset_inventory.md) (Isaac Sim 6.0 bundle) + `docs/assets/composer/` (Composer scope)
+- **Asset URL catalogs** → [`docs/assets/isaac/asset_inventory.md`](./docs/assets/isaac/asset_inventory.md) (Isaac Sim 6.2 bundle) + `docs/assets/composer/` (Composer scope)
 - **Open-source application notes** → [`docs/oss-application-notes.md`](./docs/oss-application-notes.md)
 
 ---
