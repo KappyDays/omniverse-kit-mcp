@@ -277,6 +277,88 @@ async def test_simulation_step_observe_error_returns_typed_diagnostics(meta):
 
 
 @pytest.mark.asyncio
+async def test_simulation_step_surfaces_clock_jump_fallback(meta):
+    client = MockIsaacRestClient()
+    client.responses["simulation_step"] = {
+        "ok": True,
+        "is_playing": True,
+        "is_stopped": False,
+        "current_time": 2.5,
+        "start_time": 0.0,
+        "end_time": 10.0,
+        "time_codes_per_second": 60.0,
+        "frames": 600,
+        "advance_mode": "set_time_fallback",
+        "was_playing": True,
+        "ticks_waited": 120,
+        "target_time": 2.5,
+        "timed_out": True,
+    }
+    result = await SimulationModule(client).step(meta, SimulationStepRequest(frames=600))
+
+    assert result.ok is True
+    assert result.data is not None
+    assert result.data.advance_mode == "set_time_fallback"
+    assert result.data.timed_out is True
+
+
+@pytest.mark.asyncio
+async def test_simulation_step_observe_surfaces_clock_jump_fallback(meta):
+    client = MockIsaacRestClient()
+    client.responses["simulation_step_observe"] = {
+        "ok": True,
+        "is_playing": True,
+        "is_stopped": False,
+        "current_time": 2.5,
+        "start_time": 0.0,
+        "end_time": 10.0,
+        "time_codes_per_second": 60.0,
+        "frames": 600,
+        "advance_mode": "set_time_fallback",
+        "was_playing": True,
+        "ticks_waited": 120,
+        "target_time": 2.5,
+        "timed_out": True,
+        "prim_states": [],
+        "joint_states": [],
+        "ee_states": [],
+    }
+    result = await SimulationModule(client).step_observe(
+        meta, SimulationStepObserveRequest(frames=600)
+    )
+
+    assert result.ok is True
+    assert result.data is not None
+    assert result.data.advance_mode == "set_time_fallback"
+    assert result.data.timed_out is True
+
+
+@pytest.mark.asyncio
+async def test_simulation_step_defaults_timed_out_false_without_fallback(meta):
+    # A normal play_burst advance without the timed_out key must default to
+    # False; injected here so the shared mock fixture stays untouched.
+    client = MockIsaacRestClient()
+    client.responses["simulation_step"] = {
+        "ok": True,
+        "is_playing": True,
+        "is_stopped": False,
+        "current_time": 1.0,
+        "start_time": 0.0,
+        "end_time": 10.0,
+        "time_codes_per_second": 60.0,
+        "frames": 1,
+        "advance_mode": "play_burst",
+        "was_playing": False,
+    }
+    result = await SimulationModule(client).step(meta, SimulationStepRequest(frames=1))
+
+    assert result.ok is True
+    assert result.data is not None
+    assert result.data.advance_mode == "play_burst"
+    assert result.data.timed_out is False
+
+
+@pytest.mark.asyncio
 async def test_simulation_wait_until_error_returns_typed_diagnostics(meta):
     class FailingWaitUntilClient(MockIsaacRestClient):
         async def simulation_wait_until(self, request):  # type: ignore[override]

@@ -2174,6 +2174,51 @@ async def test_simulation_create_prim_routes_through_runner():
 
 
 @pytest.mark.asyncio
+async def test_simulation_step_clock_jump_fallback_propagates_to_data_summary():
+    """A timed-out step (clock force-set) must not read as a real advance."""
+    from tests.conftest import MockIsaacRestClient, MockLakehouseClient
+    from omniverse_kit_mcp.scenario.loader import validate_schema
+
+    isaac_client = MockIsaacRestClient()
+    isaac_client.responses["simulation_step"] = {
+        "ok": True,
+        "is_playing": True,
+        "is_stopped": False,
+        "current_time": 2.5,
+        "start_time": 0.0,
+        "end_time": 10.0,
+        "time_codes_per_second": 60.0,
+        "frames": 600,
+        "advance_mode": "set_time_fallback",
+        "was_playing": True,
+        "ticks_waited": 120,
+        "target_time": 2.5,
+        "timed_out": True,
+    }
+    raw = {
+        "apiVersion": "isaacsim.validation/v1",
+        "kind": "Scenario",
+        "metadata": {"id": "step_fallback", "name": "step fallback propagation"},
+        "spec": {
+            "assert": [],
+            "act": [
+                {"id": "advance", "module": "simulation", "action": "step",
+                 "args": {"frames": 600}}
+            ],
+        },
+    }
+    validate_schema(raw)
+    summary = await _build_runner(isaac_client, MockLakehouseClient()).run(
+        compile_scenario(raw)
+    )
+
+    assert summary.status == ExecutionStatus.PASSED, summary
+    step_result = next(r for r in summary.step_results if r.step_id == "advance")
+    assert step_result.data_summary["timed_out"] is True
+    assert step_result.data_summary["advance_mode"] == "set_time_fallback"
+
+
+@pytest.mark.asyncio
 async def test_partial_camera_annotators_fail_scenario_and_still_cleanup():
     from tests.conftest import MockIsaacRestClient, MockLakehouseClient
 

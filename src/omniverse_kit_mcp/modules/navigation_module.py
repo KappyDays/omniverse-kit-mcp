@@ -145,7 +145,7 @@ class NavigationModule:
             return ok_result(result, started_ms=started)
         except Exception as exc:  # noqa: BLE001
             return error_result(
-                str(exc), started_ms=started,
+                str(exc), started_ms=started, exc=exc,
                 error_code="NAVIGATION_SET_VISUALIZATION_ERROR",
             )
 

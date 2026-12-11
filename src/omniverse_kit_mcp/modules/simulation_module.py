@@ -176,6 +176,7 @@ class SimulationModule:
                     start_time=float(raw.get("start_time", 0.0)),
                     advance_mode=str(raw.get("advance_mode", "")),
                     was_playing=bool(raw.get("was_playing", False)),
+                    timed_out=bool(raw.get("timed_out", False)),
                     diagnostics=(
                         dict(raw["diagnostics"])
                         if isinstance(raw.get("diagnostics"), dict)
@@ -240,6 +241,7 @@ class SimulationModule:
                     start_time=float(raw.get("start_time", 0.0)),
                     advance_mode=str(raw.get("advance_mode", "")),
                     was_playing=bool(raw.get("was_playing", False)),
+                    timed_out=bool(raw.get("timed_out", False)),
                     prim_states=tuple(
                         _parse_prim_state(item) for item in raw.get("prim_states") or []
                     ),

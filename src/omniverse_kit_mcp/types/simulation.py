@@ -73,6 +73,7 @@ class SimulationStepResult:
     advance_mode: str
     was_playing: bool
     diagnostics: dict[str, object] = field(default_factory=dict)
+    timed_out: bool = False
 
 
 @dataclass(slots=True, frozen=True)
@@ -133,6 +134,7 @@ class SimulationStepObserveResult:
     ee_states: tuple[ObservedEETarget, ...] = field(default_factory=tuple)
     diagnostics: dict[str, object] = field(default_factory=dict)
     sensor_states: tuple[dict[str, object], ...] = field(default_factory=tuple)
+    timed_out: bool = False
 
 
 @dataclass(slots=True, frozen=True)
