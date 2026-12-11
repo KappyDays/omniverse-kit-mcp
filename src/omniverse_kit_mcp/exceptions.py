@@ -47,7 +47,8 @@ class RemoteProtocolError(RemoteServiceError):
 
 
 class CapabilityNotSupportedError(RemoteServiceError):
-    """Raised when Extension returns HTTP 503 with error='*_stack_unavailable'.
+    """Raised when Extension returns HTTP 503 with error='*_stack_unavailable'
+    (or the deployed ROS2 guard's exact 'ros2_bridge_unavailable').
 
     Indicates the capability (robot, character, navigation, ...) is not
     supported by the currently-active Kit app profile. Caller should treat

@@ -232,7 +232,7 @@ class CharacterModule:
             )
         except Exception as exc:
             return error_result(
-                str(exc), started_ms=started,
+                str(exc), started_ms=started, exc=exc,
                 error_code="CHARACTER_PLAY_ANIMATION_VARIANT_ERROR",
             )
 

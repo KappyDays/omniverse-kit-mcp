@@ -992,10 +992,16 @@ class IsaacRestClient:
                         detail = body.get("detail", {}) if isinstance(body, dict) else {}
                     except Exception:  # noqa: BLE001
                         detail = {}
-                    if isinstance(detail, dict) and str(detail.get("error", "")).endswith(
-                        "_stack_unavailable"
-                    ):
-                        raise CapabilityNotSupportedError(detail)
+                    if isinstance(detail, dict):
+                        error_name = str(detail.get("error", ""))
+                        # '*_stack_unavailable' covers the app-feature guards;
+                        # 'ros2_bridge_unavailable' is the deployed ROS2 guard's
+                        # public error string, recognized exactly so the shipped
+                        # extension stays compatible without a rename.
+                        if error_name.endswith("_stack_unavailable") or (
+                            error_name == "ros2_bridge_unavailable"
+                        ):
+                            raise CapabilityNotSupportedError(detail)
                 if (
                     resp.status_code in (408, 429, 500, 502, 503, 504)
                     and attempt < max_attempts
