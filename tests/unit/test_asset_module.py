@@ -550,6 +550,55 @@ async def test_official_asset_search_returns_url_id_and_variant(
     _assert_no_local_path_fragment(result.data, synthetic_official_catalog)
 
 
+@pytest.mark.asyncio
+async def test_official_asset_search_role_rejection_keeps_other_roles_and_terms(
+    synthetic_official_catalog: Path,
+):
+    module = AssetModule(
+        _ExplodingClient(),
+        official_catalog_dir=synthetic_official_catalog,
+    )
+    base = await module.official_search(
+        _meta(), query="pallet", app_profile="isaac-sim",
+    )
+    assert base.ok, base.message
+    ids = [c["id"] for c in base.data["candidates"]]
+    assert len(ids) == 2
+
+    rerun = await module.official_search(
+        _meta(), query="pallet", app_profile="isaac-sim",
+        layout={"requests": [
+            {"role": "landing pallet", "queries": ["pallet"], "rejected": [ids[0]]},
+            {"role": "spare pallet", "queries": ["pallet"], "count": 2},
+        ]},
+    )
+    assert rerun.ok, rerun.message
+    roles = {r["role"]: r for r in rerun.data["layout"]["roles"]}
+    assert [c["id"] for c in roles["landing pallet"]["candidates"]] == [ids[1]]
+    assert roles["landing pallet"]["rejected"] == [ids[0]]
+    assert roles["spare pallet"]["count"] == 2
+    assert {c["id"] for c in roles["spare pallet"]["candidates"]} == set(ids)
+
+    picked = await module.official_search(
+        _meta(), query="pallet", app_profile="isaac-sim",
+        layout={"requests": [{"role": "pallet", "queries": ["pallet"],
+                              "rejected": [ids[0]], "id": ids[0]}]},
+    )
+    assert picked.ok, picked.message
+    assert picked.data["layout"]["status"] == "blocked"
+    assert "Rejected ID" in picked.data["layout"]["reason"]
+
+    exhausted = await module.official_search(
+        _meta(), query="pallet", app_profile="isaac-sim",
+        layout={"requests": [{"role": "pallet", "queries": ["pallet"],
+                              "rejected": ids}]},
+    )
+    assert exhausted.ok, exhausted.message
+    assert exhausted.data["layout"]["status"] == "needs_alternatives"
+    role = exhausted.data["layout"]["roles"][0]
+    assert role["matched"] == 0 and role["candidates"] == []
+
+
 def test_official_public_catalog_path_reports_repo_relative_path() -> None:
     from omniverse_kit_mcp.modules.asset_module import _official_public_catalog_path
 

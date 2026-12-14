@@ -15,15 +15,18 @@ def _profile_label(profile_name: str) -> str:
 
 _ISAAC_ROBOT_CONTROLLER_WORKFLOWS = """\
 ### Scene composition
-- For a meeting or dispatch area, call `official_asset_search` with the goal,
-  kind=asset and layout={}. Respect requested counts. For a single asset use
-  normal search. Keep the same app profile.
-- Resolve and verify each selected ID. Measure its loaded footprint in metres.
-  Repeat with layout.sizes_m keyed by ID, forward_deg from +Y, area_m and
-  reserved rectangles for doors, aisles and existing content. Stop on blocked.
-- For a planned layout preview each `stage_place_on_support` with obstacles,
-  then apply with the fresh fingerprint. Check `stage_placement_validation_report`
-  and `viewport_capture` before reporting success.
+- For any scene infer functions, quantities, style, relationships and access
+  from the goal. For single items use ordinary search. For scenes call
+  `official_asset_search` with the original query, kind=asset and layout.requests.
+  Give each free-text role queries (include English catalog synonyms), count
+  and exclude. Compare candidates. Change queries on a miss. Send chosen id
+  per role back for confirmation. Do not substitute missing required items.
+- On an owned scratch stage resolve and verify every selected ID in the same
+  profile, load and measure actual bounds. Preserve doors, traffic and existing
+  content. Preview `stage_place_on_support`, apply with its fresh fingerprint.
+  Check `stage_placement_validation_report`, move only the conflicting instance
+  and recheck, at most twice. Stop on uncertainty. Review `viewport_capture`
+  before claiming success.
 
 ### Robot / Controller Workflows
 - Read MCP resource `isaacsim://robot-workflows` when controller/probe field

@@ -174,15 +174,148 @@ live extension path first before concluding the app lacks coverage.
 
 ## Tool Use
 
+### Model-directed composition for any goal
+
+The model proposes functions, labels, search terms and relationships. For
+each function ask `official_asset_search` for the original goal with
+`kind="asset"` and the same `app_profile` throughout. Use this layout shape.
+
+```json
+{"requests": [{"role": "portable storage", "queries": ["container", "tote"],
+               "count": 2, "exclude": ["shipping container"]}], "per_role": 6}
+```
+
+Roles and phrases are model input. No room types are needed. Search phrases
+are alternatives. Include English catalog synonyms when the prompt uses
+another language. Each role can have its own offset. Compare the returned
+IDs, providers, function, appearance and suitability. Change missing terms
+or consult the user if an essential asset cannot be sourced. Set each
+request's `id` and repeat. Only `selected` yields the complete list.
+One role can be split into different labels for varied models.
+
+For an owned, stopped scratch stage with a Z-up metre floor, use
+`omniverse_kit_mcp.scene_selection.compose_selection` in a Python MCP
+client. Pass the original goal and requests with their chosen IDs.
+Pass a separate pose for each requested instance, in anchor-first order.
+A pose contains the role, preferred center_m (X,Y), yaw_deg and optional
+max_move_m (zero locks the anchor). The client rechecks the catalog and
+quantities before calling `scene_composer.compose_scene`. Supply all fixed
+obstacles and keep-out prims, including entrances. Use a fresh direct
+child of /World as the root and a separate floor as the support.
+
+```python
+report = await compose_selection(
+    tool, goal=goal, requests=confirmed_requests, poses=model_poses,
+    support=floor_prim, obstacles=existing_and_reserved_paths,
+    root=fresh_root, max_repairs=2,
+)
+```
+
+The callback returns the data object for each tool result, including
+rejected previews and failed placement reports, and raises on transport errors.
+The client verifies each distinct ID and measures each loaded instance.
+It uses bounded corrections based on measured obstacles and fresh previews.
+On a block, inspect the listed paths in the scratch stage. Never replay
+an uncertain load or apply. A successful report covers static bounds only.
+Inspect rendered views and verify semantics, access and requested counts.
+Never replace the user's stage or treat a scratch run as permission to save.
+
+The Python client can also take a natural-language goal and a caller-supplied
+async model. The model receives a single text prompt and returns a decoded JSON
+object. Run the model without tools. Only the client may search or apply a
+placement. Use the current official catalog for the same app profile to give
+the model compact vocabulary hints. Candidate numbers are resolved against
+the latest page, and partial selections are discarded on refinement.
+
+```python
+from omniverse_kit_mcp.scene_planner import catalog_terms, plan_goal
+
+plan = await plan_goal(
+    tool, model, goal=goal, site=site, vocabulary=catalog_terms(catalog["items"]),
+)
+```
+
+Describe the site bounds, axes, no-go areas and access requirements in metres.
+This description informs the model. Enforce geometry separately with actual
+support and obstacle prims. A proposed plan is unverified. Inspect its
+requests and poses, then pass both to `compose_selection`. On a fresh isolated
+scratch stage, `scene_planner.compose_goal` combines these steps when the host
+has authorized placement. Use up to two extra search rounds by default.
+An unknown candidate, incomplete choice, repeated search or exhausted budget
+blocks execution. Validate composition against the goal from rendered views.
+Only direct floor placements on one support are covered.
+
+If a model can identify an incorrect facing direction from calibrated
+views, pass the original plan, validated report and observations to
+`scene_review.review_facing`. Each observation names an instance path and
+gives the observed `front_xy` and desired `toward_xy` in world coordinates.
+Do not infer a front from an axis-aligned bounding box. The proposal rotates
+only those instances and holds other positions fixed. Re-run
+`compose_selection` once on a fresh scratch stage with the same constraints.
+The new footprint may require a clearance correction. Inspect new views.
+This step requires a caller's visual review and never writes to the original stage.
+
+### Autonomous review on an isolated stage
+
+Use `scene_autonomy.run_autonomous` with the original goal, catalog entries,
+site, and the host callbacks. The host must own a stopped, disposable stage.
+Keep all decision making with the supplied multimodal model. A model call
+takes a prompt and optionally a mapping of calibrated PNG bytes, and returns
+a JSON object. Do not allow model-generated code or paths to control Kit.
+
+- Supply site `area_m` as width and depth, `clearance_m` in metres, and
+  `reserved` rectangles as X, Y, width and depth. The host creates
+  `/World/Floor` and sequential `/World/ClearZone0` etc. on each reset.
+- `render(report, round_number)` checks the loaded references, prim bounds,
+  support, access and unchanged reserved areas before returning three renders
+  named top, front and overview. Overhead has +Y up and +X right. The front
+  view looks from the negative Y side. Use a fresh capture after each edit.
+- The first visual call sees only those images. The decision call sees the
+  renders, observations, goal, verified poses and measured sizes. Optional
+  `change` supplies a follow-up instruction and additional reserved rectangles
+  after the first render. Every revision must pass measured geometry checks
+  and a fresh visual review. The model can request reselection if necessary.
+- `record(name, object)` persists proposals and the feedback trail. Require
+  an accepted outcome and verified cleanup. Report a block if evidence is
+  missing, a prior frame is reused or the budget is exhausted. Never replay
+  an uncertain write. Scratch acceptance describes static geometry and model
+  review only. Do not overwrite an existing stage.
+
+### Surface ownership and evidence
+
+To split objects across supports, the stage owner supplies the actual surfaces
+on every reset. Give each non-floor support a path, top_m and a rect_m in
+world coordinates [x, y, width, depth] under site.supports. List the paths
+that must be used in site.required_supports, including /World/Floor when
+needed. Set support on each pose. The composition report maps each support
+path to zero-based item indexes. Match placements by prim path, since grouped
+loads can occur in a different order from the requested poses.
+
+The render callback must confirm applied support paths, containment,
+support height and clearance against measured world bounds. A visual
+impression alone cannot verify contact. Keep the same surface assignment
+when revising poses unless the request explicitly allows it.
+
+For an optional physics check, an external operator must run the simulation,
+validate measured motion and stop it before calling scene_autonomy.attach_dynamics.
+Pass matching image digests for top, front and overview plus ordered object IDs
+and unique prim paths. The helper binds a verified report to the static result.
+Deployment-specific model servers, host process control and simulation policies
+are managed separately.
+
 ### Planning a meeting or dispatch area
 
 Use `official_asset_search(query="6인 회의실", kind="asset", app_profile="isaac-sim", layout={})`
 or try `택배 출고 공간 팔레트 2개`. Exact Korean object names such as
 `창고 선반` and `운반차` also work in regular search. The optional layout uses
 the filtered asset catalog before the result limit. Choose a single purpose.
-Counts default to four seats or two pallets. Explicit `seat_count` or
-`pallet_count` overrides the text (integers 1 through 12). Only request a
+Counts default to four seats or two pallets. An explicit seat or pallet count
+must agree with the query and be an integer from 1 through 12. Only request a
 screen or forklift when needed. This planner covers static floor footprints.
+Optional obstacles are rectangles, and entrance is one additional rectangle.
+The execution plan groups instances by asset ID. Each target uses center_m
+for the XY center of the footprint and yaw_deg for rotation around +Z.
+Measure the loaded bounds before computing the final translation.
 
 1. In `data.layout.items` check each role, count and URL. Resolve and verify
    each ID with the same profile. Measure loaded geometry before rotation.

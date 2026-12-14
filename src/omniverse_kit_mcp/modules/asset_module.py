@@ -25,7 +25,8 @@ from typing import Any
 from omniverse_kit_mcp.clients.isaac_rest_client import IsaacRestClient
 from omniverse_kit_mcp.modules.base import error_result, ok_result
 from omniverse_kit_mcp.modules.external_asset import ExternalAssetRegistry
-from omniverse_kit_mcp.modules.scene_layout import plan_layout
+from omniverse_kit_mcp.modules.scene_layout import execution_steps, plan_layout
+from omniverse_kit_mcp.modules.scene_roles import propose_roles
 from omniverse_kit_mcp.types.asset import AssetCategory, AssetItem, AssetListResult
 from omniverse_kit_mcp.types.common import ExecutionStatus, ModuleResult, OperationMeta
 
@@ -338,8 +339,12 @@ class AssetModule:
                 "count": len(candidates),
                 "candidates": candidates,
             }
-            if layout is not None:
+            if layout is not None and "requests" in layout:
+                data["layout"] = propose_roles(query, eligible, layout)
+            elif layout is not None:
                 data["layout"] = plan_layout(query, eligible, layout)
+                if data["layout"]["status"] == "planned":
+                    data["layout"]["execution"] = execution_steps(data["layout"])
             if not candidates and layout is None:
                 data["diagnostics"] = _official_search_diagnostics(
                     catalog,
