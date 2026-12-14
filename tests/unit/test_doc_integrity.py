@@ -19,10 +19,12 @@ These caps are documented in the restructure plan §2.3.
 
 from __future__ import annotations
 
+import io
 import os
+import posixpath
 import re
 import subprocess
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from urllib.parse import unquote
 
 
@@ -93,19 +95,19 @@ def _extension_mds() -> list[Path]:
     return sorted(base.rglob("*.md")) if base.exists() else []
 
 
-def _surface_mds() -> list[Path]:
+def _surface_mds(project: Path = PROJECT) -> list[Path]:
     excluded_parts = {".git", ".mypy_cache", ".pytest_cache", ".venv"}
     root_docs = [
         path
         for name in ("AGENTS.md", "README.md", "improve_0626.md")
-        if (path := PROJECT / name).exists()
+        if (path := project / name).exists()
     ]
     surface_roots = (
-        PROJECT / "docs",
-        PROJECT / "kkr-extensions",
-        PROJECT / "src" / "omniverse_kit_mcp",
-        PROJECT / "scenarios",
-        PROJECT / "workspaces",
+        project / "docs",
+        project / "kkr-extensions",
+        project / "src" / "omniverse_kit_mcp",
+        project / "scenarios",
+        project / "workspaces",
     )
     paths = sorted(
         [*root_docs]
@@ -166,43 +168,111 @@ def _stated_count(text: str, anchor: str) -> int | None:
 # A1: relative markdown links resolve
 # ---------------------------------------------------------------------------
 
-def test_public_evidence_links_resolve():
-    """Ignored local captures and reports must not mask a broken public link."""
-    index = None
-    if (PROJECT / ".git").exists():
-        paths = subprocess.check_output(["git", "ls-files", "-z"], cwd=PROJECT)
-        index = {Path(os.fsdecode(path)) for path in paths.split(b"\0") if path}
-        documents = [PROJECT / p for p in index if p.suffix == ".md"]
-    else:
-        documents = _surface_mds()
-
-    missing = []
-    for document in sorted(documents):
-        if not document.is_file():
+def _evidence_links(document: PurePosixPath, text: str):
+    fence = None
+    for number, line in enumerate(text.splitlines(), 1):
+        marker = line.lstrip()[:3]
+        if marker in ("```", "~~~"):
+            if fence is None:
+                fence = marker
+            elif marker == fence:
+                fence = None
             continue
-        fence = None
-        for number, line in enumerate(document.read_text(encoding="utf-8").splitlines(), 1):
-            marker = line.lstrip()[:3]
-            if marker in ("```", "~~~"):
-                if fence is None:
-                    fence = marker
-                elif marker == fence:
-                    fence = None
+        if fence:
+            continue
+        for link in re.findall(r"\[[^\]]*\]\(([^\s)#]+)", line):
+            if ":" in link or link.startswith("/"):
                 continue
-            if fence:
-                continue
-            for link in re.findall(r"\[[^\]]*\]\(([^\s)#]+)", line):
-                if ":" in link or link.startswith("/"):
-                    continue
-                target = (document.parent / unquote(link)).resolve()
-                if not target.is_relative_to(PROJECT / "docs/artifacts"):
-                    continue
-                relative = target.relative_to(PROJECT)
-                if target.is_dir():
-                    continue
-                if not target.is_file() or (index is not None and relative not in index):
-                    missing.append(f"{document.relative_to(PROJECT)}:{number} -> {relative}")
-    assert not missing, "Missing public evidence links\n" + "\n".join(missing)
+            target = PurePosixPath(posixpath.normpath(document.parent / unquote(link)))
+            if target.is_relative_to("docs/artifacts"):
+                yield number, target
+
+
+def _indexed_markdown(project: Path) -> tuple[set[PurePosixPath], dict[PurePosixPath, str]]:
+    """Read the exact Markdown blobs and link targets from the same Git index snapshot."""
+    entries = subprocess.check_output(["git", "ls-files", "--stage", "-z"], cwd=project)
+    targets = set()
+    blobs = {}
+    for entry in entries.split(b"\0"):
+        if not entry:
+            continue
+        metadata, name = entry.split(b"\t", 1)
+        _, oid, stage = metadata.split()
+        path = PurePosixPath(os.fsdecode(name))
+        assert stage == b"0", f"Unmerged index entry: {path}"
+        targets.add(path)
+        targets.update(path.parents)
+        if path.suffix == ".md":
+            blobs[path] = oid
+
+    # Batch the reads so a large checkout still needs only two Git processes.
+    output = subprocess.check_output(
+        ["git", "cat-file", "--batch"],
+        cwd=project,
+        input=b"".join(oid + b"\n" for oid in blobs.values()),
+    )
+    data = io.BytesIO(output)
+    documents = {}
+    for path, oid in blobs.items():
+        header = data.readline().split()
+        assert header[:2] == [oid, b"blob"], f"Missing indexed document: {path}"
+        documents[path] = data.read(int(header[2])).decode("utf-8")
+        assert data.read(1) == b"\n", f"Incomplete indexed document: {path}"
+    return targets, documents
+
+
+def _missing_evidence_links(project: Path) -> list[str]:
+    missing = []
+    if (project / ".git").exists():
+        targets, documents = _indexed_markdown(project)
+        for document, text in documents.items():
+            for number, target in _evidence_links(document, text):
+                if target not in targets:
+                    missing.append(f"index {document}:{number} -> {target}")
+        paths = list(documents)
+    else:
+        paths = [PurePosixPath(p.relative_to(project).as_posix()) for p in _surface_mds(project)]
+
+    # Unstaged notes may link to local evidence, which must still exist on disk.
+    for document in paths:
+        path = project / document
+        if not path.is_file():
+            continue
+        for number, target in _evidence_links(document, path.read_text(encoding="utf-8")):
+            if not (project / target).exists():
+                missing.append(f"worktree {document}:{number} -> {target}")
+    return missing
+
+
+def test_public_evidence_links_resolve():
+    missing = _missing_evidence_links(PROJECT)
+    assert not missing, "Missing evidence links\n" + "\n".join(missing)
+
+
+def test_evidence_links_distinguish_local_notes_from_staged_markdown(tmp_path, monkeypatch):
+    for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
+        monkeypatch.delenv(key, raising=False)
+    report = tmp_path / "docs/artifacts/local report.json"
+    report.parent.mkdir(parents=True)
+    document = tmp_path / "docs/README.md"
+    note = "[report](artifacts/local%20report.json#results)"
+    document.write_text(note, encoding="utf-8")
+    error = "docs/README.md:1 -> docs/artifacts/local report.json"
+    assert _missing_evidence_links(tmp_path) == [f"worktree {error}"]
+
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    (tmp_path / ".gitignore").write_text("*.json\n", encoding="utf-8")
+    document.write_text("# Public\n", encoding="utf-8")
+    subprocess.run(["git", "add", "docs/README.md"], cwd=tmp_path, check=True)
+    document.write_text(note, encoding="utf-8")
+    assert _missing_evidence_links(tmp_path) == [f"worktree {error}"]
+    report.write_text("{}", encoding="utf-8")
+    assert _missing_evidence_links(tmp_path) == []
+
+    # A later unstaged edit must not conceal a broken link already in the index.
+    subprocess.run(["git", "add", "docs/README.md"], cwd=tmp_path, check=True)
+    document.write_text("# Public\n", encoding="utf-8")
+    assert _missing_evidence_links(tmp_path) == [f"index {error}"]
 
 
 def test_a1_markdown_relative_links_resolve():
