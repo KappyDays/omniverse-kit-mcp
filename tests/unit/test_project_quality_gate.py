@@ -7,6 +7,7 @@ import sys
 import importlib.util
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -195,7 +196,9 @@ def test_report_replace_retries_brief_windows_denial_without_truncating_prior_re
 
     monkeypatch.setattr(gate.sys, "platform", "win32")
     monkeypatch.setattr(gate.os, "replace", replace)
-    monkeypatch.setattr(gate.time, "sleep", sleeps.append)
+    # Capture only the report retry policy. Subprocess polling also uses time.sleep.
+    clock = SimpleNamespace(sleep=sleeps.append, perf_counter=gate.time.perf_counter)
+    monkeypatch.setattr(gate, "time", clock)
     gate._write_report(report_path, replacement)
     assert len(attempts) == 3 and len(set(attempts)) == 1
     assert sleeps == [0.05, 0.1]
@@ -226,7 +229,9 @@ def test_persistent_report_denial_preserves_durable_progress_and_exits_nonzero(
 
     monkeypatch.setattr(gate.sys, "platform", "win32")
     monkeypatch.setattr(gate.os, "replace", replace)
-    monkeypatch.setattr(gate.time, "sleep", sleeps.append)
+    # Capture only the report retry policy. Subprocess polling also uses time.sleep.
+    clock = SimpleNamespace(sleep=sleeps.append, perf_counter=gate.time.perf_counter)
+    monkeypatch.setattr(gate, "time", clock)
     assert gate.main(["--report-json", str(report_path)]) == 2
     assert len(failed_attempts) == 4 and len(set(failed_attempts)) == 1
     assert sleeps == [0.05, 0.1, 0.2] and sum(sleeps) < 1

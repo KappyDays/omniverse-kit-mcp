@@ -1362,12 +1362,12 @@ use.
 ### `official_asset_search`
 
 ```python
-official_asset_search(query: 'str', kind: 'str | None' = None, app_profile: 'str | None' = None, provider: 'str | None' = None, min_status: 'str' = 'url_validated', allow_stale: 'bool' = True, limit: 'int' = 20) -> 'str'
+official_asset_search(query: 'str', kind: 'str | None' = None, app_profile: 'str | None' = None, provider: 'str | None' = None, min_status: 'str' = 'url_validated', allow_stale: 'bool' = True, limit: 'int' = 20, layout: 'dict[str, Any] | None' = None) -> 'str'
 ```
 
-Search generated NVIDIA official asset/material snapshots offline. Returns ranked URL ids plus
-verify_required_before_use; verify stale or unverified hits before loading, then fall back to
-asset_search only when no useful match remains.
+Search generated NVIDIA official asset/material snapshots offline for ranked URL ids plus
+verify_required_before_use. For meeting or dispatch layouts pass layout={} then sizes_m by ID.
+Verify hits before loading and fall back to asset_search only when no useful match remains.
 
 **Parameters**
 
@@ -1380,6 +1380,7 @@ asset_search only when no useful match remains.
 | `min_status` | `string` | `'url_validated'` |  |
 | `allow_stale` | `boolean` | `True` |  |
 | `limit` | `integer` | `20` |  |
+| `layout` | `object \| None` | `None` |  |
 
 ### `official_asset_sync_status`
 

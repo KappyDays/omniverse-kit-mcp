@@ -1780,3 +1780,25 @@ async def test_external_asset_converter_rest_keeps_output_in_asset_folder(tmp_pa
                 "output_format": "usd",
             }
         )
+
+
+@pytest.mark.asyncio
+async def test_layout_search_respects_catalog_filters(synthetic_official_catalog):
+    module = AssetModule(_ExplodingClient(), official_catalog_dir=synthetic_official_catalog)
+    found = await module.official_search(_meta(), query="팔레트", app_profile="isaac-sim")
+    assert found.ok and found.data["candidates"][0]["name"] == "aluminumpallet_a01.usd"
+    assert "layout" not in found.data
+    denied = await module.official_search(
+        _meta(), query="택배 출고", layout={}, provider="absent-provider",
+    )
+    assert denied.ok and denied.data["layout"]["status"] == "blocked"
+    assert denied.data["layout"]["items"] == []
+
+
+def test_korean_object_query_prefers_the_asset_over_related_accessories():
+    from omniverse_kit_mcp.modules.asset_module import _official_score
+
+    desk = {"name": "Desk_01.usd"}
+    chair = {"name": "Chair_Desk.usd"}
+    assert _official_score(desk, "책상") > _official_score(chair, "책상")
+    assert _official_score(chair, "Chair_Desk") > _official_score(desk, "Chair_Desk")
