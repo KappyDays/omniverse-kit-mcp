@@ -41,7 +41,7 @@ PhysxRigidBodyAPI와 sleepThreshold=0, 물리 자세까지 원복하는 기능�
 않았으며 대표 제동 작업 외의 전체 물리 검증으로 확대하지 않는다.
 
 초기 세 번의 실패와 수정 이유는 그대로 보존했다. 아래 Stage binding의
-34/35 실패 기록도 변경하지 않는다. [최종 근거·소스·검증 범위](../../docs/artifacts/workflow-extension-2026-11-07/workcell-runner/validation-summary.json).
+34/35 실패 기록도 변경하지 않는다. 최종 근거·소스·검증 범위 (로컬 `../../docs/artifacts/workflow-extension-2026-11-07/workcell-runner/validation-summary.json`).
 
 ## 0.5.0 Stage binding — 기능 통과, 검증용 카메라 복원 실패
 
@@ -84,7 +84,7 @@ Isaac 6.2.0 / Kit 110.4에서 최종 검사 35개 중 34개 통과, 카메라 �
 전체 console WARN 36 / ERROR 1(의도한 소유권 거절), 최종 물리 capture
 구간은 0/0이다. header 재구성 뒤 SDK 상태 조회의 stale-widget 경고 14건과
 초기 helper/기록 실패도 보존했다. 대표 Jetbot 외의 물리 검증·임의 로봇 호환을
-주장하지 않는다. [전체 근거와 의존성 고정 예제](../../docs/artifacts/workflow-extension-2026-11-07/workcell-binding/validation-summary.json).
+주장하지 않는다. 전체 근거와 의존성 고정 예제 (로컬 `../../docs/artifacts/workflow-extension-2026-11-07/workcell-binding/validation-summary.json`).
 
 ## 0.4.0 Check Setup — 읽기 전용 검사·대표 외부 Bind 검증 통과
 
@@ -120,7 +120,7 @@ capture 구간은 0/0이며 전체 무오류 주장은 하지 않는다. 초기 
 잘못된 카메라 프레이밍과 기록 도구 실패도 보존했다. 대표 Jetbot 검증이며
 12종 재검증·임의 로봇 지원·카메라 SDK 문제 해결을 뜻하지 않는다. Check Setup은
 DOF 초기화·물리 reach/contact·실행 성공을 검증하지 않으며 Stage 변경 뒤에는
-다시 검사해야 한다. [근거·0.4.0 의존 생성 예제](../../docs/artifacts/workflow-extension-2026-11-07/workcell-preflight/validation-summary.json).
+다시 검사해야 한다. 근거·0.4.0 의존 생성 예제 (로컬 `../../docs/artifacts/workflow-extension-2026-11-07/workcell-preflight/validation-summary.json`).
 
 ## 0.3.0 설정된 workflow 패널 — 대표 Jetbot 검증 통과
 
@@ -147,7 +147,7 @@ native 로그 WARN 18 / ERROR 0, 물리·Cleanup capture 구간은 각각 0/0이
 경로 관측의 미지원 get_paths 호출 오류도 보존했다. 임시 캡처는 도구 고정
 비동기화 경로에서 task scratch로 복사했다. 이 결과는 대표 제동 작업의
 생성 창 검증이며 12종 재검증이나 카메라 SDK 문제 해결을 뜻하지 않는다.
-[근거·생성 예제](../../docs/artifacts/workflow-extension-2026-11-07/workcell/validation-summary.json)를 참조한다.
+근거·생성 예제 (로컬 `../../docs/artifacts/workflow-extension-2026-11-07/workcell/validation-summary.json`)를 참조한다.
 
 ## 0.2.1 카메라 표시·Cleanup 복구 — 일부 통과, SDK 재생성 제한
 
@@ -181,7 +181,7 @@ native 로그 WARN 18 / ERROR 0, 물리·Cleanup capture 구간은 각각 0/0이
 
 물리 실행·제어기 기준은 변경하거나 재검증하지 않았다. 앞선 0.2.0 설정·물리
 결과와 이번 표시·정리 검사를 구분한다. 초기 진단과 수정 후 실패 증거도
-보존했다. [전체 근거](../../docs/artifacts/workcell-camera-2026-11-07/validation-summary.json)
+보존했다. 전체 근거 (로컬 `../../docs/artifacts/workcell-camera-2026-11-07/validation-summary.json`)
 및 각 PNG를 참조한다. SDK의 기존 가이드 재생성 경로는 미해결이며,
 새 작업에서는 검증된 Spawn 전 표시 끄기 순서를 사용한다.
 
@@ -227,7 +227,7 @@ Isaac Sim 6.2 / Kit 110.4에서 실제 Save Setup·Load Setup, 덮어쓰기와 �
 물리 실행 구간 WARN/ERROR는 0/0, 전체 native 세션은 14/1이며 ERROR는
 Cleanup 거절이다. sentinel은 보존됐고 소유 Kit는 종료됐다. 작업 루트의
 정상 Cleanup 성공으로 기록하지 않는다. 임시 workspace config는 원래 SHA로
-복원했다. 근거는 [보존 기록](../../docs/artifacts/workcell-setup-2026-11-07/validation-summary.json)에 있다.
+복원했다. 근거는 보존 기록 (로컬 `../../docs/artifacts/workcell-setup-2026-11-07/validation-summary.json`)에 있다.
 
 다음 검증은 공식 viewport Cameras 표시 경로로 gizmo 표시·추가 opinion의
 수명주기를 확인하고 실제 로봇 화면과 정상 Cleanup을 입증하는 것이다.

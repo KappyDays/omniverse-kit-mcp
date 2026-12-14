@@ -3,9 +3,14 @@
 This example binds the existing Workcell `obstacle_brake` controller to a real
 Jetbot in a small staging area. The authored environment and saved setup are
 reusable inputs to `workflow_extension_create(template="workcell", scene_path=...)`.
-Use absolute paths to `logistics-scene.usda` and `obstacle-brake-setup.json`, a new
+Use absolute paths to `logistics-scene.usda` and the local `obstacle-brake-setup.json`, a new
 extension name/title, and an existing output parent. Preview before creating.
 See [authoring and loading](../../references/workflow-extension-creation.md#bundling-an-authored-robot-environment).
+
+The [November trial files](https://github.com/KappyDays/omniverse-kit-mcp/tree/323c7940f00aa2211b44ff3e10f94591435c0565/docs/artifacts/logistics-workflow-2026-11-09)
+include earlier controllers, intermediate USD layers and diagnostic scripts.
+Paths marked `local` refer to evidence kept on the validation machine.
+For the current transfer example, use the [environment guard](#changed-environment-guard--verified-2026-11-12).
 
 ## Independent navigation panel — verified 2026-11-12
 
@@ -26,10 +31,10 @@ loaded runtime and both exported results. No new public MCP tool was added.
 | Final linear / angular speed | 0 / 0 | 0 / 0 |
 | Verified rest interval | 0.1167 s | 0.1167 s |
 
-The [parent recomputation](navigation-workflow/parent-verification.json)
+The parent recomputation (local `navigation-workflow/parent-verification.json`)
 reconstructed every envelope from raw rigid-body poses and checked route
-clearance independently. [Layout A](navigation-workflow/case-a/final.png) and
-[layout B](navigation-workflow/case-b/final.png) final images were inspected.
+clearance independently. Layout A (local `navigation-workflow/case-a/final.png`) and
+layout B (local `navigation-workflow/case-b/final.png`) final images were inspected.
 `case-a/` and `case-b/` retain raw traces, UI exports, unchanged Preview layers
 and actual PAUSE observations. Task completion preceded the queued PAUSE; both
 snapshots remain distinct and no STOP-reset pose was used for acceptance.
@@ -38,32 +43,32 @@ remote NVIDIA asset references available. `setup.usda` is the unchanged common
 input, before the second layout's placement and reporting setup.
 
 The retained
-[diagnostics and hash manifest](navigation-workflow/retention-manifest.json)
+diagnostics and hash manifest (local `navigation-workflow/retention-manifest.json`)
 separate two setup-helper failures from actual product observations.
-The [first Preview failure](navigation-workflow/diagnostics/nav-volume/summary.json)
+The first Preview failure (local `navigation-workflow/diagnostics/nav-volume/summary.json`)
 identified nonphysical NavMesh controls being measured as unsupported geometry.
-After that fix, [measured Preview](navigation-workflow/diagnostics/clearance/preview.json)
+After that fix, measured Preview (local `navigation-workflow/diagnostics/clearance/preview.json`)
 correctly refused an SDK path with 0.285253 m minimum center distance against
 0.313473 m required. Neither attempt performed physical Run or Export.
 
 The current template distinguishes control volumes and makes up to three
 increasing-radius queries, checking each against the unchanged measured margin.
 An SDK NumPy-scalar rejection was reproduced and fixed at the runtime boundary;
-the [failed Run](navigation-workflow/diagnostics/sdk-scalars/summary.json) remains
+the failed Run (local `navigation-workflow/diagnostics/sdk-scalars/summary.json`) remains
 separate from accepted evidence. Dynamic obstacles, ramps and other
 robots are not proved by these two static flat Jetbot layouts. Kit was retained
 healthy with no Stage or owned active resources; temporary workspace config was
 restored. The selected full-test/build/audit
-[check result](navigation-workflow/checks/quality-remaining-fixed.json) passed,
-but the [full quality attempt](navigation-workflow/checks/quality-result.json)
+check result (local `navigation-workflow/checks/quality-remaining-fixed.json`) passed,
+but the full quality attempt (local `navigation-workflow/checks/quality-result.json`)
 failed Ruff on retained historical helper files. Neither failure was hidden by
 relaxing validation. Source hashes and redaction provenance accompany the reports.
 
 ### Cancel and changed-scene guards — verified 2026-11-12
 
 The unchanged package then passed two additional actual UI runs on the same Kit:
-[Cancel](navigation-workflow/guards/cancel/final.png) and a
-[PalletA move during motion](navigation-workflow/guards/stale-scene/final.png).
+Cancel (local `navigation-workflow/guards/cancel/final.png`) and a
+PalletA move during motion (local `navigation-workflow/guards/stale-scene/final.png`).
 Both exported partial results with the expected `canceled` / `failed` status.
 Independent reconstruction checked 1,046 / 542 physics samples, zero obstacle
 contacts and minimum conservative gaps of 0.24009 / 0.24090 m. Each preserved time
@@ -74,10 +79,10 @@ quantized, and Cancel click-to-stop latency was not independently measured.
 
 Both cases retain about 0.124 m/s residual linear velocity. They prove bounded
 simulation pause, not physical braking, arrival or dynamic obstacle avoidance.
-See the [native summary](navigation-workflow/guards/summary.json),
-[parent recomputation](navigation-workflow/guards/parent-verification.json),
+See the native summary (local `navigation-workflow/guards/summary.json`),
+parent recomputation (local `navigation-workflow/guards/parent-verification.json`),
 [portable verifier](navigation-workflow/verify_guards.py) and
-[provenance manifest](navigation-workflow/guards/retention-manifest.json).
+provenance manifest (local `navigation-workflow/guards/retention-manifest.json`).
 The verifier accepts the `guards` directory as its argument and imports no Kit or
 product implementation. Both final images were inspected.
 
@@ -106,19 +111,19 @@ The product's base-link readback matched independent rigid-body velocity in all
 2,278 samples. The parent rebuilt every envelope from observed pose and checked
 the full route distance lower bound independently (0.3692 m versus 0.3135 m).
 
-Use [native result](physical-detour/accepted/result.json),
-[parent verification](physical-detour/parent-verification.json),
-[raw physics/contact trace](physical-detour/accepted/trajectory-contact.json),
-[native scenario evidence](physical-detour/accepted/run-evidence.json),
-[final inspected overview](physical-detour/accepted/final-overview.png) and
-[source/redaction manifest](physical-detour/retention-manifest.json).
+Use native result (local `physical-detour/accepted/result.json`),
+parent verification (local `physical-detour/parent-verification.json`),
+raw physics/contact trace (local `physical-detour/accepted/trajectory-contact.json`),
+native scenario evidence (local `physical-detour/accepted/run-evidence.json`),
+final inspected overview (local `physical-detour/accepted/final-overview.png`) and
+source/redaction manifest (local `physical-detour/retention-manifest.json`).
 The auxiliary arrival image is an overview, not a closeup: the canonical capture
 selected the active evidence viewport. The primary capture explicitly selected
 that viewport and completed before STOP. All final acceptance images were inspected.
 
-The [failed diagnostic lineage](physical-detour/diagnostic-lineage.json) keeps
+The failed diagnostic lineage (local `physical-detour/diagnostic-lineage.json`) keeps
 failed runs distinct. Include-volume detection, path lookahead and premature
-arrival reporting were fixed. A [read-only SDK comparison](physical-detour/readback-diagnostic/comparison-summary.json)
+arrival reporting were fixed. A read-only SDK comparison (local `physical-detour/readback-diagnostic/comparison-summary.json`)
 reproduced stale articulation-root velocity on a sleeping body across NumPy and
 Warp; link velocities agreed with the rigid-body view. The product now uses its
 existing base-link tensor view and writes zero targets once without reawakening
@@ -157,10 +162,10 @@ from 26 to 14; the next environment update failed with the exact property path
 within 0.047 s, with zero post-edit robot commands. This expected failed run is
 not a successful transfer. Preview/Run/Cancel/Export and recipe inputs are unchanged.
 
-[Parent verification](fr3-manipulation/environment-edit-guard/parent-verification.json),
-[UI Export](fr3-manipulation/environment-edit-guard/purpose-ui-export.json),
-[inspected image](fr3-manipulation/environment-edit-guard/acceptance-scene.png) and
-[manifest](fr3-manipulation/environment-edit-guard/retention-manifest.json) retain
+Parent verification (local `fr3-manipulation/environment-edit-guard/parent-verification.json`),
+UI Export (local `fr3-manipulation/environment-edit-guard/purpose-ui-export.json`),
+inspected image (local `fr3-manipulation/environment-edit-guard/acceptance-scene.png`) and
+manifest (local `fr3-manipulation/environment-edit-guard/retention-manifest.json`) retain
 native checks and source identity. Resources, original root/session/purpose and
 camera were restored; Stage closed unsaved and final Kit inventory was zero.
 The source/ZIP/export verifier passed. Other edits have offline coverage only;
@@ -178,9 +183,9 @@ contact, with cancellation completion bounded by 0.015 s. Deactivation retained
 cancellations, resource release, stable paused states and actual Window
 visibility (true after Cancel, false after deactivation) passed.
 
-The [parent review](fr3-manipulation/lifecycle-followup/recovery-2026-11-12/parent-verification.json)
+The parent review (local `fr3-manipulation/lifecycle-followup/recovery-2026-11-12/parent-verification.json`)
 independently recomputes physical/timing evidence and layer restoration. The
-[61-payload manifest](fr3-manipulation/lifecycle-followup/recovery-2026-11-12/retention-manifest.json)
+61-payload manifest (local `fr3-manipulation/lifecycle-followup/recovery-2026-11-12/retention-manifest.json`)
 retains source identity, actual UI exports, native responses and all three
 inspected final images. The worker's 35 checks passed; final Stage closed
 unsaved and native Kit inventory was zero. Workspace configuration was restored.
@@ -204,12 +209,12 @@ observer resources, and left no matching pending task; its measured completion
 upper bound was 0.735 s. Window visibility was null in this earlier run;
 the recovery above supplies the missing lifecycle evidence.
 
-Use the [editable extension](fr3-manipulation/environment-controller/omni.mycompany.fr3_transfer_workflow/README.md)
-or [ZIP](fr3-manipulation/environment-controller/fr3-transfer.zip).
-The [parent verification](fr3-manipulation/environment-controller/parent-verification.json),
-[physical export](fr3-manipulation/environment-controller/result.json),
-[inspected image](fr3-manipulation/environment-controller/result.png) and
-[retention manifest](fr3-manipulation/environment-controller/retention-manifest.json)
+Use the [archived editable extension](https://github.com/KappyDays/omniverse-kit-mcp/blob/323c7940f00aa2211b44ff3e10f94591435c0565/docs/artifacts/logistics-workflow-2026-11-09/fr3-manipulation/environment-controller/omni.mycompany.fr3_transfer_workflow/README.md)
+or [archived ZIP](https://github.com/KappyDays/omniverse-kit-mcp/blob/323c7940f00aa2211b44ff3e10f94591435c0565/docs/artifacts/logistics-workflow-2026-11-09/fr3-manipulation/environment-controller/fr3-transfer.zip).
+The parent verification (local `fr3-manipulation/environment-controller/parent-verification.json`),
+physical export (local `fr3-manipulation/environment-controller/result.json`),
+inspected image (local `fr3-manipulation/environment-controller/result.png`) and
+retention manifest (local `fr3-manipulation/environment-controller/retention-manifest.json`)
 preserve checks, identities and limits. The final ZIP has only README/generation
 metadata changes from the separately retained native-tested ZIP. Camera state
 was restored, the owned Stage closed unsaved, Kit stopped and workspace config
@@ -221,7 +226,7 @@ and latest stable runtime remain unverified.
 ### Independent extension — single transfer verified 2026-11-11
 
 The experimental `manipulation` generator now accepts the
-[transfer recipe](fr3-manipulation/transfer-recipe.json) for the retained
+transfer recipe (local `fr3-manipulation/transfer-recipe.json`) for the retained
 [prepared scene](fr3-manipulation/preflight/prepared-unplaced-scene.usda).
 It provides Preview / Run / Cancel / Export and calls Kit SDK directly, using
 the shared placement, grasp measurement and contact-observation cores without
@@ -230,19 +235,19 @@ restoration, one physical Run and UI Export passed on Isaac 6.2.0-rc.14 / Kit
 110.4.0. The parent independently checked all 3,600 samples over 60.000 s:
 0.3990 m displacement, 0.2623 m lift, 8.724 N peak contact, 0.00223 m tensor
 target error and zero final speed. The reported final bbox error was 0.00225 m.
-See the [full export](fr3-manipulation/extension-verified/result.json),
-[inspected final image](fr3-manipulation/extension-verified/result.png),
-[parent verification and limits](fr3-manipulation/extension-verified/parent-verification.json),
-and [editable extension](fr3-manipulation/extension-verified/omni.mycompany.fr3_transfer_workflow/README.md).
-The [ZIP](fr3-manipulation/extension-verified/fr3-transfer.zip), runtime and export
+See the full export (local `fr3-manipulation/extension-verified/result.json`),
+inspected final image (local `fr3-manipulation/extension-verified/result.png`),
+parent verification and limits (local `fr3-manipulation/extension-verified/parent-verification.json`),
+and [archived editable extension](https://github.com/KappyDays/omniverse-kit-mcp/blob/323c7940f00aa2211b44ff3e10f94591435c0565/docs/artifacts/logistics-workflow-2026-11-09/fr3-manipulation/extension-verified/omni.mycompany.fr3_transfer_workflow/README.md).
+The [archived ZIP](https://github.com/KappyDays/omniverse-kit-mcp/blob/323c7940f00aa2211b44ff3e10f94591435c0565/docs/artifacts/logistics-workflow-2026-11-09/fr3-manipulation/extension-verified/fr3-transfer.zip), runtime and export
 identities match. Camera restoration, observer release, extension/path removal,
 Stage close unsaved and final native inventory zero have retained responses.
 The workspace configuration was restored byte-for-byte afterward.
 An invalid Export action was corrected without replaying motion; both responses
 are retained. Startup/inertia/TGS/material and Stage-close scale/type/reference
-warnings remain. A later [cancellation follow-up](fr3-manipulation/cancellation-evidence/parent-verification.json)
+warnings remain. A later cancellation follow-up (local `fr3-manipulation/cancellation-evidence/parent-verification.json`)
 verified actual UI Cancel and fixed the disposed-panel exception during active
-extension shutdown. The [revised ZIP](fr3-manipulation/cancellation-evidence/fr3-transfer.zip)
+extension shutdown. The [archived revised ZIP](https://github.com/KappyDays/omniverse-kit-mcp/blob/323c7940f00aa2211b44ff3e10f94591435c0565/docs/artifacts/logistics-workflow-2026-11-09/fr3-manipulation/cancellation-evidence/fr3-transfer.zip)
 changes only the status guard and generation manifest; physical runtime and
 recipe are unchanged. Both cancellation paths preserved partial samples and
 released observers. That earlier package did not verify the ten-second shutdown
@@ -269,10 +274,10 @@ Plan, dry-run and live each rejected an invalid camera recipe before execution.
 The parent recomputed all 3,600 physical samples: **9.382 N** peak contact force,
 **399.071 mm** directional displacement, **262.328 mm** maximum lateral drift
 and **0 m/s** final speed. The physical fixture and criteria were unchanged.
-The [inspected image](fr3-manipulation/camera-workflow-verified/precleanup-result.png),
-[report](fr3-manipulation/camera-workflow-verified/scenario-last-report.json),
-[negative checks](fr3-manipulation/camera-workflow-verified/negative-preflight.json)
-and [parent verification](fr3-manipulation/camera-workflow-verified/parent-verification.json)
+The inspected image (local `fr3-manipulation/camera-workflow-verified/precleanup-result.png`),
+report (local `fr3-manipulation/camera-workflow-verified/scenario-last-report.json`),
+negative checks (local `fr3-manipulation/camera-workflow-verified/negative-preflight.json`)
+and parent verification (local `fr3-manipulation/camera-workflow-verified/parent-verification.json`)
 retain the result with 21 payload hashes. All 137 frozen source hashes matched;
 the executed recipe is byte-identical to the current canonical scenario.
 
@@ -301,14 +306,14 @@ completed physical grasp/lift/place with no kinematic carry. Peak contact force
 was **9.382 N**, directional displacement **399.071 mm**, final placement error
 **2.219 mm**, and final speed **0 m/s**. The parent independently recalculated
 the observer verdict from all 3,600 samples and inspected the actual
-[precleanup image](fr3-manipulation/auto-grasp-verified/precleanup-result.png).
+precleanup image (local `fr3-manipulation/auto-grasp-verified/precleanup-result.png`).
 
-The [selection diagnostics](fr3-manipulation/auto-grasp-verified/grasp-clearance.json)
+The selection diagnostics (local `fr3-manipulation/auto-grasp-verified/grasp-clearance.json`)
 report 5.303 mm static palm clearance and about 3.888 mm opening clearance on
 each side. This is geometry-based selection, not a fixed universal 4 mm offset.
-The full [observer](fr3-manipulation/auto-grasp-verified/observer-job.json),
-[scenario report](fr3-manipulation/auto-grasp-verified/scenario-last-report.json),
-and [parent verification](fr3-manipulation/auto-grasp-verified/parent-verification.json)
+The full observer (local `fr3-manipulation/auto-grasp-verified/observer-job.json`),
+scenario report (local `fr3-manipulation/auto-grasp-verified/scenario-last-report.json`),
+and parent verification (local `fr3-manipulation/auto-grasp-verified/parent-verification.json`)
 are retained with 17 payload hashes. Camera restoration, subscription/log closure,
 Stage close unsaved, owned Kit shutdown and 136 frozen source hashes passed.
 The workspace configuration was restored byte-exact after the worker finished.
@@ -347,9 +352,9 @@ hints and double scaling; the scene itself is unchanged.
 The 60-second observer passed all unchanged criteria. The independent 15-second
 probe agrees across 865 aligned samples, with zero loaded palm-contact force
 and minimum reported palm separation 2.43 mm in that window. See the
-[full proof](fr3-manipulation/grasp-clearance-verified/terminal-summary.json) and
-[measured geometry](fr3-manipulation/grasp-clearance-verified/grasp-geometry.json).
-The inspected [precleanup image](fr3-manipulation/grasp-clearance-verified/precleanup-result.png)
+full proof (local `fr3-manipulation/grasp-clearance-verified/terminal-summary.json`) and
+measured geometry (local `fr3-manipulation/grasp-clearance-verified/grasp-geometry.json`).
+The inspected precleanup image (local `fr3-manipulation/grasp-clearance-verified/precleanup-result.png`)
 shows the actual released prop at its target. An explicit camera prepared before
 the run replaced automatic framing; no failed pose was reconstructed.
 
@@ -362,7 +367,7 @@ The older failures below remain separate diagnostic evidence.
 
 ### Initial-lift contact diagnosis
 
-The [matching-runtime diagnostic](fr3-manipulation/lift-contact-verified/terminal-summary.json)
+The matching-runtime diagnostic (local `fr3-manipulation/lift-contact-verified/terminal-summary.json`)
 completed one unchanged 3 N replay on Isaac 6.2.0-rc.14 / Kit 110.4.0.
 The independent probe and product observer agree across 865 aligned samples
 (maximum force difference 1.42e-14 N; positions/velocities identical).
@@ -371,7 +376,7 @@ and the right finger 1.200 N. Ground contact simultaneously contributes 63.700 N
 the object and hand are moving downward. Runtime first-finger maxForce is 3 N.
 This localizes the peak to hand compression against the ground, not a missing
 drive setting or duplicated observer sum. Raw contacts, runtime values and
-interpretation limits are in the [analysis](fr3-manipulation/lift-contact-verified/contact-analysis.json).
+interpretation limits are in the analysis (local `fr3-manipulation/lift-contact-verified/contact-analysis.json`).
 
 That baseline physical verdict was **failed** despite 2.175 mm placement error.
 It motivated the measured grasp-height correction above; force values and the
@@ -380,7 +385,7 @@ The inspected image shows the post-stop reset, not an accepted transfer.
 Camera restoration, source/input hashes and owned-resource cleanup passed;
 Stage closed unsaved, Kit stopped, final inventory zero. Parent restored config.
 
-An earlier [runtime mismatch](fr3-manipulation/lift-runtime-mismatch/terminal-result.json)
+An earlier runtime mismatch (local `fr3-manipulation/lift-runtime-mismatch/terminal-result.json`)
 opened 6.0 because the parent omitted app-path overrides. It performed zero
 motion, then closed. Its camera-restoration check failed before owned Stage
 closure; the corrected helper writes into the session layer and now passes.
@@ -394,7 +399,7 @@ therefore changes only the first finger drive maximum force from 100 N to 10 N
 for the same 0.05 kg real prop. This is a hypothesis test, not a new product
 default; all physical acceptance criteria and the generic timing stay unchanged.
 
-The [first attempt](fr3-manipulation/force-action-refusal/terminal-result.json)
+The first attempt (local `fr3-manipulation/force-action-refusal/terminal-result.json`)
 performed **zero motion trials**. The parent authored `simulation.set_property`
 instead of the supported `simulation.stage_set_property`. Plan and dry-run
 accepted the typo, then execution refused it before the force write or Play.
@@ -413,7 +418,7 @@ passed route validation, Ruff and mypy passed, and docs/prompt checks passed 31.
 Catalog regeneration updated the two existing tool descriptions; the subsequent
 sync passed 54 tests with exit 0.
 
-The [fresh native proof](fr3-manipulation/force-10n-verified/terminal-result.json)
+The fresh native proof (local `fr3-manipulation/force-10n-verified/terminal-result.json`)
 confirmed all three early-refusal paths before Kit launch. The fixture's actual
 step name is `limit_gripper_force`; the dispatch's `bad_force_write` label was
 incorrect. The corrected 10 N motion trial completed and passed placement, with
@@ -428,7 +433,7 @@ resources closed and inventory ended at zero. Parent restored config byte-exact
 and inspected the reset overview. No precleanup motion-result image was produced
 because the force assertion failed.
 
-The [3 N comparison](fr3-manipulation/force-3n-verified/terminal-result.json)
+The 3 N comparison (local `fr3-manipulation/force-3n-verified/terminal-result.json`)
 also completed 60 seconds/3,600 samples and failed only force: **65.5181 N > 50 N**.
 Final target error was 2.17 mm, lift/drift 0.261 m, displacement 0.399 m, final
 speed zero. Peak force again occurred at initial lift (timeline 6.66667 s).
@@ -445,7 +450,7 @@ extension packaging remain open. Controller defaults and asset geometry are unch
 
 ### Grasp diagnosis and longer observation
 
-The [bounded diagnosis](fr3-manipulation/grasp-diagnosis/terminal-result.json)
+The bounded diagnosis (local `fr3-manipulation/grasp-diagnosis/terminal-result.json`)
 adds 953 independent PhysX pose/joint samples. Base translation changed by at most
 1.12e-8 m, ruling out base drift for this failure. Measured inner fingertip opening
 is 79.96 mm against the actual 72.10 mm prop; arm tracking deteriorates during
@@ -468,7 +473,7 @@ checks passed 190 tests, Python/JSON schema sync passed one test, catalog sync
 passed 54 tests and Ruff passed. An initial dry-run caught unchanged scenario-schema
 limits; both schemas were corrected before the successful compile.
 
-The [next trial](fr3-manipulation/timing-transport-failure/terminal-result.json)
+The next trial (local `fr3-manipulation/timing-transport-failure/terminal-result.json`)
 accepted the longer observer but lost the controller response after 30.021 wall
 seconds. Its 1,171 retained samples cover 19.5167 simulation seconds and include
 422.038 N peak force, exceeding the unchanged 50 N limit. This partial run proves
@@ -485,7 +490,7 @@ action before explicit retry. No new tool/input or automatic retry was added.
 Client/robot checks passed 105 tests, Ruff and client mypy passed, catalog sync
 passed 54 tests and documentation/prompt checks passed 31.
 
-The [fresh native trial](fr3-manipulation/timing-transport-verified/terminal-result.json)
+The fresh native trial (local `fr3-manipulation/timing-transport-verified/terminal-result.json`)
 verified a complete controller response after **59.000 wall seconds**, with 2,288
 steps and 10 event traces. The observer retained 2,291 samples over **38.1833
 simulation seconds**, beyond its former limit. It was canceled after physical
@@ -496,7 +501,7 @@ final speed zero and projected displacement 0.309240 m. Closing event 3 first
 violated force; lift event 4 contained peak force and the first drift violation.
 No controller default or physical acceptance criterion was changed.
 
-Parent inspected the [post-Stop overview](fr3-manipulation/timing-transport-verified/post-stop-reset-overview.png).
+Parent inspected the post-Stop overview (local `fr3-manipulation/timing-transport-verified/post-stop-reset-overview.png`).
 Camera restored exactly, inputs and all 134 frozen source hashes matched, jobs,
 subscriptions and controller coroutines cleared, capture closed and the owned
 Stage closed unsaved. Kit inventory ended at zero and parent restored the original
@@ -528,7 +533,7 @@ automatically include a bounded controller trace: event timestamps, object/link
 poses and measured/commanded gripper positions. No new MCP tool or required input
 was added. These changes expose failure evidence, not successful physical transfer.
 
-The [first verification](fr3-manipulation/failure-evidence-first/handoff.json)
+The first verification (local `fr3-manipulation/failure-evidence-first/handoff.json`)
 retained 920 canceled samples, but command telemetry was empty because flattening
 full articulation actions removed untouched DOF slots. Preserving those slots and
 sparse index ordering fixed the diagnostic mapping without changing robot commands.
@@ -536,7 +541,7 @@ That trial's exact camera-restoration check failed; its owned Stage closed unsav
 with original inputs unchanged. Its below-floor capture was rejected; only the
 corrected post-Stop baseline image is retained.
 
-The [fresh verification](fr3-manipulation/failure-evidence-verified/verification-summary.json)
+The fresh verification (local `fr3-manipulation/failure-evidence-verified/verification-summary.json`)
 passed failure-evidence acceptance: 10 bounded events, actual close [0, 0] and open
 approximately [0.05, 0.05], and 921 native canceled samples. The physical task still
 failed after 917 steps, with 0.807009 m final target error against 0.05 m tolerance.
@@ -546,7 +551,7 @@ The measured 0.04 m finger limits differ from the 0.05 m opening command, but th
 is not an established cause of grasp loss. The next physical investigation is grasp
 geometry and controller timing; no thresholds or assets were changed for a pass.
 
-The parent inspected the [final image](fr3-manipulation/failure-evidence-verified/post-stop-baseline-overview.png):
+The parent inspected the final image (local `fr3-manipulation/failure-evidence-verified/post-stop-baseline-overview.png`):
 it shows the restored post-Stop scene, not the failed moving pose. Camera attributes,
 path and matrix restored exactly. Observation task/handles cleared, capture and
 owned Stage closed, Kit stopped with inventory zero. All 134 frozen source hashes
@@ -578,18 +583,18 @@ adds measured placement and a physical grasp/lift/place trial for the official
 72.098 mm Rubik asset in the preserved logistics scene. Native physical acceptance
 failed at final placement; do not treat this example as a successful manipulation demo.
 
-[Preparation evidence](fr3-manipulation/preflight/result.json) retains the actual
+Preparation evidence (local `fr3-manipulation/preflight/result.json`) retains the actual
 FR3/Rubik sources, geometry and physics setup. The initial scene is intentionally
 unplaced and must not be played before the scenario's placement gate. Its two
 blockers led to an exposed FR3 selector and an explicit bounded obstacle point
 budget. The default remains 2,000,000; a larger budget does not relax clearance.
 
-The [first native trial](fr3-manipulation/first-trial/result.json) passed unit and
+The first native trial (local `fr3-manipulation/first-trial/result.json`) passed unit and
 empty-object refusal without authoring, and complete automatic placement with
 2,009,108 mesh points at a 4-million budget. Preview/apply fingerprints matched;
 only a proven camera display helper was excluded. It stopped before controller
 steps because the shared resolver imported the disabled Franka example extension
-even for FR3. The [inspected failure image](fr3-manipulation/first-trial/failed-trial-overview.png)
+even for FR3. The inspected failure image (local `fr3-manipulation/first-trial/failed-trial-overview.png`)
 shows the real prop placed clear of the robot; it does not show a completed transfer.
 The canceled observer's native result was null. Recovered closure samples are
 diagnostic only, with zero lift/contact/advancement. Native subscriptions were
@@ -598,20 +603,20 @@ released, no jobs remained active, and owned Stage/Kit closed with inventory zer
 The revised resolver selects the generic manipulator controller for FR3 and
 reports the actual controller class. Direct physical requests no longer retry
 automatically after an uncertain error or timeout. Focused regression checks
-passed 51 tests and Ruff. The [fresh physical trial](fr3-manipulation/physical-trial/result.json)
+passed 51 tests and Ruff. The fresh physical trial (local `fr3-manipulation/physical-trial/result.json`)
 resolved the import failure with Franka examples still disabled. It made one
 attempt, completed 917 controller steps and lifted the actual prop 0.249805 m,
 but missed the target by 0.807009 m against the unchanged 0.05 m tolerance.
 The scenario correctly failed and completed cleanup without errors.
 
-The [921 recovered diagnostic samples](fr3-manipulation/physical-trial/recovered-observer-diagnostic-only.json)
+The 921 recovered diagnostic samples (local `fr3-manipulation/physical-trial/recovered-observer-diagnostic-only.json`)
 are explicitly not native success evidence: canceled job output was null.
-[Diagnostic analysis](fr3-manipulation/physical-trial/independent-diagnostic-analysis.json)
+Diagnostic analysis (local `fr3-manipulation/physical-trial/independent-diagnostic-analysis.json`)
 places first contact at 5.50 s, peak contact force 433.29 N at 5.87 s, lateral
 violation at 6.03 s and return near floor height at 6.53 s. These exceed the
 unchanged force/drift limits. Later actor contact suggests a second interaction,
 but missing controller-event/finger-pose telemetry prevents a causal conclusion.
-The [inspected image](fr3-manipulation/physical-trial/post-cleanup-diagnostic.png)
+The inspected image (local `fr3-manipulation/physical-trial/post-cleanup-diagnostic.png`)
 shows the post-Stop baseline, not the failed moving pose. Next development is
 bounded failure telemetry and native canceled-result retention before another
 physical trial; no threshold relaxation or asset resizing is justified.
@@ -657,8 +662,8 @@ now runs measured preview/apply, initialized native overlap inspection, observer
 readiness, differential-wheel motion and the physical success verdict in one
 native MCP validation. A failed mandatory gate prevents downstream motion.
 Fresh Isaac **6.2.0-rc.14 / Kit 110.4.0** passed this bounded acceptance; this is
-not a stable-release qualification. See [acceptance and hashes](workflow-chain/acceptance.json),
-[normal report](workflow-chain/normal-live.json) and [controlled rejection](workflow-chain/rejection-live.json).
+not a stable-release qualification. See acceptance and hashes (local `workflow-chain/acceptance.json`),
+normal report (local `workflow-chain/normal-live.json`) and controlled rejection (local `workflow-chain/rejection-live.json`).
 
 The normal run passed all 21 steps, including cleanup. Preview/apply fingerprints
 matched, automatic obstacle discovery was complete with no user exclusions,
@@ -666,8 +671,8 @@ native overlap was false, and the observer was running before wheel drive.
 The real Jetbot pushed the KLT Bin **0.338969 m** along +X, with **0.001023 m**
 maximum lateral drift, **4.780055 N** peak contact force and **0 m/s** final speed.
 All 1,200 samples, including 359 contact steps, remain in the
-[native observation](workflow-chain/observer-job-raw.json). Parent
-[recalculation](workflow-chain/independent-checks.json) agrees with its aggregates;
+native observation (local `workflow-chain/observer-job-raw.json`). Parent
+recalculation (local `workflow-chain/independent-checks.json`) agrees with its aggregates;
 this is independent arithmetic over the same telemetry, not another sensor.
 
 The [rejection variant](workflow-chain/logistics_overlap_rejection.yaml) changes
@@ -677,9 +682,9 @@ and failed exactly at the overlap gate. Neither observation nor drive started;
 cleanup had zero failures. The unchanged normal scenario then passed from a
 pristine owned baseline. Plan, dry-run and live inputs match in each case.
 
-Parent and worker inspected the [physical-result image](workflow-chain/normal-scenario.png),
-[rejection image](workflow-chain/rejection-final.png) and
-[restored baseline](workflow-chain/final-camera-restored.png). The Bin partly
+Parent and worker inspected the physical-result image (local `workflow-chain/normal-scenario.png`),
+rejection image (local `workflow-chain/rejection-final.png`) and
+restored baseline (local `workflow-chain/final-camera-restored.png`). The Bin partly
 occludes Jetbot in the physical-result view; the clear restored view shows the
 baseline, not the pushed pose. Camera/session restoration, capture and Stage
 closure, completed jobs, absent observer callbacks/coroutine frames and owned
@@ -687,7 +692,7 @@ Kit shutdown passed. Final process inventory was zero; all 133 product sources
 and both prepared scenarios stayed unchanged. Workspace config was restored
 byte-exact. Both scoped log windows were empty; the native log had 17 warnings
 and no errors/fatals. Read-only inspection and camera-layer helper corrections
-are disclosed in [assertions](workflow-chain/assertions.json).
+are disclosed in assertions (local `workflow-chain/assertions.json`).
 
 This proves this real-asset workflow and failure path. Arbitrary Mesh subjects,
 swept-path safety, other robot controllers and general manipulation remain
@@ -698,16 +703,16 @@ unverified. Source owners, regression checks and next work remain in the
 
 `physics_overlap_report` now exposes the native inspection directly through MCP
 and the read-only `physics.overlap_report` scenario action. Fresh Isaac 6.2 / Kit
-110.4 [acceptance](native-overlap/summary.json) passed on the actual Bin and Pallet:
+110.4 acceptance (local `native-overlap/summary.json`) passed on the actual Bin and Pallet:
 the separated baseline returned no overlap, while controlled intersection
 returned six selected collider pairs, matching independent native queries.
 Before Play and five incomplete cases returned no verdict: missing target,
 no-collider target, callback overflow, Mesh subject and disabled collider.
-Every tested query preserved root/session bytes. See [assertions](native-overlap/assertions.json)
-and [source/payload identity](native-overlap/acceptance.json).
+Every tested query preserved root/session bytes. See assertions (local `native-overlap/assertions.json`)
+and source/payload identity (local `native-overlap/acceptance.json`).
 
 The first implementation stalled in the Pallet Mesh `overlap_shape` call; the
-[failed run](native-overlap/initial-failure.json), [diagnostic markers](native-overlap/diagnostic-markers.json)
+failed run (local `native-overlap/initial-failure.json`), diagnostic markers (local `native-overlap/diagnostic-markers.json`)
 and [stack](native-overlap/diagnostic-stacks.txt) are retained separately. The fix
 refuses Mesh subjects before native work and checks target presence with a world
 AABB query. Only subject-shape hits contribute overlap pairs; the target box is
@@ -715,8 +720,8 @@ not substituted for collision geometry in that verdict. Static presence does not
 prove exact native shape/pose identity, and no motion-safety/contact-force claim
 follows. The recipe documents the [supported scope](../../references/mcp-workflow-recipes.md#inspect-native-collider-overlap).
 
-The final [detail image](native-overlap/restored-detail.png) and
-[overview](native-overlap/restored-overview.png) were inspected by both worker and
+The final detail image (local `native-overlap/restored-detail.png`) and
+overview (local `native-overlap/restored-overview.png`) were inspected by both worker and
 parent. Actual Bin, Pallet and Jetbot are visibly separated on the restored grid.
 Layers/camera were restored, capture and Stage closed, owned Kit stopped, inventory
 zero and all ten source hashes unchanged. The temporary workspace configuration
@@ -734,12 +739,12 @@ bounds, whose authored extents were about 100 times too large, without editing
 the original asset. The same reader serves direct measurement, placement and
 automatic obstacle discovery, including ordinary and point instances.
 
-Native Composer Kit 110.1.2 [acceptance](geometry-measurements/result.json) passed:
+Native Composer Kit 110.1.2 acceptance (local `geometry-measurements/result.json`) passed:
 individual colliders agreed with independent Cube-corner calculations within
 3.4e-9 m; the visible Bin root matched exactly; transformed ordinary/masked point
 instances agreed within 4.1e-11 m. Query layers and original extents stayed intact.
 The first aggregate oracle incorrectly included hidden colliders; its
-[failed comparison](geometry-measurements/initial-oracle-failure.json) remains
+failed comparison (local `geometry-measurements/initial-oracle-failure.json`) remains
 separate. The corrected oracle follows the already documented visibility filter,
 with unchanged product source and 1e-6 m tolerance.
 
@@ -748,10 +753,10 @@ authoring. The Bin's support gap is 0.002 m and its nearest Pallet AABB clearanc
 is 0.289896 m. Only the owned Bin translation changed; original geometry,
 materials, schemas and source arcs remained intact. Save/reopen passed.
 Use the [saved scene](geometry-measurements/accepted-scene.usda),
-[independent checks](geometry-measurements/independent-checks.json),
-[native responses](geometry-measurements/native-responses.json),
-[overview](geometry-measurements/placement-overview.png) and
-[close image](geometry-measurements/final-accepted-detail.png). Both images were
+independent checks (local `geometry-measurements/independent-checks.json`),
+native responses (local `geometry-measurements/native-responses.json`),
+overview (local `geometry-measurements/placement-overview.png`) and
+close image (local `geometry-measurements/final-accepted-detail.png`). Both images were
 inspected by worker and parent. The provenance-verified Kit camera display helper
 was the sole explicit obstacle exclusion; actual robot geometry stayed included.
 
@@ -759,7 +764,7 @@ Final camera/session restoration, capture/Stage closure and owned Kit shutdown
 passed, with inventory zero and no reload. There were no error lines; startup
 and diagnostic-fixture USD/Fabric warnings are retained. The existing mute setting
 hid the detailed USD warning; fixture measurements passed but no renderer-support
-claim follows. The [manifest](geometry-measurements/acceptance.json) records source
+claim follows. The manifest (local `geometry-measurements/acceptance.json`) records source
 and payload identity plus 2,620 regression passes, 15 skips, Ruff/mypy and 54 MCP
 synchronization checks. Direct subtree queries exclude hidden descendants;
 automatic obstacle discovery includes hidden geometry. These are bounded,
@@ -774,8 +779,8 @@ above supplies the subsequent, separately scoped native acceptance.
 The [prepared scene](collider-preparation/prepared-baseline.usda) adds enabled
 static triangle collision to the existing Pallet mesh, preserving its geometry,
 materials and body properties. It retains the actual Jetbot and KLT Bin assets.
-See [acceptance and payload hashes](collider-preparation/acceptance.json) and
-[inspected final image](collider-preparation/final-baseline.png).
+See acceptance and payload hashes (local `collider-preparation/acceptance.json`) and
+inspected final image (local `collider-preparation/final-baseline.png`).
 
 The upgraded `physics_apply_collider` passed Xform/dynamic-triangle/invalid-input
 refusals, all three legacy alias mappings, disabled-collider re-enable, and Play
@@ -831,16 +836,16 @@ Save/reopen preserved pose and references. Both final images were inspected by
 worker and parent. Unloaded-Pallet and stale-preview rejection also passed.
 
 Use the [saved scene](automatic-placement/accepted-auto-placement.usda),
-[request/results](automatic-placement/result.json),
-[native responses](automatic-placement/native-responses.json),
-[reopened image](automatic-placement/reopened-placement-final.png) and
-[hash manifest](automatic-placement/acceptance.json). The preview recipe is
+request/results (local `automatic-placement/result.json`),
+native responses (local `automatic-placement/native-responses.json`),
+reopened image (local `automatic-placement/reopened-placement-final.png`) and
+hash manifest (local `automatic-placement/acceptance.json`). The preview recipe is
 [`logistics_auto_placement.yaml`](../../../scenarios/smoke/logistics_auto_placement.yaml).
 One explicit exclusion is essential to this evidence: the provenance-checked
 Kit camera display helper, defined in the session layer from Kit's camera model
 with no physics APIs. Actual robot housing and obstacle assets remain included.
 The full-scope refusal, earlier empty-extent failure and lost apply acknowledgement
-remain separate [superseded failures](automatic-placement/failed-attempts.json).
+remain separate superseded failures (local `automatic-placement/failed-attempts.json`).
 No collision threshold was relaxed. These are conservative geometry checks;
 they do not prove mesh contact, stable support or PhysX collision clearance.
 
@@ -856,18 +861,18 @@ Git stage/commit/push or driver changes were made for this increment.
 
 The first-class `physics_observe_interaction` MCP tool now passes native Isaac
 6.2 acceptance: stopped-state refusal, no-contact failure, cancellation and one
-real Jetbot push. Its [exact returned observation](interaction-observation/observation-report.json)
+real Jetbot push. Its exact returned observation (local `interaction-observation/observation-report.json`)
 contains 1,200 physics steps, 0.338969 m target advance, 0.001023 m maximum lateral
 drift, 4.780 N peak force and final target speed zero. It reports `passed=true`,
-released subscriptions and no cleanup errors. The [baseline](interaction-observation/baseline-report.json)
+released subscriptions and no cleanup errors. The baseline (local `interaction-observation/baseline-report.json`)
 correctly reports `PAIR_CONTACT_NOT_OBSERVED`; success is never inferred from
-the motion job's arrival flag. [Before](interaction-observation/pre.png) and
-[after](interaction-observation/post.png) images were inspected by worker and parent.
+the motion job's arrival flag. Before (local `interaction-observation/pre.png`) and
+after (local `interaction-observation/post.png`) images were inspected by worker and parent.
 
-The [acceptance result and limits](interaction-observation/result.json),
-[independent checks](interaction-observation/independent-check.json),
-[native calls](interaction-observation/native-requests-responses.json) and
-[hash manifest](interaction-observation/acceptance.json) preserve the distinction
+The acceptance result and limits (local `interaction-observation/result.json`),
+independent checks (local `interaction-observation/independent-check.json`),
+native calls (local `interaction-observation/native-requests-responses.json`) and
+hash manifest (local `interaction-observation/acceptance.json`) preserve the distinction
 between physical evidence and job dispatch. Trial WARN/ERROR count is zero;
 whole log has 17 warnings and one expected stopped-state rejection error.
 Camera restoration, closed Stage context, owned Kit shutdown and inventory zero
@@ -882,15 +887,15 @@ observed Bin advanced **0.338969 m**, with **0.001023 m** lateral drift and
 wheel targets and wheel velocities were zero. Robot pitch/vertical jitter
 remained (final angular speed 0.317 rad/s); this is not a fully settled-robot claim.
 
-The [physical result](physical-push/result.json),
-[physics samples/contact rows](physical-push/observer-trace.json),
-[native calls](physical-push/raw-native.json), and
-[hash manifest](physical-push/acceptance.json) distinguish physical acceptance
+The physical result (local `physical-push/result.json`),
+physics samples/contact rows (local `physical-push/observer-trace.json`),
+native calls (local `physical-push/raw-native.json`), and
+hash manifest (local `physical-push/acceptance.json`) distinguish physical acceptance
 from the motion job's `reached` flag. Parent and worker inspected the
-[final view](physical-push/final.png). The initial observation wrapper changed
+final view (local `physical-push/final.png`). The initial observation wrapper changed
 sleep metadata; that baseline was discarded and the saved scene restored before
-the single accepted drive. Its [failure summary](physical-push/invalid-baseline-summary.json)
-and [log classification](physical-push/warning-summary.json) remain explicit.
+the single accepted drive. Its failure summary (local `physical-push/invalid-baseline-summary.json`)
+and log classification (local `physical-push/warning-summary.json`) remain explicit.
 The trial had zero warnings/errors; whole-process setup had 25 warnings and
 2 errors. Scratch observer duplicate cleanup failed after handles were invalidated,
 although subscriptions were already released; owned Stage/Kit closure and inventory
@@ -916,20 +921,20 @@ Open [accepted-placement.usda](placement-apply/accepted-placement.usda) with
 Kit authoring-layer metadata pointer. Original HTTPS asset references remain
 external. The saved file contains the new owned translation plus documented
 Kit authoring/render metadata, and no flattened vendor assets. See the
-[native result](placement-apply/result.json),
-[independent checks](placement-apply/independent-checks.json),
-[native responses](placement-apply/native-responses.json),
-[save differences](placement-apply/saved-source-diff.json) and
-[source/output identity and check limits](placement-apply/acceptance.json).
-The [applied image](placement-apply/accepted-placement.png) and
-[reopened image](placement-apply/accepted-placement-reopened.png) show the result.
+native result (local `placement-apply/result.json`),
+independent checks (local `placement-apply/independent-checks.json`),
+native responses (local `placement-apply/native-responses.json`),
+save differences (local `placement-apply/saved-source-diff.json`) and
+source/output identity and check limits (local `placement-apply/acceptance.json`).
+The applied image (local `placement-apply/accepted-placement.png`) and
+reopened image (local `placement-apply/accepted-placement-reopened.png`) show the result.
 
 The first support choice failed honestly: Grid's guide CollisionPlane has a
 finite USD AABB only 0.02 m wide. The actual horizontal visual floor is the
 100×100 m `Ground/Environment/Geometry` Mesh. Selecting that measured surface
 fixed the input without relaxing the 0.25 m clearance, 0.02 m margin or 0.002 m gap.
-The [initial failure](placement-apply/initial-support-result.json) and
-[responses](placement-apply/initial-support-responses.json) remain distinct.
+The initial failure (local `placement-apply/initial-support-result.json`) and
+responses (local `placement-apply/initial-support-responses.json`) remain distinct.
 This proves explicit-obstacle world-AABB placement, not exact mesh support,
 automatic whole-scene coverage, swept-path clearance or physical interaction.
 Scoped WARN/ERROR: 0/0; whole process: 7/0. Camera restored, Stage closed and owned
@@ -969,15 +974,15 @@ scene bytes remained unchanged; only the owned Isaac process was stopped.
 | Stopped obstacle range | 0.418156 m | > 0.12 m and ≤ 0.42 m |
 | Maximum obstacle contact force | 0 N | ≤ 0.025 N |
 
-[Actual exported result](obstacle-brake-result.json),
-[independent assertions](physical-verdict.json),
-[ready image](isaac-ready.png) and [result image](isaac-result.png) are retained.
+Actual exported result (local `obstacle-brake-result.json`),
+independent assertions (local `physical-verdict.json`),
+ready image (local `isaac-ready.png`) and result image (local `isaac-result.png`) are retained.
 The UI, Stage result and exported JSON agreed. A 265-sample observer measured
 wheel rotation and continuous translation, with a maximum adjacent sample
 translation of 0.003 m. The physics request interval had no WARN/ERROR entries.
 The parent inspected the final result image.
 
-[Detailed native acceptance](isaac-acceptance.json) records the scope and limits.
+Detailed native acceptance (local `isaac-acceptance.json`) records the scope and limits.
 Camera poses were restored to the captured ready view after first framing;
 exact restoration of the pre-framing authored camera layer was not established.
 External assets retained their composed geometry/physics structure and source
@@ -995,8 +1000,8 @@ evidence; the original acceptance record preserves its historical scope.
 
 ## Placement regression and native MCP creation follow-up
 
-[Follow-up acceptance](placement-acceptance.json) and the
-[inspected final image](placement-result.png) establish 21 native checks. Missing,
+Follow-up acceptance (local `placement-acceptance.json`) and the
+inspected final image (local `placement-result.png`) establish 21 native checks. Missing,
 empty or partially missing obstacle lists now fail instead of producing an
 unjustified clearance pass. The existing tool gives exact supported check names
 and required inputs. Its optional `reference_include_purposes` includes a guide
@@ -1041,7 +1046,7 @@ The original 0.5.0 generated extension does not invoke this scenario. The
 separate 0.6.0 example below now rechecks configured placement directly inside
 the independent Workcell extension, including its actual Start button.
 
-[Native scenario acceptance](scenario-acceptance.json) contains actual plan,
+Native scenario acceptance (local `scenario-acceptance.json`) contains actual plan,
 dry-run, live and Markdown reports for baseline and two controlled failures.
 The default clearance was 0.625104534 m and all floor gaps were within 0.01 m.
 A deliberate 2 m clearance requirement failed with `CLEARANCE_BELOW_THRESHOLD`;
@@ -1049,7 +1054,7 @@ a missing obstacle failed with `OBSTACLE_PRIM_MISSING`. Both skipped the later
 act step and completed cleanup. All root/session hashes and the stopped timeline
 were unchanged. The source scene was preserved, scoped WARN/ERROR count was zero,
 and the owned Composer stopped with final process inventory zero. The parent
-inspected the [final layout image](scenario-result.png). This proves static
+inspected the final layout image (local `scenario-result.png`). This proves static
 placement/scenario gating, not a new physical robot run.
 
 Focused scenario tests passed 125 cases. The full suite had 2,516 passes,
@@ -1097,7 +1102,7 @@ The corrected tools preserve raw bbox coordinates, expose `bounds_m` and Stage
 metric/axis metadata, and perform placement/alignment distance checks in metres.
 Missing metric acceptance evidence fails closed; read operations use Kit's loop.
 
-[Native acceptance](metric-measurements/result.json) passed all nine groups on
+Native acceptance (local `metric-measurements/result.json`) passed all nine groups on
 the existing Composer Kit 110.1.2. Scaling the real logistics subtree by 100 and
 changing the owned Stage to 0.01 metres per unit preserved metric dimensions to
 1.11e-16 m. Independent bounds agreed exactly. Minimum clearance was 0.625105 m;
@@ -1106,7 +1111,7 @@ and failed 0.25 m; a 1-unit alignment offset became 0.01 m and passed 0.02 m.
 All read groups preserved root/session bytes. These are static USD measurements,
 not an Isaac physics rerun or proof of continuous collision avoidance.
 
-The parent inspected the [final image](metric-measurements/result.png).
+The parent inspected the final image (local `metric-measurements/result.png`).
 An initial below-floor image failed visual acceptance; only camera changes were
 used to correct it. Camera poses and layer bytes were restored exactly. Scoped
 WARN/ERROR counts were zero; whole-process logs had 14 warnings and zero errors.
@@ -1114,7 +1119,7 @@ Owned Stage/Kit were closed; final process inventory was zero. The worker's
 manifest references original scratch snapshots; retained native responses,
 comparisons and hashes preserve the checks and diagnostic limitations.
 
-[Validation and provenance](metric-measurements/acceptance.json) records focused
+Validation and provenance (local `metric-measurements/acceptance.json`) records focused
 116-test and sync 54-test passes, all 2,548 regression passes with 15 skips,
 Ruff/mypy/compilation, wheel, fresh workspace stdio and public hygiene. The first
 full test run had six path-classification failures from a misquoted Windows
@@ -1137,9 +1142,9 @@ Composer environment editing/save/reopen passed on the existing Kit
 `110.1.2+production.326809.f9bf0dda.gl` installation. Pallet X moved from 0.5 m
 to 0.6 m; that translation was the only authored logistics-subtree difference.
 All four source arcs, mesh/collider structure and the original input hash were
-preserved. See [acceptance](composer-acceptance.json),
-[semantic/placement checks](composer-semantic-checks.json),
-[saved scene](composer-roundtrip.usda) and [inspected image](composer-result.png).
+preserved. See acceptance (local `composer-acceptance.json`),
+semantic/placement checks (local `composer-semantic-checks.json`),
+[saved scene](composer-roundtrip.usda) and inspected image (local `composer-result.png`).
 Two placement-report requests used invalid options; their errors are retained
 and the independent bounded geometry checks are identified separately. They
 are not reported as successful placement-tool calls. Native process errors were

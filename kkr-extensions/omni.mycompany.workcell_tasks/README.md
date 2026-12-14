@@ -4,7 +4,7 @@
 `omniverse-kit-workflow dependency --for-extension <생성한-extension> --output-dir <절대-출력-폴더>`는
 요구된 정확한 버전을 새 폴더에 내보내며 기존 provider를 교체하거나 앱에서 활성화하지 않습니다.
 설치한 wheel에서 생성·내보내기·ZIP 재배치한 provider와 workflow의 Isaac 제동 검증도
-통과했습니다. [배포 검증 근거](../../docs/artifacts/workflow-extension-2026-11-07/workcell-provider/validation-summary.json)는
+통과했습니다. 배포 검증 근거 (로컬 `../../docs/artifacts/workflow-extension-2026-11-07/workcell-provider/validation-summary.json`)는
 실제 import 경로, 물리 측정, Export, 원상복구 범위를 기록하며 12종 전체의 새 검증을 뜻하지 않습니다.
 
 Isaac Sim용 독립 Extension `omni.mycompany.workcell_tasks` **0.6.0**입니다. 실제 NVIDIA Franka Panda와 Jetbot으로 제조·물류·실내 작업 12종을 Stage에 배치하고, 접촉·이동·정착 측정 결과를 재사용합니다. 기존 robot_tasks와 conveyor_loop의 작업은 포함하지 않습니다.
@@ -17,15 +17,15 @@ Check Setup, Bind, Start에서 현재 USD 경계를 읽고, Start의 비동기 �
 이동 중 충돌 회피를 보증하지 않습니다. 설정 방법과 검증 범위는
 [배치 조건](../../docs/references/workflow-extension-creation.md#placement-requirements-before-start)을 참조하세요.
 
-0.5.0의 **Stage binding**은 선택한 로봇·fixture 경로를 설정 초안에 넣습니다. 경로를 직접 타이핑하지 않아도 되며 선택만으로 Stage·로봇 제어·TaskSession을 변경하지 않습니다. 실제 선택·저장/불러오기·Jetbot Bind/제동·Export와 화면 수정 검사는 통과했습니다. 종료 전 검증용 임시 Stage의 카메라 자세 복원은 실패했으므로 전체 native 검증을 통과로 표기하지 않습니다. [0.5.0 근거와 한계](../../docs/artifacts/workflow-extension-2026-11-07/workcell-binding/validation-summary.json).
+0.5.0의 **Stage binding**은 선택한 로봇·fixture 경로를 설정 초안에 넣습니다. 경로를 직접 타이핑하지 않아도 되며 선택만으로 Stage·로봇 제어·TaskSession을 변경하지 않습니다. 실제 선택·저장/불러오기·Jetbot Bind/제동·Export와 화면 수정 검사는 통과했습니다. 종료 전 검증용 임시 Stage의 카메라 자세 복원은 실패했으므로 전체 native 검증을 통과로 표기하지 않습니다. 0.5.0 근거와 한계 (로컬 `../../docs/artifacts/workflow-extension-2026-11-07/workcell-binding/validation-summary.json`).
 
 하단 설정 영역은 한 번에 하나만 펼쳐집니다. 다른 영역을 열어도 설정 값은 유지되며, 기본 창 크기에서 Bind·저장·Export 버튼이 창 밖으로 밀리지 않도록 합니다.
 
 반복 검증에는 [Workcell 검증 어댑터](../../docs/references/workflow-extension-creation.md#reusable-workcell-acceptance)를 사용할 수 있습니다. 원본 또는 생성한 패널의 실제 UI를 통해 설정 저장·로드, 실행, 결과 Export와 정리를 수행하고, 측정값·파일·화면 검토를 함께 요구합니다. 별도 컨트롤러나 앱 실행기를 만들지 않으며 모든 작업의 물리 성공을 미리 보장하지 않습니다.
 
-이 어댑터의 원본 Spawn·생성 Bind 제동 검증은 카메라 복원까지 각각 4단계를 통과했습니다. 이는 위 Stage binding 기록과 구분되는 후속 검증입니다. [측정값과 한계](../../docs/artifacts/workflow-extension-2026-11-07/workcell-runner/validation-summary.json).
+이 어댑터의 원본 Spawn·생성 Bind 제동 검증은 카메라 복원까지 각각 4단계를 통과했습니다. 이는 위 Stage binding 기록과 구분되는 후속 검증입니다. 측정값과 한계 (로컬 `../../docs/artifacts/workflow-extension-2026-11-07/workcell-runner/validation-summary.json`).
 
-0.4.0은 **Check Setup**으로 실행 전 조건을 읽기 전용 검사합니다. 현재 설정·STOP 상태·기존 작업 소유권·Inspector 준비 상태와 Bind 구조 또는 데모 배치 간격·보수적 reach를 기존 검사로 확인합니다. 세션·구독·USD 데이터를 만들거나 에셋을 불러오지 않습니다. Isaac 6.2에서 실제 UI 검사 30개와 외부 Jetbot Bind·제동·Cleanup 회귀 검증을 통과했습니다. 결과는 검사 시점의 정적 snapshot이며 물리 성공을 보장하지 않습니다. [0.4.0 근거와 한계](../../docs/artifacts/workflow-extension-2026-11-07/workcell-preflight/validation-summary.json)를 참조하세요.
+0.4.0은 **Check Setup**으로 실행 전 조건을 읽기 전용 검사합니다. 현재 설정·STOP 상태·기존 작업 소유권·Inspector 준비 상태와 Bind 구조 또는 데모 배치 간격·보수적 reach를 기존 검사로 확인합니다. 세션·구독·USD 데이터를 만들거나 에셋을 불러오지 않습니다. Isaac 6.2에서 실제 UI 검사 30개와 외부 Jetbot Bind·제동·Cleanup 회귀 검증을 통과했습니다. 결과는 검사 시점의 정적 snapshot이며 물리 성공을 보장하지 않습니다. 0.4.0 근거와 한계 (로컬 `../../docs/artifacts/workflow-extension-2026-11-07/workcell-preflight/validation-summary.json`)를 참조하세요.
 
 0.3.0은 저장한 Task setup에서 전용 창과 초기 설정을 가진 extension을 생성할 수 있도록 패널 구성을 지원합니다. [workcell 생성 절차](../../docs/references/workflow-extension-creation.md#turn-a-robot-setup-into-a-workflow-extension)를 따르세요. 생성한 창과 원본 창은 같은 실행 엔진·소유권 검사를 공유하며 물리 제어기와 성공 판정은 바꾸지 않았습니다. 생성한 Jetbot 제동 창의 실제 UI·물리 실행·저장·reload·Cleanup은 Isaac 6.2에서 통과했습니다. 12종 전체의 새 검증을 뜻하지 않으며, 카메라 표시 문제의 기존 우회 순서는 여전히 필요합니다.
 

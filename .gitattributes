@@ -1,2 +1,6 @@
 # Preserve the recorded SHA-256 of the historical status briefing.
 docs/artifacts/project-status-2026-11-06.html -text
+
+# Keep wheel resource bytes consistent with the text served by MCP on Windows.
+docs/mcp-usage-guide.md text eol=lf
+docs/references/robot-controller-workflows.md text eol=lf

@@ -14,7 +14,7 @@ Isaac directly verified the first recipe hash before/after Save2; Composer's
 initial bytes were reconstructed and do not independently prove that property.
 Targeted suites passed 71 outer tests including 12 new cases; all eight quality
 checks passed (2,396 tests / 15 skipped, plus 54 MCP-sync tests). See the
-[recipe evidence](../../docs/artifacts/workflow-extension-2026-11-07/layout-recipe/validation-summary.json).
+recipe evidence (local `../../docs/artifacts/workflow-extension-2026-11-07/layout-recipe/validation-summary.json`).
 
 Version 0.5.0 selected-source increment: original and generated layout/assembly
 panels fill only the source draft from a selected referenced asset or child.
@@ -36,7 +36,7 @@ Isaac's helper camera-center residue and Composer setup/observer failures were
 preserved and corrected without product or adapter edits. Native logs recorded
 Isaac 42 WARN / 0 ERROR, Composer 18 WARN / 2 ERROR (initial registration failures);
 muted USD diagnostics limit detail. See the
-[selected-source evidence](../../docs/artifacts/workflow-extension-2026-11-07/selected-source/validation-summary.json).
+selected-source evidence (local `../../docs/artifacts/workflow-extension-2026-11-07/selected-source/validation-summary.json`).
 The integrated gate subsequently passed all eight selected checks (2,396 passed,
 15 skipped) with the restored workspace settings. Earlier lint-boundary,
 temporary-config hygiene and parent basetemp failures remain separately recorded.
@@ -56,7 +56,7 @@ Ruff. Earlier Composer attempts remain failed: the probe compared a native
 file: payload URL to the absolute input string. It now verifies the same file
 plus unchanged bytes; code and error message are both retained. Isaac's two
 corrected driver-recording errors also remain recorded. Muted USD diagnostics
-limit warning detail. See [authored-source evidence](../../docs/artifacts/workflow-extension-2026-11-07/authored-usd/validation-summary.json).
+limit warning detail. See authored-source evidence (local `../../docs/artifacts/workflow-extension-2026-11-07/authored-usd/validation-summary.json`).
 
 Version 0.3.1 sizing correction: Isaac's 1440x900 logical app window clipped the
 0.3.0 panel status area (980-high panel). Acceptance stopped at that first visual
@@ -71,10 +71,10 @@ relocation while reproducing the input defect. Do not describe Isaac as an
 uninterrupted all-pass run. The six scene captures were inspected by the parent;
 both owned apps stopped and temporary state was restored. The 0.3.1 quality gate
 passed all eight selected checks (2,283 passed / 15 skipped). See
-[original editor evidence](../../docs/artifacts/workflow-extension-2026-11-07/assembly-editor/validation-summary.json).
+original editor evidence (local `../../docs/artifacts/workflow-extension-2026-11-07/assembly-editor/validation-summary.json`).
 The subsequent bridge fix passed numeric replacement, callbacks, inactive-target
 guards and recipe persistence on both apps; its separate
-[regression evidence](../../docs/artifacts/workflow-extension-2026-11-07/assembly-editor/numeric-input/validation-summary.json)
+regression evidence (local `../../docs/artifacts/workflow-extension-2026-11-07/assembly-editor/numeric-input/validation-summary.json`)
 preserves the earlier stopped runs instead of relabeling them.
 
 Version 0.3.0 editor, 2026-11-07: generated assembly panels now edit named groups
@@ -100,7 +100,7 @@ with inventory zero, activation/search paths/log hooks restored. Composer's init
 disabled UI-test prerequisite was corrected; Isaac's catalog result was explicitly
 `content_verified_no_bbox`, so independent measured geometry established layout
 acceptance. Warnings and remaining limits are in the
-[assembly evidence](../../docs/artifacts/workflow-extension-2026-11-07/assembly/validation-summary.json).
+assembly evidence (local `../../docs/artifacts/workflow-extension-2026-11-07/assembly/validation-summary.json`).
 The versioned results below remain single-layout evidence. Use the
 [assembly recipe](../../docs/references/workflow-extension-creation.md#multiple-assets-in-one-workflow)
 for schema and the separate actual-UI acceptance scope.
@@ -116,7 +116,7 @@ Isaac 6.2 / Kit 110.4.0 without runtime patches: both UI Builds/Save, A reload a
 Recover, both Cleanup actions, exact original baseline restoration and both
 export reopens. Parent inspected all twelve final PNGs. Source freezes stayed
 unchanged; owned processes stopped with inventory zero. See the
-[retained evidence](../../docs/artifacts/workflow-extension-2026-11-07/validation-summary.json).
+retained evidence (local `../../docs/artifacts/workflow-extension-2026-11-07/validation-summary.json`).
 The final selected quality gate passed: 2,266 tests passed / 15 skipped and all
 eight selected checks passed. Dependency audit was not repeated (unchanged deps).
 
@@ -134,8 +134,8 @@ Version 0.1.0, 2026-11-06. Static and mocked checks do not establish native UI a
 | Real USD authoring | Y/Z up, non-meter Stage, off-center pivot, yaw, measured gaps and ground height; source unchanged | Passed isolated USD tests |
 | Export and ownership | Reopen saved layout; external payloads and bounds preserved; unrelated content preserved on cleanup; exclusive output | Passed isolated USD tests |
 | Failure lifecycle | Invalid config, load command failure, Stage change, Play, cancellation, foreign layer content | Passed mocked Kit lifecycle with real USD |
-| Composer UI | Real catalog asset, UI Build/Frame/Save/Cleanup/Recover, source fingerprint, bounds and final PNG inspection | Passed Kit 110.1.2; [retained result](../../docs/artifacts/asset-layout-2026-11-06/composer/validation-result.json) |
-| Isaac UI | Same static workflow on separate stable installation; no robotics claim | Passed Isaac Sim 6.2.0 / Kit 110.4.0; [retained result](../../docs/artifacts/asset-layout-2026-11-06/isaac/terminal-result.json) |
+| Composer UI | Real catalog asset, UI Build/Frame/Save/Cleanup/Recover, source fingerprint, bounds and final PNG inspection | Passed Kit 110.1.2; retained result (local `../../docs/artifacts/asset-layout-2026-11-06/composer/validation-result.json`) |
+| Isaac UI | Same static workflow on separate stable installation; no robotics claim | Passed Isaac Sim 6.2.0 / Kit 110.4.0; retained result (local `../../docs/artifacts/asset-layout-2026-11-06/isaac/terminal-result.json`) |
 
 Run `uv run --locked pytest tests/unit/test_asset_layout.py -q` from the repository
 with pytest's `--basetemp` in approved nonsynced scratch. The wrapper launches
@@ -204,7 +204,7 @@ Current automation acceptance (2026-11-07): the runner passed all three phases
 on Composer Kit 110.1.2 and Isaac Sim 6.2.0 / Kit 110.4.0. Actual UI actions,
 six measured instances, two distinct exports, reload/recovery, sentinel
 preservation, reopened bounds and final root-layer restoration passed. Parent
-and workers inspected all six PNGs. See the [retained runner evidence](../../docs/artifacts/asset-layout-runner-2026-11-07/validation-summary.json).
+and workers inspected all six PNGs. See the retained runner evidence (local `../../docs/artifacts/asset-layout-runner-2026-11-07/validation-summary.json`).
 The full selected quality gate passed with 2,174 tests passed and 15 skipped;
 native failure injection remains unverified. The earlier manual proof above
 remains separate evidence for the extension itself.
@@ -281,7 +281,7 @@ Native target-runner acceptance passed on Composer 110.1.2 and Isaac 6.2 / Kit
 Both actual UI workflows, exports, reload/Recover, sentinel preservation, reopen
 and root restoration passed. Parent inspected all six final images; every
 capture reported 30 warmup frames. See the
-[retained target-runner evidence](../../docs/artifacts/asset-layout-runner-2026-11-07/generated-targets/validation-summary.json).
+retained target-runner evidence (local `../../docs/artifacts/asset-layout-runner-2026-11-07/generated-targets/validation-summary.json`).
 
 Capture uses `viewport_capture(warmup_frames=30)` and requires the returned
 `warmup_frames_used` to be at least 30. `settle_frames` belongs to UI-settling

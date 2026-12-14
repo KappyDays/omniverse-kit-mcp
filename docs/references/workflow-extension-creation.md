@@ -62,7 +62,7 @@ Run/Export, independent per-tick clearance/contact/rest and final images passed.
 Task completion and the subsequently observed PAUSE are recorded separately.
 The same package subsequently passed actual UI Cancel and in-flight static-scene
 edit rejection in the same app: both paused and exported partial results while
-preserving the scene. [Guard evidence](../artifacts/logistics-workflow-2026-11-09/navigation-workflow/guards/summary.json)
+preserving the scene. Guard evidence (local `../artifacts/logistics-workflow-2026-11-09/navigation-workflow/guards/summary.json`)
 includes nonzero residual velocity; this is simulation pause, not physical braking.
 The official 6.2.0 Windows distribution uses this internal `rc.14` build label;
 the package provenance is reconciled in the development record. These bounded
@@ -135,10 +135,10 @@ released observation subscriptions. Active extension shutdown exposed a Kit
 lifecycle error: Kit clears IExt attributes before the canceled coroutine resumes.
 The disposed-panel status guard fixes that error; a fresh native run canceled
 both task and observer, preserved 17 samples and paused the same Stage.
-The revised [package and evidence](../artifacts/logistics-workflow-2026-11-09/fr3-manipulation/cancellation-evidence/parent-verification.json)
+The revised package and evidence (local `../artifacts/logistics-workflow-2026-11-09/fr3-manipulation/cancellation-evidence/parent-verification.json`)
 retain that result separately. Those earlier runs did not measure the ten-second
 cancellation bound or a separate pending-controller inventory.
-A subsequent [environment-controller proof](../artifacts/logistics-workflow-2026-11-09/fr3-manipulation/environment-controller/parent-verification.json)
+A subsequent environment-controller proof (local `../artifacts/logistics-workflow-2026-11-09/fr3-manipulation/environment-controller/parent-verification.json`)
 registered 26 obstacles and completed the physical transfer with 3,600 samples,
 0.39917 m displacement, 0.26211 m lift and 4.296 N peak contact. Native shutdown
 released both observation and environment resources, left no matching pending
@@ -147,18 +147,18 @@ query returned null in that run. Real-KLT refusal checks
 the nominal object-transfer envelope, not an articulated detour or the new native
 penetration guard. The final ZIP changes only README/generation metadata
 from the native-tested ZIP; executable files and recipe are identical.
-The [2026-11-12 recovery](../artifacts/logistics-workflow-2026-11-09/fr3-manipulation/lifecycle-followup/recovery-2026-11-12/parent-verification.json)
+The 2026-11-12 recovery (local `../artifacts/logistics-workflow-2026-11-09/fr3-manipulation/lifecycle-followup/recovery-2026-11-12/parent-verification.json`)
 closes the interrupted lifecycle checks on that unchanged package: an arm-overlap
 diagnostic fixture was refused, and actual Cancel/deactivation while holding the
 Rubik retained current lift/contact, released owned resources and verified the
 actual Window's visible/hidden state. Camera restoration, unsaved Stage close
 and native inventory zero passed. These canceled runs are not complete transfers
 or proof of articulated detouring, other robots or latest-release compatibility.
-The [subsequent guard package](../artifacts/logistics-workflow-2026-11-09/fr3-manipulation/environment-edit-guard/parent-verification.json)
+The subsequent guard package (local `../artifacts/logistics-workflow-2026-11-09/fr3-manipulation/environment-edit-guard/parent-verification.json`)
 passed a separate real-Bin purpose-edit test: 26 to 14 boxes, failure in 0.047 s,
 no post-edit robot commands, actual UI Export and complete owned cleanup. That
 expected failed run verifies environment invalidation, not a positive transfer.
-See the [native evidence and limits](../artifacts/logistics-workflow-2026-11-09/fr3-manipulation/extension-verified/parent-verification.json).
+See the native evidence and limits (local `../artifacts/logistics-workflow-2026-11-09/fr3-manipulation/extension-verified/parent-verification.json`).
 The generated `live_validation=not_performed` records generation-time status;
 retain later acceptance separately instead of rewriting the tested package.
 
@@ -266,7 +266,7 @@ download or replacement occurs. Package and verify the exported provider with
 the same commands used for the generated workflow. Keep only the intended
 provider copy visible to Kit. Assets and NVIDIA native runtimes remain external.
 
-The [2026-11-08 provider proof](../artifacts/workflow-extension-2026-11-07/workcell-provider/validation-summary.json)
+The 2026-11-08 provider proof (local `../artifacts/workflow-extension-2026-11-07/workcell-provider/validation-summary.json`)
 passed installed-wheel generation/export, both ZIP roundtrips and native Isaac
 6.2 / Kit 110.4 execution of the generated obstacle-braking workflow. All ten
 provider modules actually imported from the exported folder. This establishes
@@ -290,7 +290,7 @@ auto-update. Native 0.6.0 functional checks passed on Composer 110.1.2 and Isaac
 6.2 / Kit 110.4, including uninterrupted Load-to-Build and generated defaults.
 Isaac's overall attempt failed the separate panel-publication requirement:
 private native UI backgrounds remain in locally retained images. See the
-[recipe evidence](../artifacts/workflow-extension-2026-11-07/layout-recipe/validation-summary.json)
+recipe evidence (local `../artifacts/workflow-extension-2026-11-07/layout-recipe/validation-summary.json`)
 for restoration, direct-hash scope and publication limits. Earlier results below
 retain their original versioned scope.
 
@@ -308,7 +308,7 @@ The opinion inspection follows the official [PrimStack contract](https://openusd
 and [layer-relative path API](https://openusd.org/release/api/layer_utils_8h_source.html);
 offline tests use OpenUSD 26.5. Native source-button and separate unchanged
 layout/assembly adapter runs passed on Isaac 6.2 / Kit 110.4.0 and Composer
-110.1.2; the [evidence](../artifacts/workflow-extension-2026-11-07/selected-source/validation-summary.json)
+110.1.2; the evidence (local `../artifacts/workflow-extension-2026-11-07/selected-source/validation-summary.json`)
 distinguishes setup/observer corrections, exact restoration and remaining limits.
 
 1. Discover a real HTTPS USD URL through the app's asset catalog. Put it into a
@@ -389,7 +389,7 @@ add, remove and rollback, without flushing unrelated pending enable requests.
 Concurrent path updates are refused. The slim `app` profile still excludes
 `extension_deactivate`; deactivate through the app UI or the full MCP profile
 before removal. Registration does not grant removal ownership of startup paths.
-The [dated native validation](../artifacts/workflow-extension-2026-11-07/runtime-paths/validation-summary.json)
+The dated native validation (local `../artifacts/workflow-extension-2026-11-07/runtime-paths/validation-summary.json`)
 covers installed Isaac/Kit110.4 and Composer/Kit110.1.2 registration, identity,
 UI and owner-scoped removal. It does not certify asset execution or latest
 releases. Normal activation can create Python caches; exact-tree tests recorded
@@ -656,14 +656,14 @@ idempotence for existing and absent center opinions. Selected-target native
 `viewport_focus_prim` authored the center; `viewport_frame_prims` alone changed
 only pose on Isaac. Initial unselected/distant-camera views remain diagnostic,
 separate from readable final proof. See the
-[orbit-center evidence](../artifacts/workflow-extension-2026-11-07/camera-restoration/orbit-center/validation-summary.json).
+orbit-center evidence (local `../artifacts/workflow-extension-2026-11-07/camera-restoration/orbit-center/validation-summary.json`).
 
 Native Isaac 6.2 regression on 2026-11-07 passed six scoped checks, including the
 root-only negative control, exact spec/composed restoration, sampled transforms,
 idempotent restore and actual shared Probe cleanup of four cameras. Five images
 were inspected. The worker corrected its own unrelated lens-metadata cleanup
 before proving exact initial root/session equality. See the
-[camera restoration evidence](../artifacts/workflow-extension-2026-11-07/camera-restoration/validation-summary.json).
+camera restoration evidence (local `../artifacts/workflow-extension-2026-11-07/camera-restoration/validation-summary.json`).
 This does not renew Composer, full assembly or Workcell physics acceptance.
 
 The assembly adapter validates recipe loading and assembly lifecycle. It does not replace
@@ -823,7 +823,7 @@ On 2026-11-07 this preflight UI passed 30 native checks on Isaac 6.2 / Kit 110.4
 read-only valid/invalid setup checks, real external Jetbot Bind, stale-check
 execution refusal, unchanged physical braking criteria, result export,
 external-content preservation and generated-only reload. All seven final images
-were inspected. See [0.4.0 evidence and dependency-pinned example](../artifacts/workflow-extension-2026-11-07/workcell-preflight/validation-summary.json)
+were inspected. See 0.4.0 evidence and dependency-pinned example (local `../artifacts/workflow-extension-2026-11-07/workcell-preflight/validation-summary.json`)
 for initial diagnostic failures and limits. This does not validate all 12 tasks
 or promise physical success from a setup snapshot. The following 0.3.0 proof
 remains dated evidence for the earlier generated workflow.
@@ -839,7 +839,7 @@ their controls remain accessible at the default window size; values persist.
 Native 0.5.0 product checks passed, including the corrected layout and actual
 Jetbot Bind/physical Export. The worker's scratch-camera pose restoration failed,
 so the overall native contract remains failed (34/35 final checks passed).
-See [scoped proof and failure](../artifacts/workflow-extension-2026-11-07/workcell-binding/validation-summary.json).
+See scoped proof and failure (local `../artifacts/workflow-extension-2026-11-07/workcell-binding/validation-summary.json`).
 Older example ZIPs keep their exact dependency versions and do not auto-upgrade.
 
 On 2026-11-07 the generated brake workflow passed 24 native checks on Isaac
@@ -848,7 +848,7 @@ measured approach, braking and stopped range; Export, Save/Load Setup, wrong-tas
 refusal, generated-only reload, shared guard continuity and owned Cleanup passed.
 All five screenshots were inspected. This is one representative Jetbot task,
 not new physical acceptance of all 12 tasks. See the
-[evidence and example ZIP](../artifacts/workflow-extension-2026-11-07/workcell/validation-summary.json).
+evidence and example ZIP (local `../artifacts/workflow-extension-2026-11-07/workcell/validation-summary.json`).
 The ZIP requires the separate Workcell Tasks 0.3.0 dependency.
 
 ## Placement requirements before Start
@@ -910,7 +910,7 @@ Source bytes/settings were preserved and owned apps stopped. Initial Composer
 string-comparison failures remain retained; the corrected probe compares file
 identity and bytes, including Kit's native file: representation. Local sources
 stay external and machine-dependent. This is static document reuse, not a robot
-or physics claim. See [dated proof and limitations](../artifacts/workflow-extension-2026-11-07/authored-usd/validation-summary.json).
+or physics claim. See dated proof and limitations (local `../artifacts/workflow-extension-2026-11-07/authored-usd/validation-summary.json`).
 
 Reusable assembly adapter, 2026-11-07: the same frozen adapter/probes and generated
 0.3.1 package passed all three phases on Composer Kit 110.1.2 and Isaac 6.2.0
@@ -920,7 +920,7 @@ bundle relocation/reopening passed. All six PNGs were inspected. Both apps were
 stopped and temporary state restored. Composer's two observer/recording errors
 were retained without mutation replay. Native failure injection remains
 unverified; existing muted USD diagnostics and catalog bbox limitations remain.
-See [runner evidence](../artifacts/workflow-extension-2026-11-07/assembly-runner/validation-summary.json).
+See runner evidence (local `../artifacts/workflow-extension-2026-11-07/assembly-runner/validation-summary.json`).
 
 Template 0.3.0 editor: offline regressions cover atomic add/replace/remove,
 duplicate/limit/last-group refusal, exclusive recipe save/readback, unapplied-input
@@ -933,10 +933,10 @@ separate relocation continuation, but native FloatField automation reproduced
 `1` becoming `0.01` before Apply during an additional restoration. This input
 defect was corrected in a later bridge follow-up: guarded native select-all
 replacement passed actual numeric/empty/string/ancestor checks and recipe
-persistence on both apps. See the [bridge regression](../artifacts/workflow-extension-2026-11-07/assembly-editor/numeric-input/validation-summary.json).
+persistence on both apps. See the bridge regression (local `../artifacts/workflow-extension-2026-11-07/assembly-editor/numeric-input/validation-summary.json`).
 Inspect native post-state before applying values; other widget classes retain
 their existing route, and empty numeric input follows native normalization.
-See [editor evidence](../artifacts/workflow-extension-2026-11-07/assembly-editor/validation-summary.json)
+See editor evidence (local `../artifacts/workflow-extension-2026-11-07/assembly-editor/validation-summary.json`)
 for separate attempts and limits. The 0.2.0 results below remain earlier
 assembly-engine evidence.
 
@@ -947,7 +947,7 @@ Native assembly UI acceptance passed on Composer 110.1.2 and Isaac Sim 6.2 /
 Kit 110.4.0 with two real armchairs and a different coffee table. Actual recipe
 rejection/loading, build, two saves, reload/recovery, exact baseline cleanup and
 relocated bundle reopening passed. All six final images were inspected. See
-[assembly evidence](../artifacts/workflow-extension-2026-11-07/assembly/validation-summary.json).
+assembly evidence (local `../artifacts/workflow-extension-2026-11-07/assembly/validation-summary.json`).
 The 0.1.2 evidence below proves the earlier single-layout workflow separately.
 
 Offline tests cover input validation, no-overwrite behavior, generated defaults,
@@ -955,7 +955,7 @@ payload identity and real-USD ownership isolation. Native Composer/Isaac accepta
 passed for two distinct generated extensions from template 0.1.2 on Composer
 110.1.2 and Isaac 6.2 / Kit 110.4.0, including actual UI Build/Save/reload/Recover/
 Cleanup and both exported layouts reopened. See the
-[retained validation](../artifacts/workflow-extension-2026-11-07/validation-summary.json)
+retained validation (local `../artifacts/workflow-extension-2026-11-07/validation-summary.json`)
 and [workflow development record](../../improve_0626.md).
 Do not treat generation success or a package hash as proof of asset availability,
 license suitability, rendering, physics or compatibility with every Kit release.

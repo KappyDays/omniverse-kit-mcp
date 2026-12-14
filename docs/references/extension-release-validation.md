@@ -42,7 +42,7 @@ customization; the packaging report gives current file hashes without rewriting
 that provenance or claiming live validation. Reuse earlier native evidence only
 when the relevant source, configuration, runtime and acceptance scope still match.
 
-The [2026-11-07 packaging evidence](../artifacts/workflow-extension-2026-11-07/packaging/validation-summary.json)
+The 2026-11-07 packaging evidence (local `../artifacts/workflow-extension-2026-11-07/packaging/validation-summary.json`)
 records deterministic ZIP and fresh-generator roundtrips, Composer native
 activation, and Isaac native activation with separately retained failed closure
 observers. Actual Window closure was independently observed; the SDK clears
@@ -97,7 +97,7 @@ establish native SDK compatibility.
   and explicitly activate it before retrying. Query/widget failures preserve
   partial data under an error result. Older bridge results can still contain
   `walk_errors` with `ok=true`; the updated MCP module rejects those too.
-  [Native UI inspection evidence](../artifacts/workflow-extension-2026-11-07/ui-inspection/validation-summary.json)
+  Native UI inspection evidence (local `../artifacts/workflow-extension-2026-11-07/ui-inspection/validation-summary.json`)
   covers Composer dependency recovery and both apps' real click, controlled
   query failure, partial evidence and recovery. These UI-only fixtures do not
   replace asset/physics acceptance for a generated extension.

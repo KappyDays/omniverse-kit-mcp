@@ -426,6 +426,17 @@ applications, see [`docs/oss-application-notes.md`](./docs/oss-application-notes
 
 ---
 
+## Validation evidence
+
+- [Isaac Sim 6.2 and USD Composer](docs/artifacts/kit-upgrade-2026-12-02/acceptance.json) records the December 2 checks, including [NovaCarter](docs/artifacts/kit-upgrade-2026-12-02/robot.png) and the [reopened Composer scene](docs/artifacts/kit-upgrade-2026-12-02/composer-reopened.png).
+- [Logistics examples](docs/artifacts/logistics-workflow-2026-11-09/README.md) pair reusable scenes with measured outcomes and known limitations.
+- [Extension reload](docs/artifacts/workflow-extension-2026-11-07/runtime-paths/reload/README.md) describes the same-process checks and the local evidence needed to repeat the audit.
+
+Paths marked `local` identify captures or reports on the validation machine.
+For earlier build outputs, trial layers, diagnostic scripts and scenario
+development notes, see the [historical files at 323c7940](https://github.com/KappyDays/omniverse-kit-mcp/tree/323c7940f00aa2211b44ff3e10f94591435c0565/docs/artifacts).
+These records describe the versions tested on their stated dates.
+
 ## Documentation Map
 
 Start with the root `AGENTS.md` pull-doc table and Document Map. High-signal entries:

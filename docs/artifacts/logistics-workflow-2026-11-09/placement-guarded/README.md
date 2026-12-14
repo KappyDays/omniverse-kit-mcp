@@ -25,7 +25,7 @@ Kit directly; validation_api is only part of the external verification harness.
    timeline and **Cleanup** to remove the task-owned station. External assets
    remain; cleanup is not a reset of all simulation-authored physics state.
 
-Customize [guarded-setup.json](guarded-setup.json) or the generated workflow JSON
+Customize guarded-setup.json (local `guarded-setup.json`) or the generated workflow JSON
 using the [authoring recipe](../../../references/workflow-extension-creation.md#placement-requirements-before-start).
 The optional conditions use explicit prim paths. Missing geometry fails closed.
 
@@ -44,23 +44,23 @@ targets. Restoring the exact pallet translation allowed the same session to run.
 | Maximum obstacle contact | 0 N | ≤0.025 N |
 
 Independent PhysX observations (296 samples) corroborated continuous movement
-and wheel rotation. [Actual Export](task-result.json) agreed with UI, Stage and
-session data. [Ready image](ready.png) and [result image](result.png) were both
+and wheel rotation. Actual Export (local `task-result.json`) agreed with UI, Stage and
+session data. Ready image (local `ready.png`) and result image (local `result.png`) were both
 inspected by the worker and parent. Camera pose/display settings were restored;
 two camera-display guide prims were recreated by the SDK. Existing external asset
 structure and source bytes remained intact. Owned Stage/resources/Kit were closed,
 final inventory was zero, and the temporary workspace config was restored.
 
-[Native result](evidence/result.json), [refusal](evidence/negative_verdict.json),
-[source identities](evidence/identity.json), [native responses](evidence/native-responses.json)
-and [retention manifest](acceptance.json) preserve the evidence. Native observer
+Native result (local `evidence/result.json`), refusal (local `evidence/negative_verdict.json`),
+source identities (local `evidence/identity.json`), native responses (local `evidence/native-responses.json`)
+and retention manifest (local `acceptance.json`) preserve the evidence. Native observer
 errors, expected refusal ERROR 1 and physical-window WARN/ERROR 0 are explicitly
 scoped. Source/ZIP/Export identity checks follow native folder execution; this
 does not claim a separate ZIP install run. The generated provider export records
-generation-time validation as not performed; the linked native proof supplies
+generation-time validation as not performed; the local native proof supplies
 the later result without rewriting that historical manifest.
 
-The [full quality gate](evidence/quality.json) passed 2,541 tests with 15 skips,
+The full quality gate (local `evidence/quality.json`) passed 2,541 tests with 15 skips,
 lint/types, lock/compile, MCP/catalog, public hygiene, wheel and dependency audit.
 After retention and config restoration, documentation/public-hygiene/workspace
 checks passed 107 tests. A mistyped test filename in the first targeted command

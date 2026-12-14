@@ -418,8 +418,8 @@ The extension's existing physical controller and acceptance thresholds remain
 unchanged; this increment is scenario preparation, not a new physical robot run.
 
 Native Composer 110.1.2 proof is retained in the existing logistics artifact
-owner: [scenario acceptance](docs/artifacts/logistics-workflow-2026-11-09/scenario-acceptance.json)
-and [parent-inspected image](docs/artifacts/logistics-workflow-2026-11-09/scenario-result.png).
+owner: scenario acceptance (local `docs/artifacts/logistics-workflow-2026-11-09/scenario-acceptance.json`)
+and parent-inspected image (local `docs/artifacts/logistics-workflow-2026-11-09/scenario-result.png`).
 The baseline passed at 0.625104534 m clearance; all three floor gaps were within
 0.01 m. Deliberate clearance-threshold and missing-reference runs failed with
 their correct codes, retained failed-subject evidence, skipped the following
@@ -699,7 +699,7 @@ and inventory zero passed; async Stage-close task completion was not read back.
 Initial Play transform normalization was not isolated, so unchanged metadata is
 claimed only for the settled positive observation, not initial Play. Cancellation
 cleanup has static-finally/subsequent-update evidence rather than a canceled-job
-report. See the [current native evidence](docs/artifacts/logistics-workflow-2026-11-09/interaction-observation/acceptance.json).
+report. See the current native evidence (local `docs/artifacts/logistics-workflow-2026-11-09/interaction-observation/acceptance.json`).
 Frozen service SHA-256 is `57d22ff0cbb74e2988c56f4883b78c9c7317802ca63b6b6dd3495562ca8fcfb7`.
 The temporary instance-1 override was restored byte-for-byte after worker closure
 (original hash `bcde05984cf77e0643b68aa456a06b7b02333f84fca1b6f4fa68334f1791a416`).
@@ -776,7 +776,7 @@ Both final images were inspected by worker and parent. Apply logs had no
 WARN/ERROR; whole log seven warnings and zero errors. Camera, capture, completed
 Stage closure, owned process stop and inventory zero were verified. All five
 source hashes and original input were verified before promoting the eight-file
-[evidence bundle](docs/artifacts/logistics-workflow-2026-11-09/automatic-placement/acceptance.json).
+evidence bundle (local `docs/artifacts/logistics-workflow-2026-11-09/automatic-placement/acceptance.json`).
 The final full suite passed **2,605 tests, 15 skipped**. Goal remains active.
 Next meaningful outcome: distinguish visual-envelope clearance from actual
 collision-shape/support validity in imported asset placement, then reuse the
@@ -797,7 +797,7 @@ The accepted Jetbot push is complete; do not repeat it unchanged as progress.
 Accepted physical-preparation increment (2026-11-09): progress, not goal completion.
 The existing `physics_apply_collider` now prepares one actual geometry reliably;
 native Isaac 6.2 / Kit 110.4 acceptance and selected evidence are retained in
-[collider preparation](docs/artifacts/logistics-workflow-2026-11-09/collider-preparation/acceptance.json).
+collider preparation (local `docs/artifacts/logistics-workflow-2026-11-09/collider-preparation/acceptance.json`).
 Installed PhysX 110.4.4 supports `overlap_shape` after simulation initialization.
 Mesh input is convex-approximated; no arbitrary cooked-mesh precision is claimed.
 The temporary instance-1 override was restored byte-exact after worker completion:
@@ -955,7 +955,7 @@ their main-loop/job/timeline guards. Generated extensions receive byte-identical
 core files with provenance hashes. Its independent native transfer now has the
 separate 2026-11-11 UI/runtime evidence below; earlier MCP scenario success alone
 was not used as acceptance of this extension.
-The [recipe](docs/artifacts/logistics-workflow-2026-11-09/fr3-manipulation/transfer-recipe.json)
+The recipe (local `docs/artifacts/logistics-workflow-2026-11-09/fr3-manipulation/transfer-recipe.json`)
 binds the retained authored preflight scene; the camera display helper exclusion
 must again be verified nonphysical before native use.
 
@@ -1030,7 +1030,7 @@ removal, closed unsaved Stage and inventory zero have actual response evidence.
 The parent restored original workspace config bytes after terminal cleanup.
 Retained source package, ZIP, full raw physical export, image, redacted responses,
 logs and parent checks live in
-[extension verification](docs/artifacts/logistics-workflow-2026-11-09/fr3-manipulation/extension-verified/parent-verification.json).
+extension verification (local `docs/artifacts/logistics-workflow-2026-11-09/fr3-manipulation/extension-verified/parent-verification.json`).
 At that acceptance, native active Cancel/shutdown remained open; the follow-up
 below updates those gates. Broader robots/scenes and articulated or dynamic
 collision avoidance remain open. FR3 inertia fallback/TGS/material and Stage-close
@@ -1083,7 +1083,7 @@ is unverified; a separate pending-controller inventory was also not captured.
 The shutdown result came from the retained Transfer object after disabling the
 panel, not UI Export. Neither cancellation trial held an object at interruption.
 The source package, ZIP, raw results, before-fix failure and actual responses are
-in [cancellation evidence](docs/artifacts/logistics-workflow-2026-11-09/fr3-manipulation/cancellation-evidence/parent-verification.json).
+in cancellation evidence (local `docs/artifacts/logistics-workflow-2026-11-09/fr3-manipulation/cancellation-evidence/parent-verification.json`).
 Both owned Kit processes ended, Stage close was unsaved, final inventory was zero
 and the workspace config was restored byte-for-byte. FR3 inertia/articulation,
 diagnostic-reference and Stage-close scale/type warnings remain. The runtime is
@@ -1161,7 +1161,7 @@ Kit inventory reached zero and workspace config was restored byte-for-byte.
 USD scale/type, FR3 inertia and Stage-reference warnings remain; the run does not
 claim zero residual USD references or a latest-stable runtime (Isaac 6.2.0-rc.14).
 
-The [environment-controller evidence](docs/artifacts/logistics-workflow-2026-11-09/fr3-manipulation/environment-controller/parent-verification.json)
+The environment-controller evidence (local `docs/artifacts/logistics-workflow-2026-11-09/fr3-manipulation/environment-controller/parent-verification.json`)
 and its retention manifest preserve 72 payloads with 25 parent assertions.
 The actual tested ZIP is retained separately. After native completion, the
 generated README was corrected and the package regenerated; only README and
@@ -1218,7 +1218,7 @@ in that state. This uses the existing accepted executable package, not modified
 robot timing or limits. The source boundary contains 147 source files and 18
 package files. The native chat terminated with `Fatal error: application network
 permission was revoked`; no retry or alternate network route was used. Partial
-results are preserved in [lifecycle follow-up evidence](docs/artifacts/logistics-workflow-2026-11-09/fr3-manipulation/lifecycle-followup/parent-verification.json).
+results are preserved in lifecycle follow-up evidence (local `docs/artifacts/logistics-workflow-2026-11-09/fr3-manipulation/lifecycle-followup/parent-verification.json`).
 Preview passed 27 obstacles; actual UI Run refused the arm fixture at -0.06 m.
 Actual UI Cancel retained 601 samples with 0.166667 m final lift and 3.684961 N
 current contact. Diagnostic export after deactivation retained airborne/contact
@@ -1245,7 +1245,7 @@ deactivation. Completion bounds were 0.015/0.750 s. Actual Window visibility was
 true/false respectively; owned tasks, observers and probe references were
 released. All three final images were parent-inspected. The native Stage closed
 unsaved, final Kit inventory was zero and workspace configuration was restored.
-[Recovery evidence](docs/artifacts/logistics-workflow-2026-11-09/fr3-manipulation/lifecycle-followup/recovery-2026-11-12/parent-verification.json)
+Recovery evidence (local `docs/artifacts/logistics-workflow-2026-11-09/fr3-manipulation/lifecycle-followup/recovery-2026-11-12/parent-verification.json`)
 has 61 retained payloads; the interrupted result remains distinct. USD scale
 precision, residual Stage-reference and Fabric interface warnings remain, so
 this is not a zero-warning or new-installation claim.
@@ -1266,7 +1266,7 @@ post-edit robot command. The expected failed result was exported through UI.
 Paused state, task/observer/resource release, final image, camera and original
 root/session/purpose restoration, unsaved Stage close and final Kit inventory
 zero passed. Source/candidate hashes matched and workspace config was restored.
-The [new editable package, ZIP and proof](docs/artifacts/logistics-workflow-2026-11-09/fr3-manipulation/environment-edit-guard/parent-verification.json)
+The new editable package, ZIP and proof (local `docs/artifacts/logistics-workflow-2026-11-09/fr3-manipulation/environment-edit-guard/parent-verification.json`)
 retain the changed guard separately from the old successful-transfer package.
 Source/ZIP/export identity passed. This does not establish a new successful full
 transfer, all geometry edits in Kit, true detouring or continuous collision safety.
@@ -1498,7 +1498,7 @@ documentation supports the explicit per-query `NavAgentDesc` radius; this does
 not turn the raw zero baked-size metadata into a verified value. Focused checks
 passed 48, including bounded failed-search cases; scoped Ruff passed. The earlier
 NavMesh-control fix also passed 82 authoring/installed-wheel/MCP/controller checks.
-[Retained diagnostics and checks](docs/artifacts/logistics-workflow-2026-11-09/navigation-workflow/retention-manifest.json)
+Retained diagnostics and checks (local `docs/artifacts/logistics-workflow-2026-11-09/navigation-workflow/retention-manifest.json`)
 preserve the failed lineage, quality limitations and source boundaries. The
 new generated package is undergoing same-process native acceptance; do not
 discard active scratch or claim the physical workflow has passed yet.
@@ -1589,7 +1589,7 @@ after one further physics tick (2.25 mm, approximately 31 ms after edit notice).
 The timestamps are quantized; no independent Cancel click-latency claim is made.
 Residual linear speeds about 0.124 m/s remain in evidence: this is PAUSE, not
 physical braking or completed arrival. Both final images were inspected. The
-[guard proof](docs/artifacts/logistics-workflow-2026-11-09/navigation-workflow/guards/summary.json)
+guard proof (local `docs/artifacts/logistics-workflow-2026-11-09/navigation-workflow/guards/summary.json`)
 and portable parent verifier retain numerical observations, source/package identity,
 cleanup and diagnostic lineage. All 144 frozen product-source hashes remained
 unchanged; the app stayed healthy, with scratch Stages closed and resources released.
@@ -1780,7 +1780,7 @@ NavMesh cache setting also left a UJITSO hit, so it did not establish a fresh ba
 Both root/session snapshots were unchanged through ten subsequent updates; no
 key was removed and original settings were restored. These observations neither
 refute the first UI failure nor prove safe metadata restoration. The bounded
-[diagnostic record](docs/artifacts/logistics-workflow-2026-11-09/navigation-workflow/mixed-scene/metadata-diagnosis/final-summary.json)
+diagnostic record (local `docs/artifacts/logistics-workflow-2026-11-09/navigation-workflow/mixed-scene/metadata-diagnosis/final-summary.json`)
 retains the distinction. No product fix has been made on that unconfirmed cause.
 
 The next worker experiment uses a separate diagnostic copy with a deliberate
@@ -1811,7 +1811,7 @@ identifies its observer, not the internal native writer. This supersedes any
 assumption that checking synchronous return or completion alone captures the
 write. No deletion/restoration was attempted under the old synchronous-only
 condition. Source145, original Stage/settings restoration and retained healthy
-Kit STOP passed. [Attribution evidence](docs/artifacts/logistics-workflow-2026-11-09/navigation-workflow/mixed-scene/metadata-origin/summary.json)
+Kit STOP passed. Attribution evidence (local `docs/artifacts/logistics-workflow-2026-11-09/navigation-workflow/mixed-scene/metadata-origin/summary.json`)
 is diagnosis only, not a Preview repair or a physical pass.
 
 A final narrow restoration experiment was dispatched with a separate
@@ -2025,7 +2025,7 @@ final speed. The parent inspected the actual PNG and verified exact camera
 restoration. The worker reported resource/hook closure, Stage close unsaved and
 owned Kit stop with inventory zero; no separate inventory file was supplied.
 The parent then restored workspace config byte-exact. Retained evidence and
-21 payload hashes: [camera workflow](docs/artifacts/logistics-workflow-2026-11-09/fr3-manipulation/camera-workflow-verified/parent-verification.json).
+21 payload hashes: camera workflow (local `docs/artifacts/logistics-workflow-2026-11-09/fr3-manipulation/camera-workflow-verified/parent-verification.json`).
 The native log has 26 WARN/ERROR-pattern lines, including startup compatibility,
 FR3 inertia fallback, TGS, cleanup scale-type and Stage-reference warnings;
 these are retained, not presented as a warning-free run. Mypy passed 76 files.
@@ -2797,7 +2797,7 @@ all bounds and body pose reads and nine Bin queries completed; the Pallet Mesh
 message. The call boundary is established; cooking versus logging contention as
 underlying cause is not. Both owned Kits stopped, inventory zero, no source edit
 or acceptance-threshold change during diagnosis. Evidence is retained under
-[the native-overlap owner](docs/artifacts/logistics-workflow-2026-11-09/native-overlap/initial-failure.json),
+the native-overlap owner (local `docs/artifacts/logistics-workflow-2026-11-09/native-overlap/initial-failure.json`),
 with the diagnostic markers, stack and initial source identities alongside it.
 
 The correction avoids Mesh-input native queries: Mesh subjects fail before native
@@ -2829,7 +2829,7 @@ no pair-count threshold was changed. Runtime is the installed 6.2-configured app
 Kit 110.4; the diagnostic startup banner includes `6.2.0-rc.14`, so this increment
 makes no new stable-release qualification or installation claim.
 
-The [retained acceptance](docs/artifacts/logistics-workflow-2026-11-09/native-overlap/acceptance.json)
+The retained acceptance (local `docs/artifacts/logistics-workflow-2026-11-09/native-overlap/acceptance.json`)
 contains 16 payload hashes and ten source identities. PNGs are byte-exact; JSON/
 logs redact local paths and process IDs. The stopped-process field becomes a
 boolean in the public summary. Original baseline USD remains in collider-preparation.
@@ -3003,7 +3003,7 @@ installation remains blocked by the separately documented download failure.
   fresh instance-1 native MCP host (151 tools, matching source). Actual NVIDIA
   SimReady armchair loading, units/pivot/bounds, floor placement, USD save and
   reopen, extension activation, and final image inspection passed. The
-  [retained final capture](docs/artifacts/composer-asset-placement-baseline-2026-11-06.png)
+  retained final capture (local `docs/artifacts/composer-asset-placement-baseline-2026-11-06.png`)
   shows the textured asset and placement; grid overlays remain visible.
   Overall acceptance **failed** because Save As emitted an upstream Stage-tree
   UI `AbstractItem.path` AttributeError, although the saved file reopened.
@@ -3014,7 +3014,7 @@ installation remains blocked by the separately documented download failure.
   stopped its owned Kit; it changed no product source or configuration.
 - Isaac baseline: 6.0.0-rc.59 / Kit 110.1.1, fresh native full-profile host,
   32/32 scenario steps passed. LiDAR returned 512 points on its first attempt;
-  framing/capture passed and the [retained image](docs/artifacts/isaac-robot-rtx-baseline-2026-11-06.png)
+  framing/capture passed and the retained image (local `docs/artifacts/isaac-robot-rtx-baseline-2026-11-06.png`)
   was inspected. This proves bounded nonempty sensor readback, not motion
   accuracy: depth annotator was skipped, stepping used `set_time_fallback`, and
   native logs warned that MotionBVH was disabled. Cleanup reported zero failures
@@ -3065,7 +3065,7 @@ installation remains blocked by the separately documented download failure.
   Kit `110.4.0+feature.386251.187cf21b.gl`, ready in 93.7 seconds. The unchanged
   Robot + RTX scenario passed 32/32 with 512 lidar points and `play_burst` for
   both simulation steps. Parent and worker inspected the
-  [retained final capture](docs/artifacts/isaac-6-2-robot-rtx-acceptance-2026-11-06.png).
+  retained final capture (local `docs/artifacts/isaac-6-2-robot-rtx-acceptance-2026-11-06.png`).
   Depth remained skipped, MotionBVH warned, and sensor Camera/render-product
   prims remained after reported cleanup success. Native logs had 40 warning
   lines and one error: ROS2 bridge startup failed loading `rcutils.dll`.
@@ -3096,7 +3096,7 @@ installation remains blocked by the separately documented download failure.
   constructing this PATH. Fresh 6.2 acceptance proved Core and Bridge enabled,
   `startup_status=true`, bundled rclpy loaded, and no `rcutils.dll` or bridge
   startup failure. Native logs: 11 warnings, zero errors/fatals/GPU errors.
-  [Retained ROS2 acceptance](docs/artifacts/isaac-6-2-ros-path-acceptance-2026-11-06.json)
+  Retained ROS2 acceptance (local `docs/artifacts/isaac-6-2-ros-path-acceptance-2026-11-06.json`)
   preserves the failed broader check alongside successful startup recovery.
   The SDK still appends nonexistent `/humble/lib` after a bare extension-ID
   lookup returns an empty path; the worker correctly marked its broader
@@ -3149,7 +3149,7 @@ installation remains blocked by the separately documented download failure.
   and the exact depth error. Native negative service evidence remains distinct
   from the module/runner failure-propagation tests. Parent and worker inspected
   RGB, depth and final viewport PNGs. See
-  [retained acceptance, fixture and reproducibility diagnostic](docs/artifacts/sensor-annotator-acceptance-2026-11-06/acceptance.json).
+  retained acceptance, fixture and reproducibility diagnostic (local `docs/artifacts/sensor-annotator-acceptance-2026-11-06/acceptance.json`).
   SDK descriptors were restored; diagnostic handles detached; owned Kit stopped
   and workspace configuration restored with original hash verified.
 - Camera resource ownership repair addresses a demonstrated workflow gap: the original
@@ -3197,7 +3197,7 @@ installation remains blocked by the separately documented download failure.
   inspected RGB/depth/viewport PNGs. Shared LdrColor RenderVar remains by design;
   reopen/interface/performance warnings remain, with no native ERROR entries.
   All three prior attempts are preserved separately in
-  [retained acceptance and reproduction artifacts](docs/artifacts/sensor-resource-release-2026-11-06/acceptance.json).
+  retained acceptance and reproduction artifacts (local `docs/artifacts/sensor-resource-release-2026-11-06/acceptance.json`).
   Final attachments/managed resources are zero; owned Kit and listener stopped,
   original workspace configuration restored with its hash verified. The temporary
   absolute scratch-root override correctly failed hygiene/config tests while
@@ -3235,7 +3235,7 @@ not establish motion-compensated accuracy. No new RGB/depth data regression or
 separate app-profile host was run; the camera attachment/release contract was
 covered and the app count was static. Private SDK hooks were verified on 6.2,
 not on every retained installation. See
-[acceptance, bundled responses and reproduction sequence](docs/artifacts/lidar-resource-release-2026-11-06/acceptance.json).
+acceptance, bundled responses and reproduction sequence (local `docs/artifacts/lidar-resource-release-2026-11-06/acceptance.json`).
 An initial code-object freshness comparison returned false; the subsequent
 structural bytecode/constant comparison matched all five methods and the source
 hash matched throughout. Both diagnostic responses are retained rather than
@@ -3268,8 +3268,8 @@ override was used. Both workers and the parent inspected the final images;
 camera properties and native viewport resolution were preserved. Source hashes
 and loaded extension code matched. Both owned Kit processes stopped, log hooks
 closed and ports had no listeners; temporary workspace configs were restored
-with their original hashes. See the retained [Composer evidence](docs/artifacts/capture-destination-2026-11-06/composer/acceptance.json)
-and [Isaac evidence](docs/artifacts/capture-destination-2026-11-06/isaac/acceptance.json),
+with their original hashes. See the retained Composer evidence (local `docs/artifacts/capture-destination-2026-11-06/composer/acceptance.json`)
+and Isaac evidence (local `docs/artifacts/capture-destination-2026-11-06/isaac/acceptance.json`),
 with ordered native calls, helper sources, images and hash manifests alongside.
 
 Composer initially exposed three HTTP500 retries for deterministic file/path
@@ -3314,10 +3314,10 @@ fail explicitly. Targeted checks passed 38 tests including an isolated real-USD
 subprocess with 27 math/composition cases (Kit command mocked). The full static
 gate then passed 2,137 tests / 15 skipped, lock, Ruff, mypy (74), compileall,
 MCP sync (54), hygiene and wheel. The unchanged audited lock was not re-audited.
-The [pre-fix diagnosis](docs/artifacts/camera-framing-2026-11-06/diagnosis/diagnosis.json),
+The pre-fix diagnosis (local `docs/artifacts/camera-framing-2026-11-06/diagnosis/diagnosis.json`),
 ordered calls, layer exports and images are retained; parent image review also
 confirmed unchanged Perspective and severely clipped authored-camera output.
-Native [Composer acceptance](docs/artifacts/camera-framing-2026-11-06/composer/acceptance.json)
+Native Composer acceptance (local `docs/artifacts/camera-framing-2026-11-06/composer/acceptance.json`)
 passed default/root/nested/reset camera pose, actual lens and eight-corner
 projection/clipping checks. Plan-only plus five invalid-input cases left local
 layers unchanged. A real SimReady armchair was discovered via the documented
@@ -3344,7 +3344,7 @@ rendering because native resolution remained 1280x720; output resampling is not
 portrait-render proof. The mixed-union implementation was then corrected and
 113 targeted tests passed, including 28 isolated real-USD cases. A bounded fresh
 Isaac follow-up passed mixed-target framing and all-empty rejection without layer
-changes. The [34-step follow-up](docs/artifacts/camera-framing-2026-11-06/isaac/mixed-followup/followup.json)
+changes. The 34-step follow-up (local `docs/artifacts/camera-framing-2026-11-06/isaac/mixed-followup/followup.json`)
 passed all API steps, 512 LiDAR points and zero cleanup failures, but failed
 visual acceptance: the complete 8 m target layout left the robot only about
 35–40 pixels wide. Parent review confirmed that limit. The original overview
@@ -3355,14 +3355,14 @@ Targeted scenario/real-USD checks passed 76 tests. Native two-view execution
 passed 36/36 steps, 512 LiDAR points on the first attempt and zero cleanup
 failures. Parent inspection confirmed the whole target layout in the overview
 and the complete, readable NovaCarter in the detail; image statistics were not
-used as a substitute for that review. The [final native report](docs/artifacts/camera-framing-2026-11-06/isaac/detail-followup/followup.json)
+used as a substitute for that review. The final native report (local `docs/artifacts/camera-framing-2026-11-06/isaac/detail-followup/followup.json`)
 retains both frame selections, cleanup readback and warnings. Owned sensor
 products and scene roots were removed; the log hook closed, timeline stopped,
 owned Kit stopped and listener count returned to zero. Both workspace configs
 were restored against exact before/after hashes. Five retention manifests
 verified 130 files and 109 JSON documents parsed. Raw scratch is retained while
 the continuing goal remains active; no task or project cleanup was performed.
-The [final selected static gate](docs/artifacts/camera-framing-2026-11-06/static-quality.json)
+The final selected static gate (local `docs/artifacts/camera-framing-2026-11-06/static-quality.json`)
 passed after the mixed-target fix and two-view integration: 2,137 tests passed,
 15 skipped, lock/Ruff/mypy (74 files)/compileall/MCP sync (54 checks)/public
 hygiene/wheel all passed. Dependency audit was deliberately omitted because the
@@ -3385,7 +3385,7 @@ behavior was not changed. The tool-upgrade review reused the existing framing
 surface, tested invalid/read-only/composition cases, and required native visual
 integration. Named-viewport capture is the next separate increment below.
 
-Named viewport capture (completed): [native Composer diagnosis](docs/artifacts/named-viewport-capture-2026-11-06/diagnosis/diagnosis.json)
+Named viewport capture (completed): native Composer diagnosis (local `docs/artifacts/named-viewport-capture-2026-11-06/diagnosis/diagnosis.json`)
 on Kit 110.1.2 reproduced the
 existing `viewport_name` defect with distinct red-cube and blue-sphere views.
 Requesting the unfocused blue window captured the active red view; explicitly
@@ -3402,7 +3402,7 @@ introduced; existing artifact diagnostics add name, selection mode and product.
 Cold retries retain the same target. Mocked selection/lifecycle/module tests
 passed 74 cases including cancellation, ownership, headless refusal for named
 targets, focus changes and window replacement. First corrected native run passed
-9 checks but [failed window-replacement acceptance](docs/artifacts/named-viewport-capture-2026-11-06/composer/acceptance.json): the service detected the
+9 checks but failed window-replacement acceptance (local `docs/artifacts/named-viewport-capture-2026-11-06/composer/acceptance.json`): the service detected the
 removed target, yet HTTP 500 retry selected the replacement and returned success.
 This exposed the transport gap missed by direct-service mocks. Capture requests
 are now single-attempt at the REST-client boundary, including timeout/transport
@@ -3410,20 +3410,20 @@ failures; unrelated requests retain their prior retry policy. The service's own
 bounded cold-frame retries still retain their pinned target. A selected static
 gate also stopped at two overlong tool descriptions; both were shortened without
 changing the 450-character guard. Capture/lifecycle/catalog checks now pass 106
-tests. A [fresh Composer MCP follow-up](docs/artifacts/named-viewport-capture-2026-11-06/composer-followup/acceptance.json)
+tests. A fresh Composer MCP follow-up (local `docs/artifacts/named-viewport-capture-2026-11-06/composer-followup/acceptance.json`)
 now preserves the original race error,
 with exactly one observed service capture entry and no output file/directory.
 A separate new caller succeeds on the replacement window. Parent inspected
 the prior seven images and the follow-up's three images; color fixtures prove
 view selection, not photorealistic asset layout or native portrait rendering.
-The [final selected static gate](docs/artifacts/named-viewport-capture-2026-11-06/static-quality-final.json)
+The final selected static gate (local `docs/artifacts/named-viewport-capture-2026-11-06/static-quality-final.json`)
 passed 2,167 tests / 15 skipped, lock, Ruff,
 mypy (74 files), compileall, MCP sync (54), hygiene and wheel. The previously
 audited lock is unchanged, so dependency audit was not repeated. Composer
 follow-up hook/tasks/window/process cleanup and zero listeners were verified;
 its config was hash-restored and evidence retained. The expected race error,
 two performance warnings, corrected scratch-helper setup error and absence of
-native timeout injection remain in the report. [Isaac 6.2 acceptance](docs/artifacts/named-viewport-capture-2026-11-06/isaac/acceptance.json)
+native timeout injection remain in the report. Isaac 6.2 acceptance (local `docs/artifacts/named-viewport-capture-2026-11-06/isaac/acceptance.json`)
 passed default/named/matching-camera/capture_assert, missing-name/mismatch,
 focus changes and the same replacement race. Its Kit 110.4 runtime loaded the
 expected source; parent inspected all six final images. Ordinary captures
@@ -3487,12 +3487,12 @@ These checks are not native Kit/UI acceptance. Composer Kit 110.1.2 UI acceptanc
 passed: real SimReady armchair preflight, six measured instances, two unique
 exports, reload/recovery, owner-only cleanup, invalid-input rejection and actual
 exported-layout reopen. Parent inspected six retained images; 24 evidence files
-were hash-verified in the [Composer result](docs/artifacts/asset-layout-2026-11-06/composer/validation-result.json).
+were hash-verified in the Composer result (local `docs/artifacts/asset-layout-2026-11-06/composer/validation-result.json`).
 Isaac 6.2.0 / Kit 110.4.0 passed the same static UI workflow; its official stable
 distribution's internal `6.2.0-rc.14` label is retained explicitly. All five source
 hashes and 54 imported functions matched before and after reload. Parent inspected
 four Isaac PNGs. Both apps are stopped and both workspace config files match their
-original hashes. See the [Isaac result](docs/artifacts/asset-layout-2026-11-06/isaac/terminal-result.json) and extension
+original hashes. See the Isaac result (local `docs/artifacts/asset-layout-2026-11-06/isaac/terminal-result.json`) and extension
 [QA owner](kkr-extensions/omni.mycompany.asset_layout/QA_CHECKLIST.md) for current scope.
 
 Integrated static gate: lock, Ruff, mypy, compileall, MCP sync and public hygiene
@@ -3510,7 +3510,7 @@ Final documentation/restored-workspace checks passed (107 passed / 1 skipped),
 as did public hygiene and diff checks. Retention verified 48 app-evidence file
 hashes, parsed four exported USD layers and 39 JSON files before the summary;
 all ten retained PNGs were inspected. The
-[validation summary](docs/artifacts/asset-layout-2026-11-06/validation-summary.json)
+validation summary (local `docs/artifacts/asset-layout-2026-11-06/validation-summary.json`)
 preserves the initial documentation failure and its targeted resolution instead
 of describing that initial full run as entirely green.
 
@@ -3581,7 +3581,7 @@ ERROR entries in either run. Both owned processes stopped and both workspace
 configurations matched their original hashes. After records were updated,
 49 documentation/entrypoint/workspace checks and public hygiene passed.
 Retained results, exact hashes, measurements, images and exports are linked from
-the [runner validation summary](docs/artifacts/asset-layout-runner-2026-11-07/validation-summary.json).
+the runner validation summary (local `docs/artifacts/asset-layout-runner-2026-11-07/validation-summary.json`).
 
 The observable improvement is three reusable orchestration calls with explicit
 visual checkpoints instead of task-specific probe code and repeated per-widget
@@ -3651,7 +3651,7 @@ The sentinel survived, controller resources closed and the owned process stopped
 normal owned-root removal did not pass. Source freeze remained 11/11 and the
 temporary workspace config was restored. The earlier unsupported-SDK attempt,
 failed quality invocation and later evidence are retained separately in the
-[workcell setup validation](docs/artifacts/workcell-setup-2026-11-07/validation-summary.json).
+workcell setup validation (local `docs/artifacts/workcell-setup-2026-11-07/validation-summary.json`).
 
 The dated camera blocker is followed up in the next section. No further robot
 task/controller should be added while a demonstrated workflow obstacle remains
@@ -3691,7 +3691,7 @@ panel and TaskSession: first cleanup preserved residue and changed identity,
 second Spawn used the new root, and second cleanup removed that root entirely
 while preserving the old metadata and outside sentinel. Camera settings were
 restored only after closing the task-owned diagnostic Stage. All prior failures remain in the
-[camera recovery evidence](docs/artifacts/workcell-camera-2026-11-07/validation-summary.json).
+camera recovery evidence (local `docs/artifacts/workcell-camera-2026-11-07/validation-summary.json`).
 Current milestone: saved configuration -> explicit station creation/execution ->
 result export -> owned cleanup -> reuse in the same session. The earlier setup,
 physics and Export checks are dated evidence; this increment closes the observed
@@ -3754,7 +3754,7 @@ fix (2,266 passed / 15 skipped; all eight selected gates). Original failed copie
 and the diagnostic remain separate retained evidence; Fabric warnings persist
 and are not treated as the established cause.
 
-The [retained summary](docs/artifacts/workflow-extension-2026-11-07/validation-summary.json)
+The retained summary (local `docs/artifacts/workflow-extension-2026-11-07/validation-summary.json`)
 contains changed files, checks, read instructions, limits, source ZIPs and image
 evidence. Native launcher logs used the already-bound worker's prior nonsynced
 scratch TEMP; evidence was curated into the current retained owner. No Git,
@@ -3784,7 +3784,7 @@ unchanged. Background warnings and muted individual USD diagnostics are retained
 as limits. The first quality attempt correctly rejected temporary workspace local
 paths; both original configs were restored. Subsequent full checks passed
 (2,274 passed / 15 skipped); all eight selected gates passed again after the final
-capture correction. The [retained evidence](docs/artifacts/asset-layout-runner-2026-11-07/generated-targets/validation-summary.json)
+capture correction. The retained evidence (local `docs/artifacts/asset-layout-runner-2026-11-07/generated-targets/validation-summary.json`)
 contains changed files, read instructions, warnings, source hashes, prior capture
 limitation, final images and reports. No new MCP tool or per-extension replacement
 probe was added. The continuing goal remains active.
@@ -3818,7 +3818,7 @@ remained frozen. Both owned processes stopped with inventory zero; temporary
 workspace configs were restored byte-for-byte. Native warnings remain documented:
 Isaac's catalog verifier returned `content_verified_no_bbox`, not a geometric
 proof; the actual assembly's independently measured positive bounds and images
-passed. See the [retained assembly evidence](docs/artifacts/workflow-extension-2026-11-07/assembly/validation-summary.json)
+passed. See the retained assembly evidence (local `docs/artifacts/workflow-extension-2026-11-07/assembly/validation-summary.json`)
 for measurements, source ZIP, exported bundles, checks and read instructions.
 
 This proves neither collision avoidance nor robotics. The continuing goal remains
@@ -3852,7 +3852,7 @@ and reproduced the input issue in three paired trials before Apply. Composer
 attempt remains stopped rather than being relabeled all-pass. All six final
 scene images were inspected. Both owned apps stopped with inventory zero and
 extension/search-path/UI-test/log state restored; workspace configurations match
-their original hashes. The [editor evidence](docs/artifacts/workflow-extension-2026-11-07/assembly-editor/validation-summary.json)
+their original hashes. The editor evidence (local `docs/artifacts/workflow-extension-2026-11-07/assembly-editor/validation-summary.json`)
 retains separate attempts, frozen sources and exported bundles. The next cycle
 targets the demonstrated numeric-input defect with bounded actual keyboard
 replacement experiments, then a bridge fix and native regression if supported.
@@ -3878,7 +3878,7 @@ Apply and recipe-readback checks. No product change was made for either
 observer/setup assumption. Both apps' final fixture/panel images were inspected;
 source and compiled helper checks matched, Stage/sentinel stayed unchanged,
 temporary state was restored and owned processes stopped with inventory zero.
-See [numeric-input regression](docs/artifacts/workflow-extension-2026-11-07/assembly-editor/numeric-input/validation-summary.json)
+See numeric-input regression (local `docs/artifacts/workflow-extension-2026-11-07/assembly-editor/numeric-input/validation-summary.json`)
 for separate attempts, captured values, warnings, source hashes and quality gate.
 Reusable assembly validation now addresses the next demonstrated gap: the
 single-layout adapter previously excluded the assembly UI and each acceptance
@@ -3907,7 +3907,7 @@ preserved without replaying mutations; neither interrupted a runner checkpoint.
 There were 11 Composer and 25 Isaac warnings, no logged errors. Catalog
 content_verified_no_bbox and muted USD diagnostics remain explicit limits;
 the independent measurements/images prove this static assembly only.
-See [assembly runner evidence](docs/artifacts/workflow-extension-2026-11-07/assembly-runner/validation-summary.json).
+See assembly runner evidence (local `docs/artifacts/workflow-extension-2026-11-07/assembly-runner/validation-summary.json`).
 This cycle closes a missing reusable validation path rather than repeating a
 previously supported workflow. The continuing goal stays active. The next
 candidate is portable distribution of generated extensions: the generator
@@ -3945,7 +3945,7 @@ the module instance cleared, extension disabled, settings restored and the targe
 panel absent from the parent's inspected post-disable screen. These supported
 closure findings do not relabel either failed worker result as passed. Both owned
 apps stopped with inventory zero; workspace config bytes were restored.
-See [packaging evidence](docs/artifacts/workflow-extension-2026-11-07/packaging/validation-summary.json)
+See packaging evidence (local `docs/artifacts/workflow-extension-2026-11-07/packaging/validation-summary.json`)
 for separate attempts, source hashes, tests and limits. The closure screenshot
 shows private deployment addresses and remains only in nonsynced scratch; its
 hash and visual finding are retained. Runtime source/assets stayed unchanged,
@@ -3974,7 +3974,7 @@ activation recovery; Isaac kept its enabled dependency baseline. Changed bridge
 methods matched compiled source. Stage/timeline/extensions and sampled settings
 were preserved; scoped WARN/ERROR captures were empty and closed. Both owned
 apps stopped with inventory zero; workspace config bytes were restored.
-See [UI inspection evidence](docs/artifacts/workflow-extension-2026-11-07/ui-inspection/validation-summary.json).
+See UI inspection evidence (local `docs/artifacts/workflow-extension-2026-11-07/ui-inspection/validation-summary.json`).
 Both screenshots were inspected; Isaac's contains private deployment addresses
 and stays in nonsynced scratch, with only its hash/review retained publicly.
 All other bridge functions/methods, including numeric-input guards, remained
@@ -4017,7 +4017,7 @@ zero. Both workspace TOML files were restored byte-for-byte. Isaac's two
 corrected read-only/recording helper errors remain in evidence. Native logs had
 13 Composer / 19 Isaac warnings and no ERROR entries; existing muted USD
 diagnostics and Isaac animation-graph registration warnings remain limitations.
-See [authored USD evidence](docs/artifacts/workflow-extension-2026-11-07/authored-usd/validation-summary.json).
+See authored USD evidence (local `docs/artifacts/workflow-extension-2026-11-07/authored-usd/validation-summary.json`).
 The source remains an external absolute reference: no offline/portable bundle
 claim, no transitive freshness guarantee and no robot/physics certification.
 No new MCP tool or app install was needed. Close this static-layout increment;
@@ -4055,7 +4055,7 @@ were 2,342 passed / 15 skipped. Source/generated/package hashes match, extension
 states/search path/camera setting were restored, sentinel/session bytes survived,
 and the owned app stopped with zero Kit processes. The example ZIP is verified
 for package identity and requires the separate Workcell Tasks 0.3.0 dependency.
-See [retained proof](docs/artifacts/workflow-extension-2026-11-07/workcell/validation-summary.json).
+See retained proof (local `docs/artifacts/workflow-extension-2026-11-07/workcell/validation-summary.json`).
 Final documentation/entrypoint/config checks: 107 passed / 1 skipped; retained
 evidence hygiene and scoped diff check passed. The initial doc-test invocation
 used two nonexistent test filenames and ran no tests; corrected paths produced
@@ -4104,7 +4104,7 @@ and oversized recording command are separate diagnostic failures, not first-pass
 successes. The retention helper initially counted the skipped audit as a selected
 check; it was corrected to assert the exact eight passed checks before any retained
 files were written. Source/generated/config hashes and the example package passed.
-See [retained proof](docs/artifacts/workflow-extension-2026-11-07/workcell-preflight/validation-summary.json).
+See retained proof (local `docs/artifacts/workflow-extension-2026-11-07/workcell-preflight/validation-summary.json`).
 This is one representative external Jetbot task. Check Setup does not initialize
 DOFs/controllers or prove physical reach/contact/run success; Stage changes need
 another check. Existing camera SDK and muted USD diagnostic limitations remain.
@@ -4173,7 +4173,7 @@ the owned app. Do not reconstruct it merely to erase the failure, infer a produc
 camera API defect, or claim complete restoration. Console WARN36/ERROR1 includes
 one expected ownership refusal and 14 stale-widget warnings from header rebuilds;
 final physical scoped logs were 0/0. Other diagnostic attempts remain recorded.
-See [retained evidence](docs/artifacts/workflow-extension-2026-11-07/workcell-binding/validation-summary.json).
+See retained evidence (local `docs/artifacts/workflow-extension-2026-11-07/workcell-binding/validation-summary.json`).
 
 The goal remains active. This closes the demonstrated selection and layout gaps
 with the cleanup limitation explicit. Next inspect the existing scenario/native
@@ -4217,7 +4217,7 @@ and one test-fixture displayColor warning (zero errors) are retained explicitly.
 The earlier Workcell 34/35 failed contract remains unchanged historical evidence.
 All eight selected quality checks passed, with 2,380 tests passed / 15 skipped.
 The temporary workspace configuration was restored to its original hash.
-The [retained camera proof](docs/artifacts/workflow-extension-2026-11-07/camera-restoration/validation-summary.json)
+The retained camera proof (local `docs/artifacts/workflow-extension-2026-11-07/camera-restoration/validation-summary.json`)
 has 25 verified files plus its manifest, matching three frozen adapter/probe
 sources. Scratch uses the verified nonsynced Desktop under camera-restore-b82f31.
 No Composer native run, full layout/robot replay, dependency change or Git action
@@ -4315,7 +4315,7 @@ ERROR 0 plus three unstructured startup warnings include V2/V3, not only V4.
 Docs/config guards passed 115 tests, 1 skip. The V4 observer change passed its
 targeted 16-test suite including seven real USD residue cases; the earlier
 integrated 2,396/15 gate predates this final narrow observer change.
-Retained [summary and evidence](docs/artifacts/workflow-extension-2026-11-07/workcell-runner/validation-summary.json)
+Retained summary and evidence (local `docs/artifacts/workflow-extension-2026-11-07/workcell-runner/validation-summary.json`)
 include source freezes, generated wrapper, phase reports, exports, final images
 and failed-trial conclusions. Raw private originals are hash-identified separately.
 This increment is complete. Next prioritize a user-visible improvement to
@@ -4390,7 +4390,7 @@ owned app and confirmed inventory zero. Both temporary workspace configurations
 match original hashes. Parent inspected all 18 adapter images and 12 seed/panel
 images. Source-selection proof and adapter configuration are separate checks,
 not a claim of a single uninterrupted selection-to-Build flow without re-entry.
-The [retained evidence](docs/artifacts/workflow-extension-2026-11-07/selected-source/validation-summary.json)
+The retained evidence (local `docs/artifacts/workflow-extension-2026-11-07/selected-source/validation-summary.json`)
 includes editable generated packages, source hashes, exports, scene captures,
 sanitized reports, preserved failures and private raw-evidence hashes.
 This closes a concrete manual step: reusing a loaded asset no longer requires
@@ -4454,7 +4454,7 @@ logs were 0 WARN / 0 ERROR on each app; startup/shutdown remain outside that sco
 All five frozen source hashes stayed unchanged; both workspace TOMLs match their
 original hashes. Parent inspected 12 accepted baseline/framed/restored/cleanup
 images and one rejected diagnostic. Required evidence is retained in
-[orbit-center validation](docs/artifacts/workflow-extension-2026-11-07/camera-restoration/orbit-center/validation-summary.json).
+orbit-center validation (local `docs/artifacts/workflow-extension-2026-11-07/camera-restoration/orbit-center/validation-summary.json`).
 Final document/workspace checks passed 101 tests / 1 skipped; Ruff and scoped
 diff checks passed. Retained-artifact hygiene initially caught one double-escaped
 user path in the reproduction trace; redaction was corrected and the scan passed.
@@ -4492,7 +4492,7 @@ baseline preceded asynchronous camera up-axis conversion, so the initial
 snapshot/diff was retained and a settled baseline taken before acceptance.
 Both finished with exact settled baseline layers, camera/orbit-center state,
 display, selection, extension and searchpath state restored. Evidence and scope:
-[explicit-focus validation](docs/artifacts/workflow-extension-2026-11-07/explicit-focus/validation-summary.json).
+explicit-focus validation (local `docs/artifacts/workflow-extension-2026-11-07/explicit-focus/validation-summary.json`).
 
 This bounded repair does not prove arbitrary-lens fitting: its explicit-camera
 case used a 24 mm lens and 36-by-24 aperture. Next assess the existing fixed-distance
@@ -4545,7 +4545,7 @@ capture proof. Parent inspected all ten images. Each run recorded 19 native-log
 warnings / 0 errors, with no scoped case warnings/errors; expected F4 rejection is
 separate. Both owned apps stopped, inventories zero, temporary Isaac configuration
 hash-restored and all three source hashes unchanged. See
-[lens fitting and unresolved cleanup](docs/artifacts/workflow-extension-2026-11-07/focus-lens/validation-summary.json).
+lens fitting and unresolved cleanup (local `docs/artifacts/workflow-extension-2026-11-07/focus-lens/validation-summary.json`).
 
 Next implement guarded reusable disposal of the observer's newly owned render
 product/settings after SDK release: prove baseline absence and identity, no active
@@ -4601,7 +4601,7 @@ inputs, not a pixel-identical cross-app comparison. Native errors were zero;
 startup/log-hook/performance warnings remain recorded. Four frozen source hashes
 and workspace configuration hashes match. Final document/workspace/guard checks
 passed 115 tests / 1 skipped. Required evidence lives under
-[owned viewport retirement](docs/artifacts/workflow-extension-2026-11-07/focus-lens/owned-retirement/validation-summary.json).
+owned viewport retirement (local `docs/artifacts/workflow-extension-2026-11-07/focus-lens/owned-retirement/validation-summary.json`).
 This closes the lens/retirement acceptance increment, not the continuing goal.
 Next implement Layout recipe save/load using the existing validated LayoutConfig
 and exclusive Assembly writer pattern, with no automatic Stage changes on Load.
@@ -4660,7 +4660,7 @@ Both private Isaac panels and Composer's private original panel remain unchanged
 under ignored private evidence folders; public-safe replacements are not prepared.
 Both owned apps stopped with inventory zero. Frozen source and restored workspace
 configuration identities are checked separately from native results.
-The [retained recipe evidence](docs/artifacts/workflow-extension-2026-11-07/layout-recipe/validation-summary.json)
+The retained recipe evidence (local `docs/artifacts/workflow-extension-2026-11-07/layout-recipe/validation-summary.json`)
 owns provenance, final checks and cleanup scope. No further identical native run
 is justified solely for publication, which the user did not request. Next inspect
 the concrete distribution gap: the installed MCP wheel omits the repository-only
@@ -4689,7 +4689,7 @@ All eight selected quality checks passed: 2,401 tests / 15 skipped, plus 54 MCP
 sync checks; mypy checked 75 files. After updating generated README commands to
 the installed route, final authoring/release/doc/workspace checks passed 193 tests
 / 1 skipped and Ruff passed. Final wheel and source archive are retained with
-[identity and verification evidence](docs/artifacts/workflow-extension-2026-11-07/installed-authoring/validation-summary.json).
+identity and verification evidence (local `docs/artifacts/workflow-extension-2026-11-07/installed-authoring/validation-summary.json`).
 The source archive rebuilds the wheel without a checkout; its explicit 113-member
 payload excludes local evidence/workspaces/tests. The 31 bundled authoring files
 match their owners. No Kit runtime code changed; native evidence is not renewed
@@ -4732,7 +4732,7 @@ Native logs recorded 15 WARN lines / 0 ERROR lines, including a nonfatal stale
 widget warning followed by successful re-query/readback/export. SDK observer,
 path normalization, evidence-write and restoration corrections remain separately
 recorded; none is relabeled as an uninterrupted error-free setup.
-[Retained provider evidence](docs/artifacts/workflow-extension-2026-11-07/workcell-provider/validation-summary.json)
+Retained provider evidence (local `docs/artifacts/workflow-extension-2026-11-07/workcell-provider/validation-summary.json`)
 owns exact scope, hashes, cleanup and the limitations of this one-task proof.
 Final documentation checks passed 82 tests / 1 skipped; Ruff, public hygiene and
 diff checks passed. Retained evidence hashes, 17 source hashes and both workspace
@@ -4769,7 +4769,7 @@ layout/provider packaging passed. Source SHA values and workspace configuration
 remained unchanged; parent verified both archive hashes. Evidence-writing command
 length/JavaScript errors were recovered without replaying product calls. All
 three tool-upgrade reviews passed; see the retained
-[scope and quality evidence](docs/artifacts/workflow-extension-2026-11-07/mcp-authoring/validation-summary.json).
+scope and quality evidence (local `docs/artifacts/workflow-extension-2026-11-07/mcp-authoring/validation-summary.json`).
 No native app acceptance is claimed by this host-only increment.
 Final documentation checks passed (82 tests / 1 skipped), and public hygiene
 remained clean. Native test outputs were retired after preserving the seven
@@ -4811,7 +4811,7 @@ were retained in summary, with no ERROR/FATAL lines. No asset loading, physical
 execution or Composer acceptance is claimed. Workspace config was restored
 byte-for-byte, and source/generated-file/Stage/image hashes were independently
 checked. All three upgrade reviews passed. See the
-[current verification scope](docs/artifacts/workflow-extension-2026-11-07/inline-recipe/validation-summary.json).
+current verification scope (local `docs/artifacts/workflow-extension-2026-11-07/inline-recipe/validation-summary.json`).
 Next evaluate registering a generated extension folder in an already running
 app: this acceptance still needed a temporary parent-side extra_ext_folders
 binding. Inspect existing ExtensionManager routes before choosing new surface.
@@ -4868,7 +4868,7 @@ unrun removal guards and 15 supporting checks. All owned apps stopped with zero
 final inventories. Parent independently compared original Stage/folder and
 file/hash results and viewed both final PNGs. Both workspace configs match their
 original hashes. No failed result is relabeled as a pass. See the
-[implementation, acceptance and limits](docs/artifacts/workflow-extension-2026-11-07/runtime-paths/validation-summary.json),
+implementation, acceptance and limits (local `docs/artifacts/workflow-extension-2026-11-07/runtime-paths/validation-summary.json`),
 with original-input provenance, failed observations and unchanged private PNGs.
 Final documentation/workspace/hygiene/catalog checks passed 130 tests and
 `git diff --check`. Recycled 3,558 exact reviewed task-owned files (3,546 scratch,
@@ -4911,7 +4911,7 @@ Read root/package/tools/scenario/tests/docs/references/scripts/workspace AGENTS;
 pull-docs: project-records, mcp-tool-add, scenario-validation, ui-invoke and
 live-worker-coordination. No new runbook was needed. Actual workspace responses
 and source identity are retained in
-[UI prerequisite plan evidence](docs/artifacts/workflow-extension-2026-11-07/ui-prerequisite-plan.json).
+UI prerequisite plan evidence (local `docs/artifacts/workflow-extension-2026-11-07/ui-prerequisite-plan.json`).
 Cleanup recycled 95 reviewed scratch files with zero selected sources remaining;
 24 protected Git/link entries and directories remain. Shared uv cache was not
 touched. Retained source and workspace identities matched after cleanup.

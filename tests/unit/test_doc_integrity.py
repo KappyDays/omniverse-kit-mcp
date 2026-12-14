@@ -21,7 +21,9 @@ from __future__ import annotations
 
 import os
 import re
+import subprocess
 from pathlib import Path
+from urllib.parse import unquote
 
 
 PROJECT = Path(__file__).resolve().parents[2]
@@ -163,6 +165,45 @@ def _stated_count(text: str, anchor: str) -> int | None:
 # ---------------------------------------------------------------------------
 # A1: relative markdown links resolve
 # ---------------------------------------------------------------------------
+
+def test_public_evidence_links_resolve():
+    """Ignored local captures and reports must not mask a broken public link."""
+    index = None
+    if (PROJECT / ".git").exists():
+        paths = subprocess.check_output(["git", "ls-files", "-z"], cwd=PROJECT)
+        index = {Path(os.fsdecode(path)) for path in paths.split(b"\0") if path}
+        documents = [PROJECT / p for p in index if p.suffix == ".md"]
+    else:
+        documents = _surface_mds()
+
+    missing = []
+    for document in sorted(documents):
+        if not document.is_file():
+            continue
+        fence = None
+        for number, line in enumerate(document.read_text(encoding="utf-8").splitlines(), 1):
+            marker = line.lstrip()[:3]
+            if marker in ("```", "~~~"):
+                if fence is None:
+                    fence = marker
+                elif marker == fence:
+                    fence = None
+                continue
+            if fence:
+                continue
+            for link in re.findall(r"\[[^\]]*\]\(([^\s)#]+)", line):
+                if ":" in link or link.startswith("/"):
+                    continue
+                target = (document.parent / unquote(link)).resolve()
+                if not target.is_relative_to(PROJECT / "docs/artifacts"):
+                    continue
+                relative = target.relative_to(PROJECT)
+                if target.is_dir():
+                    continue
+                if not target.is_file() or (index is not None and relative not in index):
+                    missing.append(f"{document.relative_to(PROJECT)}:{number} -> {relative}")
+    assert not missing, "Missing public evidence links\n" + "\n".join(missing)
+
 
 def test_a1_markdown_relative_links_resolve():
     missing: list[str] = []

@@ -143,7 +143,7 @@ Budgets are 20,000 prims, 64 collision shapes, 2 million points, up to 4,096 hit
 per query and 8,192 callbacks total. The three-second budget is checked between
 native calls; it cannot interrupt a single native call. An overrun
 fails incomplete. PhysX documents [scene-query initialization and approximation](https://docs.omniverse.nvidia.com/kit/docs/omni_physics/latest/extensions/runtime/source/omni.physx/docs/dev_guide/scene_queries.html).
-Fresh Isaac 6.2 / Kit 110.4 [native acceptance](../artifacts/logistics-workflow-2026-11-09/native-overlap/summary.json)
+Fresh Isaac 6.2 / Kit 110.4 native acceptance (local `../artifacts/logistics-workflow-2026-11-09/native-overlap/summary.json`)
 passed baseline/controlled overlap, five incomplete cases and query immutability.
 The controlled case returned six independently confirmed Bin/Pallet pairs.
 This is GPrim-subject acceptance; arbitrary Mesh subjects remain unsupported.
@@ -511,7 +511,7 @@ selection and frame the requested prim directly. A different explicit
 `camera_path` is moved without activating it; capture through that camera only
 after a separate deliberate activation. Inspect the returned `method` and
 `camera_path` when diagnosing native SDK versus camera-look-at fallback behavior.
-The [explicit-target focus acceptance](../artifacts/workflow-extension-2026-11-07/explicit-focus/validation-summary.json)
+The explicit-target focus acceptance (local `../artifacts/workflow-extension-2026-11-07/explicit-focus/validation-summary.json`)
 records selection and camera preservation on both apps, plus the tested lens scope.
 The manual perspective-camera fallback preserves the authored lens and fits the
 target using focal length, aperture offsets, viewport aspect and clipping range.
@@ -519,7 +519,7 @@ It requires `padding >= 1`; invalid frusta, insufficient far range and unsupport
 orthographic fallback return an error before moving the camera. The native
 SDK-first path still handles its supported camera modes. Changing a lens or
 clipping range is a separate explicit authoring action, not an automatic recovery.
-The [lens validation record](../artifacts/workflow-extension-2026-11-07/focus-lens/validation-summary.json)
+The lens validation record (local `../artifacts/workflow-extension-2026-11-07/focus-lens/validation-summary.json`)
 distinguishes passed Isaac lens behavior from failed observer cleanup and pending
 Composer acceptance.
 

@@ -23,7 +23,7 @@ preserving instanceability, bounds, transforms and mesh-point hashes. The second
 chair then rendered; UI cleanup and export/reopen passed. Workbench 0.1.2 authors
 this arc before placement, preserving sharing within a layout. Fresh generated
 copies passed the complete UI lifecycle and both export reopens on both apps;
-see the [retained acceptance](../../docs/artifacts/workflow-extension-2026-11-07/validation-summary.json).
+see the retained acceptance (local `../../docs/artifacts/workflow-extension-2026-11-07/validation-summary.json`).
 This is a scoped workaround, not proof that all shared prototypes are unsafe.
 
 [OpenUSD instancing](https://openusd.org/dev/api/_usd__page__scenegraph_instancing.html)
@@ -404,7 +404,7 @@ names and boolean outcomes so broad `**kwargs` cannot hide this compatibility ga
 Native checks on Isaac 6.2 / Kit 110.4.0 and Composer 110.1.2 confirmed direct
 target framing with another selection, no selection and requested selection;
 the explicit nonactive-camera case preserved the active camera and selection.
-See [acceptance evidence](../../docs/artifacts/workflow-extension-2026-11-07/explicit-focus/validation-summary.json).
+See acceptance evidence (local `../../docs/artifacts/workflow-extension-2026-11-07/explicit-focus/validation-summary.json`).
 These cases do not establish full-frustum fitting for arbitrary fallback lenses.
 
 The subsequent fallback-lens regression reproduced clipping at 100/120/200 mm:
@@ -417,7 +417,7 @@ perspective camera and padding at least one; invalid or unfittable frusta raise
 before camera authoring. The SDK-first path remains unchanged, including native
 orthographic support when the SDK succeeds. Offline checks use independent USD
 projection for authored, horizontal-conformed and vertical-conformed filmbacks.
-Current [lens acceptance](../../docs/artifacts/workflow-extension-2026-11-07/focus-lens/validation-summary.json)
+Current lens acceptance (local `../../docs/artifacts/workflow-extension-2026-11-07/focus-lens/validation-summary.json`)
 is incomplete: Isaac lens behavior passed, but both observer cleanup attempts
 failed; Composer remains pending. Named-window destruction alone did not remove
 its authored RenderProduct/settings. Preserve ownership evidence and establish
@@ -620,7 +620,7 @@ Isaac 6.2 / Kit 110.4.0 with `omni.kit.ui_test` 1.5.3 reproduced native
 `FloatField` input `1` returning `0.01` before the extension's Apply callback.
 Three bounded paired trials also reproduced the problem with `1.0` and numeric
 `value=1`; Apply correctly used the actual model value and left the Stage intact.
-See the [exact calls and observations](../../docs/artifacts/workflow-extension-2026-11-07/assembly-editor/fixed/isaac/continuation/measurements.json).
+See the exact calls and observations (local `../../docs/artifacts/workflow-extension-2026-11-07/assembly-editor/fixed/isaac/continuation/measurements.json`).
 
 The installed `WidgetRef.input` implementation clears this field's model with
 an empty string, double-clicks, types characters, then presses Enter. It emitted
@@ -644,7 +644,7 @@ passed across two corrected-source Isaac runs and one full Composer run
 (Kit110.1.2 / ui_test1.4.4). Initial root-query, test-assumption and observer
 failures remain separate. Empty numeric input normalizes to zero and can emit a
 native warning; nonempty replacement no longer reproduces the tested defect.
-See the [retained bridge regression](../../docs/artifacts/workflow-extension-2026-11-07/assembly-editor/numeric-input/validation-summary.json).
+See the retained bridge regression (local `../../docs/artifacts/workflow-extension-2026-11-07/assembly-editor/numeric-input/validation-summary.json`).
 The public [keyboard event API](https://docs.omniverse.nvidia.com/kit/docs/omni.kit.ui_test/latest/omni.kit.ui_test/omni.kit.ui_test.emulate_keyboard_press.html)
 supports explicit modifier keys, while installed SDK source remains the version
 reference for this observation.

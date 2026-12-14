@@ -48,7 +48,7 @@ passed source edits, repeated reload and same-name/version relocation in one
 Isaac Kit 110.4 process. Unsupported private SDK state, remaining live objects
 or paths claimed by another owner fail explicitly. This is not evidence for every
 Kit version or arbitrary extension shutdown behavior. The
-[earlier diagnosis](../artifacts/logistics-workflow-2026-11-09/navigation-workflow/guards/preflight-recovery.json)
+earlier diagnosis (local `../artifacts/logistics-workflow-2026-11-09/navigation-workflow/guards/preflight-recovery.json`)
 remains failed lineage, superseded by that bounded repair and proof.
 
 ## ui.Window zombie cleanup pattern (L16)
