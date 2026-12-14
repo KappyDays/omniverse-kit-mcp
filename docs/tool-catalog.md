@@ -1366,8 +1366,9 @@ official_asset_search(query: 'str', kind: 'str | None' = None, app_profile: 'str
 ```
 
 Search generated NVIDIA official asset/material snapshots offline for ranked URL ids plus
-verify_required_before_use. For meeting or dispatch layouts pass layout={} then sizes_m by ID.
-Verify hits before loading and fall back to asset_search only when no useful match remains.
+verify_required_before_use. For any scene send layout.requests with free-text role, queries,
+count, exclude and optional chosen id. Compare candidates, then resubmit with exact IDs. Verify
+hits before loading and fall back to asset_search only when no useful match remains.
 
 **Parameters**
 
