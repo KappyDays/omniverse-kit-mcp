@@ -183,6 +183,7 @@ _MCP_FRESHNESS_MODULES = (
     "omniverse_kit_mcp.modules.extension_module",
     "omniverse_kit_mcp.tools.module_tools",
     "omniverse_kit_mcp.modules.asset_module",
+    "omniverse_kit_mcp.modules.scene_layout",
     "omniverse_kit_mcp.modules.stage_module",
     "omniverse_kit_mcp.types.stage",
     "omniverse_kit_mcp.modules.robot_module",
@@ -1294,8 +1295,9 @@ def register_module_tools(
         min_status: str = "url_validated",
         allow_stale: bool = True,
         limit: int = 20,
+        layout: dict[str, Any] | None = None,
     ) -> str:
-        """Search generated NVIDIA official asset/material snapshots offline. Returns ranked URL ids plus verify_required_before_use; verify stale or unverified hits before loading, then fall back to asset_search only when no useful match remains."""
+        """Search generated NVIDIA official asset/material snapshots offline for ranked URL ids plus verify_required_before_use. For meeting or dispatch layouts pass layout={} then sizes_m by ID. Verify hits before loading and fall back to asset_search only when no useful match remains."""
         meta = make_meta(ModuleName.ASSET)
         result = await asset.official_search(
             meta,
@@ -1306,6 +1308,7 @@ def register_module_tools(
             min_status=min_status,
             allow_stale=allow_stale,
             limit=limit,
+            layout=layout,
         )
         return _serialize(result)
 

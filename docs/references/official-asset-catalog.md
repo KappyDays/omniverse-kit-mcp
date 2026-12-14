@@ -174,6 +174,34 @@ live extension path first before concluding the app lacks coverage.
 
 ## Tool Use
 
+### Planning a meeting or dispatch area
+
+Use `official_asset_search(query="6인 회의실", kind="asset", app_profile="isaac-sim", layout={})`
+or try `택배 출고 공간 팔레트 2개`. Exact Korean object names such as
+`창고 선반` and `운반차` also work in regular search. The optional layout uses
+the filtered asset catalog before the result limit. Choose a single purpose.
+Counts default to four seats or two pallets. Explicit `seat_count` or
+`pallet_count` overrides the text (integers 1 through 12). Only request a
+screen or forklift when needed. This planner covers static floor footprints.
+
+1. In `data.layout.items` check each role, count and URL. Resolve and verify
+   each ID with the same profile. Measure loaded geometry before rotation.
+   A catalog match alone does not establish loadability or physical size.
+2. Repeat the query with `layout.sizes_m` mapping each returned ID to
+   `[width, depth]` along X and Y. Provide `forward_deg` by ID for each
+   directional asset (degrees counterclockwise from +Y, default 0).
+   `area_m` starts at (0,0) and defaults to 6 by 5 or 10 by 8 metres.
+   `reserved` replaces the default south entrance or central aisle with
+   rectangles `[x, y, width, depth]` measured from the lower left.
+   Include all obstacles and required access routes. Clearance defaults to 0.1 m.
+3. `needs_measurements` lists missing IDs. On `blocked` inspect the reason
+   and stop. Only `planned` supplies placements. Use the footprint centre,
+   compensate for noncentral pivots, and apply the yaw around Z. Verify each
+   preview against actual obstacles and use the returned fingerprint to apply.
+   Validate floor contact, containment, clearances and rendered views.
+   The plan itself makes no changes and does not verify motion or physics.
+
+
 Use `official_asset_search` before curated fallback `asset_search` when
 selecting NVIDIA official browser-extension assets or materials. Stale snapshot hits can be
 returned with warnings, but any result with `verify_required_before_use=true`

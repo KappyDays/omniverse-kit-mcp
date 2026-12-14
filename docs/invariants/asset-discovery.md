@@ -34,6 +34,9 @@ S3 URL, `file://` prohibited, automatic stop-guard during play, skip/fallback/pl
 4. **Load** — `stage_load_usd` (composition) / `stage_open` (scene replacement) / `robot_load` /
 `character_load`. character must be `character_load` (raw reference is T-pose).
 
+For meeting or dispatch layouts, see the [measured footprint workflow](../references/official-asset-catalog.md#planning-a-meeting-or-dispatch-area).
+Single-object requests use ordinary catalog search.
+
 ## Request Type → Catalog File Mapping
 
 Catalog SoT entry point: `docs/assets/isaac/asset_inventory.md` (index). Required Category

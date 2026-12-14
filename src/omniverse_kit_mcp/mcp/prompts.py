@@ -14,6 +14,17 @@ def _profile_label(profile_name: str) -> str:
 
 
 _ISAAC_ROBOT_CONTROLLER_WORKFLOWS = """\
+### Scene composition
+- For a meeting or dispatch area, call `official_asset_search` with the goal,
+  kind=asset and layout={}. Respect requested counts. For a single asset use
+  normal search. Keep the same app profile.
+- Resolve and verify each selected ID. Measure its loaded footprint in metres.
+  Repeat with layout.sizes_m keyed by ID, forward_deg from +Y, area_m and
+  reserved rectangles for doors, aisles and existing content. Stop on blocked.
+- For a planned layout preview each `stage_place_on_support` with obstacles,
+  then apply with the fresh fingerprint. Check `stage_placement_validation_report`
+  and `viewport_capture` before reporting success.
+
 ### Robot / Controller Workflows
 - Read MCP resource `isaacsim://robot-workflows` when controller/probe field
   meanings, bounded recipes or recorded hazards are needed.

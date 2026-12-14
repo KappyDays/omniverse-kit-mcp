@@ -25,6 +25,7 @@ from typing import Any
 from omniverse_kit_mcp.clients.isaac_rest_client import IsaacRestClient
 from omniverse_kit_mcp.modules.base import error_result, ok_result
 from omniverse_kit_mcp.modules.external_asset import ExternalAssetRegistry
+from omniverse_kit_mcp.modules.scene_layout import plan_layout
 from omniverse_kit_mcp.types.asset import AssetCategory, AssetItem, AssetListResult
 from omniverse_kit_mcp.types.common import ExecutionStatus, ModuleResult, OperationMeta
 
@@ -288,6 +289,7 @@ class AssetModule:
         min_status: str = "url_validated",
         allow_stale: bool = True,
         limit: int = 20,
+        layout: dict[str, Any] | None = None,
     ) -> ModuleResult[dict[str, Any]]:
         started = int(time.time() * 1000)
         try:
@@ -295,6 +297,7 @@ class AssetModule:
             entries = _official_entries(catalog)
             min_rank = _official_status_rank(min_status)
             scored: list[tuple[int, str, dict[str, Any]]] = []
+            eligible: list[dict[str, Any]] = []
             for entry in entries:
                 if kind and str(entry.get("kind", "")).lower() != kind.lower():
                     continue
@@ -308,6 +311,8 @@ class AssetModule:
                 stale_warning = _official_stale_warning(catalog, entry, app_profile)
                 if stale_warning and not allow_stale:
                     continue
+                if layout is not None:
+                    eligible.append(entry)
                 score = _official_score(entry, query)
                 if query.strip() and score <= 0:
                     continue
@@ -333,7 +338,9 @@ class AssetModule:
                 "count": len(candidates),
                 "candidates": candidates,
             }
-            if not candidates:
+            if layout is not None:
+                data["layout"] = plan_layout(query, eligible, layout)
+            if not candidates and layout is None:
                 data["diagnostics"] = _official_search_diagnostics(
                     catalog,
                     query=query,
@@ -1800,8 +1807,17 @@ def _official_entry_status(
     return str(entry.get("verification_status") or _status_from_loadable(entry) or "discovered")
 
 
+_KOREAN_ASSET_QUERIES = {
+    "선반": "shelving", "창고 선반": "industrialsteelshelving", "산업용 선반": "industrialsteelshelving",
+    "대차": "utilitycart", "운반차": "utilitycart", "지게차": "forklift",
+    "팔레트": "pallet", "파레트": "pallet", "의자": "chair", "책상": "desk",
+    "회의용 테이블": "diningtable", "탁자": "table",
+}
+
+
 def _official_score(entry: dict[str, Any], query: str) -> int:
-    tokens = [t for t in (query or "").lower().split() if t]
+    text = (query or "").strip()
+    tokens = _KOREAN_ASSET_QUERIES.get(text, text).lower().split()
     if not tokens:
         return 0
     name = str(entry.get("name", "")).lower()
@@ -1818,7 +1834,9 @@ def _official_score(entry: dict[str, Any], query: str) -> int:
         )
     ).lower()
     full = " ".join(tokens)
-    score = 0
+    # Korean object queries should rank the object ahead of accessories
+    # named after it, e.g. Desk_01 before Chair_Desk or a pen holder.
+    score = 40 if text in _KOREAN_ASSET_QUERIES and stem.startswith(full) else 0
     for token in tokens:
         if token == stem:
             score += 100
